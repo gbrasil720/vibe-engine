@@ -2,6 +2,8 @@
 
 **Documento executivo.** Nenhuma implementação é afirmada como existente. Projeto amplo; avançar por vertical slices, validar engine + DX + testes antes de cloud/editor visual. O trabalho do Claude deve manter RFCs/ADRs atualizados junto ao código.
 
+**Backlog vivo:** GitHub Issues de `sergiobanhos/vibe-engine`, com um milestone por fase e épicos com sub-issues. Fases 0–2 estão detalhadas em tasks; fases 3–6 são épicos placeholder, detalhados só após o gate anterior. Um `engine build --target web` mínimo foi antecipado para a Fase 1 (POC-A/B); a robustez do build continua na Fase 4.
+
 ## Fase 0 — Fundação e decisões (P0)
 
 - [ ] ADR: TS + runtime client/server + versões mínimas do toolchain.
