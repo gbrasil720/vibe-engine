@@ -1,0 +1,180 @@
+{
+  "name": "Studio Engine - Claude Handoff",
+  "version": "0.2",
+  "updated": "2026-11-29",
+  "status": "planning, proposals and visuals; NOT implemented engine",
+  "principle": "100% code-first + headless-first + AI-native; Agent Runtime priority; visual editor postponed",
+  "file_count": 34,
+  "files": [
+    {
+      "path": "CLAUDE.md",
+      "bytes": 4439,
+      "sha256": "2ca865ca12beb906dc6e85b4a212f1f13daea039d76364b718581871e77815b7"
+    },
+    {
+      "path": "PROMPT_PARA_CLAUDE.txt",
+      "bytes": 2331,
+      "sha256": "2a21463e155ebdf6bda5b79ce0fe7e042d4d98f584e792dcf2fa660c64b3da7a"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2542,
+      "sha256": "f3534d7c41690e77a4560b298884ab3b10803e38c9b7b58b9fce7a1b58a63f8f"
+    },
+    {
+      "path": "STUDIO_MASTER_HANDOFF.docx",
+      "bytes": 5005000,
+      "sha256": "b3d48cfa72eb3ac1660554c50fbfec4d3251692fc52ef279c6ecb7b045c61ea6"
+    },
+    {
+      "path": "STUDIO_MASTER_HANDOFF.md",
+      "bytes": 103070,
+      "sha256": "a2146ace1e910a64b09f3a21b83f9e70273de446a5ae0bee75b7414c1dd31bd9"
+    },
+    {
+      "path": "STUDIO_MASTER_HANDOFF.pdf",
+      "bytes": 1998675,
+      "sha256": "4f9ae7211378f8c5b2e05f08b5f06d529e28e0944edf3b97ca1cfd617b11f71d"
+    },
+    {
+      "path": "archive/STUDIO_MASTER_HANDOFF_v1_2026-11-11.md",
+      "bytes": 96229,
+      "sha256": "d455f57e2bdd3848507442a2791ba3cf4a11120ab99e50b65079963c7bdc9049"
+    },
+    {
+      "path": "assets/referencia-aprovada-layout.jpg",
+      "bytes": 364053,
+      "sha256": "91ce5dcdc26e768744285a1d1f959329d4c02edcc132d8a67cc4d4a5aeb6077b"
+    },
+    {
+      "path": "assets/tela-01-scene-editor.png",
+      "bytes": 1642868,
+      "sha256": "a09a01a530a177453069ec01f7127eaf5b9c1cfeb3b854795a4086dd674f9f29"
+    },
+    {
+      "path": "assets/tela-02-scene-code.png",
+      "bytes": 1733056,
+      "sha256": "ff52a21bd7d5bcf95c21b7d28de865c8eb7568fa9a3ca08883e39fa7d0fd202f"
+    },
+    {
+      "path": "assets/tela-03-multiplayer.png",
+      "bytes": 1801278,
+      "sha256": "a8ac74da87ac359e37e70b43fd07833568479c1cfbd1518e3c70859d8f8486cd"
+    },
+    {
+      "path": "docs/01-product/product-vision-prd.md",
+      "bytes": 4265,
+      "sha256": "8071b923abe89ed3ac16ec78dab60a713ad335253f3fec5f39f4e157de3c61f1"
+    },
+    {
+      "path": "docs/02-design/studio-ux.md",
+      "bytes": 2997,
+      "sha256": "71216f9296d14ce2c5a9da55e5f35bb4a35ef34889a36162f654bdbfa1cfb3a2"
+    },
+    {
+      "path": "docs/03-architecture/agent-runtime.md",
+      "bytes": 6045,
+      "sha256": "ceb9faed43d2bf24c24c4e825d33a19699af67105f5e85d8ccfc3c2732ae7ccc"
+    },
+    {
+      "path": "docs/03-architecture/build-distribution.md",
+      "bytes": 3033,
+      "sha256": "508138f4f58c7a07a8772dddeed66a73873104d32fab2a6ea0aa2f6ef77b8d91"
+    },
+    {
+      "path": "docs/03-architecture/cloud-social.md",
+      "bytes": 3096,
+      "sha256": "95d05278b1f1bb61d1d6889d8e8949587eeab5a49979cf9575b9a4ece422db55"
+    },
+    {
+      "path": "docs/03-architecture/engine-core.md",
+      "bytes": 4193,
+      "sha256": "774e4eb39ddc2d252985a816ea2abeb50a5d4c12604c95be4ad4931f2a14a435"
+    },
+    {
+      "path": "docs/03-architecture/game-systems.md",
+      "bytes": 2302,
+      "sha256": "3451b9c741b50b56cd8801897bafe079e21878b514610ebc3334bab16bb6e6cf"
+    },
+    {
+      "path": "docs/03-architecture/git-project-format.md",
+      "bytes": 2691,
+      "sha256": "4493cda6cfeacf36674e76c72731ad9957e1ead16955813725020d8f7f3e2931"
+    },
+    {
+      "path": "docs/03-architecture/multiplayer-netcode.md",
+      "bytes": 5036,
+      "sha256": "dbeef333671b8aa634ed708f2e7930fe77b28b8fdb7fe5445bb8a71b61913888"
+    },
+    {
+      "path": "docs/03-architecture/overview.md",
+      "bytes": 3105,
+      "sha256": "66cf974292d7f180eee03d9c31e29ae88acd6a4b7a1d1686cf7333938d4daa5c"
+    },
+    {
+      "path": "docs/03-architecture/runtime-control-protocol.md",
+      "bytes": 3551,
+      "sha256": "aa38b38017cb94d9965759788a4bc3a41924e4792d854f8c0e8fff0f4e9269b4"
+    },
+    {
+      "path": "docs/04-engineering/acceptance-tests.md",
+      "bytes": 3541,
+      "sha256": "8fdca446f7551ed0e42f2ae21f510156bcf68e726b8772906182f6d0dc3767ed"
+    },
+    {
+      "path": "docs/04-engineering/adr/0001-code-first-agent-runtime.md",
+      "bytes": 1027,
+      "sha256": "cc658bc503c7d81113e2f58bd8cec0cea14eff74cf5165e1ca497992e74ab1b2"
+    },
+    {
+      "path": "docs/04-engineering/adr/0002-two-dimensional-and-three-dimensional.md",
+      "bytes": 604,
+      "sha256": "bfb31cf376e1d5180261fb8ada32947603122e7e24d1458ef386825097dcf749"
+    },
+    {
+      "path": "docs/04-engineering/adr/0003-web-client-headless-server.md",
+      "bytes": 617,
+      "sha256": "af937dbf3cde88a2739d70c8a2499304e22e04672072ff10debf2342a0c59881"
+    },
+    {
+      "path": "docs/04-engineering/adr/0004-git-as-source-control.md",
+      "bytes": 555,
+      "sha256": "620986061a37a0177fb425f6c514a9232a5c3a6cb46708a75fe46d7f97c39e40"
+    },
+    {
+      "path": "docs/04-engineering/development-plan.md",
+      "bytes": 5099,
+      "sha256": "db021f8241ba87f6d8ba1b115be4aba1eefa157dfee632a4595de96a278c9fd8"
+    },
+    {
+      "path": "docs/README.md",
+      "bytes": 1464,
+      "sha256": "fbddaad7cc0465abc9662f3b04060b6313a2a34a2c7978bcb45aee6fa2b71b19"
+    },
+    {
+      "path": "examples/2d-basic/platformer.scene.ts",
+      "bytes": 737,
+      "sha256": "459e2aabc794b460c638b75b35cd2643b86f4a3f44cf6844d5dbc9d0d764fdaf"
+    },
+    {
+      "path": "examples/3d-basic/arena.scene.ts",
+      "bytes": 795,
+      "sha256": "cc7a1fa140d92325756d2c7c04b266e5de7d8e5c9aca9302e053eabb7c1d9ba1"
+    },
+    {
+      "path": "examples/README.md",
+      "bytes": 624,
+      "sha256": "12ea36a83a67b57af5f5f407a524ac7d96fe335325bb68a13e2e3cc0d69f9307"
+    },
+    {
+      "path": "examples/agent-tests/jump.game.test.ts",
+      "bytes": 509,
+      "sha256": "e9e830ba02813f9dc6c006a53b1faee1379e55e61ddc5d039fe066658a52d4e2"
+    },
+    {
+      "path": "examples/multiplayer/arena.room.ts",
+      "bytes": 562,
+      "sha256": "e9a51725c5e93322c3309939b2020eec8dc0da93f3ecaecc24caee2e738deacc"
+    }
+  ]
+}

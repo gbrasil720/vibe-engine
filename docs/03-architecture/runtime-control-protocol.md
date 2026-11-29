@@ -1,0 +1,68 @@
+# RFC-003 — Runtime Control Protocol & Test Harness
+
+**Status:** PROPOSTO. Contrato transport-agnostic para operar mundos locais/servidores, tanto por CLI quanto MCP/preview; decidir na implementação se stdio, IPC ou WebSocket loopback autenticado são preferíveis por cenário.
+
+## Operações mínimas
+
+| Método | Payload | Resposta |
+|---|---|---|
+| `session.start` | project, target, scene, seed, mode | sessionId, capabilities, version |
+| `session.pause/resume/stop` | sessionId | ack/status |
+| `session.step` | sessionId, frames | newFrame, simTimeMs |
+| `session.reset` | sessionId, seed? | frame=0, metadata |
+| `scene.load` | sessionId, sceneId | scene metadata, entity count |
+| `entity.query` | filter, limit/cursor | stable entity IDs |
+| `entity.inspect` | entityId, components[] | typed state snapshot |
+| `events.subscribe` | categories, sinceTick | event channel |
+| `input.send` | player, action, value, atFrame | accepted/rejected |
+| `input.schedule` | sequence of controls | inputSequenceId |
+| `render.capture` | camera, size, format | artifact ID |
+| `trace.start/stop` | sessionId, filters | trace ID/summary |
+| `runtime.metrics` | window, filters | CPU, tick, render, net stats |
+| `replay.run` | trace ID, seed, target | differences/assert results |
+
+## Envelope e versionamento
+
+```ts
+type Request<T> = {
+  protocolVersion: 1;
+  requestId: string;
+  sessionId?: string;
+  method: string;
+  payload: T;
+};
+type Response<T> = {
+  requestId: string;
+  ok: boolean;
+  result?: T;
+  error?: { code: string; message: string; hints?: string[] };
+};
+```
+
+Requisitos: ids únicos, timeout e cancellation, schema validation, rate-limits, capability handshake, limite de payload, logs redigidos, sync por tick, decodificação de types e compatibilidade versionada. `advance/step` só permitido em sessão local de teste ou onde explicitamente suportado; não congelar servidores públicos com método de debug.
+
+## Semântica do teste
+
+Duas classes: **headless deterministic** (rápido, simulação, estado, física, sem screenshot) e **visual headful** (browser/renderer, captura pixel, interação real). O Test Runner decide adaptador, combina evidências e inclui asserts de side effects e UI quando necessário.
+
+```ts
+// API imaginada, ainda inexistente
+import { gameTest } from '@studio/test';
+gameTest('player jumps and lands', async ({ game }) => {
+  await game.start({ scene: 'arena', seed: 7, headless: true });
+  await game.input('player', 'jump', 1);
+  await game.step(20);
+  const mid = await game.entity('player').get('Transform3D.position');
+  expect(mid[1]).toBeGreaterThan(1);
+  await game.step(120);
+  await game.expectEntity('player').toBeGrounded();
+});
+```
+
+## Test artifacts
+
+`run.json` com runId, timestamp, engineVersion, gitCommit, buildId, target, seed e status; `events.ndjson` com ticks; `logs.ndjson` e `metrics.json`; screenshot PNG para headful; `inputs.trace`/replay; `assertions.json` com mensagens e links; vídeo opcional. Todo artefato é ref por ID e hash; não misturar dados privados/segredos. Git armazena só o necessário, grandes artefatos em cache ou storage.
+
+## Critérios de aceite
+
+Teste com mesma seed/input reproduz snapshots equivalentes conforme contrato; diferença com alteração de mecânica produz falha específica. CLI e MCP devolvem o mesmo estado; protocolo não permite acesso a arquivos fora de escopo; `step(60)` avança exatamente 60 fixed ticks em sessão pausada; artifacts acessíveis para revisão; screenshot só requerido quando existe backend gráfico.
