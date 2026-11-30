@@ -18,6 +18,7 @@ You write your game as plain TypeScript. Every game also runs without a screen, 
 | **AI-native** | The `vibe` CLI lets agents run live sessions, step ticks, send input, inspect entities and events, run tests and build. Each answer comes back as versioned JSON, not as a guess from a screenshot. The same commands are available over MCP for agents without a shell. |
 | **2D and 3D** | One shared core (ECS, scenes, events, input, tests, networking) with renderer and physics adapters: PixiJS for 2D, Babylon.js for 3D, Rapier (deterministic build) for physics. |
 | **Multiplayer built in** | The server is authoritative. The same shared systems run on client and server, with prediction and reconciliation. Single-player runs the same code on a local server. |
+| **AI asset generation (planned)** | `vibe gen` creates sprites, textures, 3D models, sound effects, music and voice through swappable providers (Tripo, ElevenLabs, image models...). Results land in `assets/` as normal files, with provenance, cost and license recorded. Nothing calls a provider at runtime. |
 | **Web first** | `vibe build` outputs a static client (HTML, JS, WASM and assets) plus an optional Node server. You can self-host it anywhere. Cloud services are optional and come later. |
 
 ### Why not Phaser or Godot?
@@ -196,6 +197,29 @@ Every generated project comes with an `AGENTS.md` that teaches agents the whole 
 - the determinism rules and the TDD loop.
 
 The full engine docs ship inside the installed package (`node_modules/@vibe-engine/engine/docs/`), so agents read the API for the exact version they're using, not from memory. `CLAUDE.md` imports `AGENTS.md`; Codex and Cursor read it directly. See [`templates/agents/AGENTS.engine.md`](templates/agents/AGENTS.engine.md).
+
+### Generate assets with AI (planned)
+
+```bash
+vibe gen sprite "green slime, idle and walk, 4 frames each" --style pixel-16 --out sprites/slime
+vibe gen model  "low-poly wooden crate" --style lowpoly --out models/crate
+vibe gen sfx    "coin pickup, bright, short" --variants 3 --out audio/coin
+vibe gen music  "calm exploration loop, 90 bpm" --loop --seconds 60 --out audio/music/explore
+```
+
+```text
+✔ assets/models/crate.glb        1.8k tris · 212 KB
+✔ assets/models/crate.meta.json  provider · prompt · style · seed · cost · license
+  use: Model({ asset: 'models/crate' })
+```
+
+- **Providers are adapters.** You ask for a kind of asset; `vibe.config.ts` picks the provider. Swap one without touching the game.
+- **Styles keep things consistent.** A `*.style.ts` file holds the prompt, palette and references, so every sprite looks like it belongs to the same game.
+- **The engine does the cleanup**, whatever the provider: slicing spritesheets, palette quantization, GLB scale/pivot/decimation, audio loudness and loop points.
+- **Safe for agents.** Generation needs the `generate:assets` capability and stays within a budget. `--dry-run` estimates cost, and API keys never reach the game bundle.
+- **Works with no keys.** The built-in `placeholder` provider makes simple shapes and tones offline, so templates and tests never depend on a paid service.
+
+See [RFC-005](docs/03-architecture/ai-asset-generation.md).
 
 ### Run it without a screen
 
@@ -452,6 +476,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 | **2. Agent Runtime & AI playtesting** ([#35](https://github.com/sergiobanhos/vibe-engine/issues/35), [#40](https://github.com/sergiobanhos/vibe-engine/issues/40), [#45](https://github.com/sergiobanhos/vibe-engine/issues/45)) | Runtime Controller, `vibe session` CLI, `gameTest`, replay, MCP adapter, policy | planned |
 | **3. Multiplayer slice** ([#46](https://github.com/sergiobanhos/vibe-engine/issues/46)) | Authoritative server, prediction/reconciliation, network emulator, 2-client tests | planned |
 | **4. Web/server build & robustness** ([#47](https://github.com/sergiobanhos/vibe-engine/issues/47)) | Production web + Node server builds, self-host demo | planned |
+| **AI asset generation** ([#70](https://github.com/sergiobanhos/vibe-engine/issues/70)) | `vibe gen` with provider adapters, styles, post-processing, provenance ([RFC-005](docs/03-architecture/ai-asset-generation.md)) | first slice after Phase 2 |
 | **5. Templates, DX & beta** ([#48](https://github.com/sergiobanhos/vibe-engine/issues/48)) | More templates and kits, richer preview, public docs | planned |
 | **6. Cloud, social & desktop** ([#49](https://github.com/sergiobanhos/vibe-engine/issues/49)) | Optional hosted services, desktop app, visual editor | later |
 

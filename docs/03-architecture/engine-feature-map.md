@@ -243,6 +243,21 @@ Animação que afeta gameplay (hitbox) roda no tick fixo; animação só visual 
 
 ---
 
+## 17. Geração de assets com IA (RFC-005, PROPOSTO)
+
+Detalhes: `ai-asset-generation.md`. É autoria, não runtime: gera arquivos em `assets/`, que vão para o Git com proveniência.
+
+| Item | API / formato | Prioridade |
+|---|---|---|
+| CLI | `vibe gen sprite\|image\|texture\|model\|sfx\|music\|voice "<prompt>" --style --out` | P1 |
+| Proveniência | `.meta.json > generated` (provedor, modelo, prompt, estilo, seed, custo, licença) | P0 (campo reservado em #15) |
+| Estilos | `*.style.ts` → `defineAssetStyle(id, { prompt, negative, palette, reference })` | P1 |
+| Provedores | `defineAssetProvider(id, { kinds, estimate, generate, license })`, um pacote por provedor | P1 |
+| Pós-processamento | fatiar sprites, paleta, tile, decimar e normalizar GLB, normalizar e fazer loop de áudio | P1 |
+| Sem chave | provedor `placeholder` offline | P1 |
+| Custo e permissão | `budget`, `--dry-run`, capability `generate:assets` | P1 |
+| Variantes, regenerar, licenças | `vibe gen variants\|regenerate\|list\|licenses` | P2 |
+
 ## Decisões abertas que este mapa depende (ADRs a escrever)
 
 1. Renderer 2D e 3D (spikes #5, #6).
