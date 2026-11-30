@@ -36,3 +36,5 @@ export { defineResource, ResourceOp } from './resource.ts';
 export type { ResourceDef } from './resource.ts';
 export { defineSave, memorySaveStore, SaveWritten, SaveCorrupted } from './save.ts';
 export type { SaveDef, SaveStore, SavesApi } from './save.ts';
+export { defineMap } from './map.ts';
+export type { GridMap, MapCell, Match } from './map.ts';

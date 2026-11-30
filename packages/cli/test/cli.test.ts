@@ -80,6 +80,9 @@ test('error codes: project, scene, usage, unknown command', async () => {
     ['fixtures/bad-asset', ['assets'], 'asset-invalid', 1],
     ['fixtures/dup-asset', ['assets'], 'duplicate-id', 1],
     ['fixtures/missing-asset', ['check'], 'check-failed', 1],
+    ['fixtures/bad-map', ['map', 'check'], 'module-failed', 1],
+    ['fixtures/game', ['map', 'show', 'nope'], 'map-not-found', 1],
+    ['fixtures/game', ['map', 'dance'], 'usage', 2],
   ];
   for (const [dir, argv, code, exit] of cases) {
     const r = await vibeIn(dir, ...argv, '--json');
@@ -116,7 +119,7 @@ test('info lists what discovery found: scene id = file name, components with sch
 test('help --tree --json describes every command from the registry, with its closed error codes', async () => {
   const tree = await vibe('help', '--tree', '--json');
   assert.equal(tree.code, 0);
-  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['run', 'info', 'assets', 'check', 'help']);
+  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['run', 'info', 'assets', 'check', 'map', 'help']);
   const run = tree.json.commands[0];
   assert.equal(run.flags.frames.type, 'number');
   assert.equal(run.flags.json.type, 'boolean');
@@ -159,4 +162,16 @@ test('asset diagnostics point at the file: bad format, duplicate id, missing ref
   assert.equal(problem.scene, 'level');
   assert.equal(problem.source, 'src/level.scene.ts:5');
   assert.match(problem.message, /Icon.image: unknown asset 'sprites\/sign'/);
+});
+
+test('map show prints the map with a ruler; map check lists maps; a broken map points at its rule and file', async () => {
+  const shown = await vibe('map', 'show', 'test-map', '--json');
+  assert.equal(shown.code, 0);
+  assert.equal(shown.json.file, 'src/test.map.ts');
+  assert.deepEqual([shown.json.width, shown.json.height], [3, 2]);
+  assert.match(shown.json.text, /^0 P\.\.$/m);
+  assert.deepEqual((await vibe('map', 'check', '--json')).json.maps.map((m: { id: string }) => m.id), ['test-map']);
+  const bad = await vibeIn('fixtures/bad-map', 'map', 'check', '--json');
+  assert.match(bad.json.error.message, /row 0 col 2: 'e' \(enemy\) needs 'ground' below it/);
+  assert.equal(bad.json.error.source, 'src/arena.map.ts:3');
 });

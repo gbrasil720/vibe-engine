@@ -4,6 +4,7 @@ import { CliError, GLOBAL_ERRORS, SCHEMA, defineCommand, type CommandSpec, type 
 import { run } from './run.ts';
 import { info } from './info.ts';
 import { assets, check } from './assets.ts';
+import { map } from './map.ts';
 
 const describe = (c: CommandSpec) => ({
   name: c.name,
@@ -37,7 +38,7 @@ const help = defineCommand<{ commands: ReturnType<typeof describe>[] }>({
   },
 });
 
-export const COMMANDS: CommandSpec<any>[] = [run, info, assets, check, help];
+export const COMMANDS: CommandSpec<any>[] = [run, info, assets, check, map, help];
 
 function unknownCommand(name: string) {
   return new CliError('unknown-command', `unknown command '${name}'`, { expected: COMMANDS.map((c) => c.name).join(' | '), hint: 'vibe help --tree --json lists every command' });

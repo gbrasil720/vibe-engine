@@ -3,3 +3,5 @@ export type { ContactPayload } from './components.ts';
 export { createPhysics2D } from './physics.ts';
 export type { Physics2DOptions } from './physics.ts';
 export { tilemapFromTiled } from './tiled.ts';
+export { tilemapFromGrid, edges, autotile, cellCenter, standingY } from './grid.ts';
+export type { TileChooser, EdgeSet } from './grid.ts';

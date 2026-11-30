@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { World, assetIdOf, assetKindOf, sheetFrameCount, sheetMetaProblem, type AssetKind, type SpriteSheetMeta, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig, type SaveStore } from '@vibe-engine/core';
+import { World, assetIdOf, assetKindOf, sheetFrameCount, sheetMetaProblem, type AssetKind, type SpriteSheetMeta, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig, type SaveStore, type GridMap } from '@vibe-engine/core';
 import { CliError } from './registry.ts';
 import { withSource } from './source.ts';
 
@@ -40,11 +40,12 @@ export interface Project {
   events: Found<{ id: string }>[];
   saves: Found<{ id: string }>[];
   resources: Found<{ id: string }>[];
+  maps: Found<GridMap>[];
   assets: AssetEntry[];
 }
 
 /** Sufixos descobertos automaticamente. */
-const AUTO = ['scene', 'component', 'events', 'save', 'resource'] as const;
+const AUTO = ['scene', 'component', 'events', 'save', 'resource', 'map'] as const;
 
 export const PROJECT_ERRORS: Record<string, string> = {
   'config-not-found': `there is no ${CONFIG_FILE} in the current directory`,
@@ -70,7 +71,7 @@ export async function loadProject(root: string): Promise<Project> {
     input = { file: relative(root, file), def };
   }
 
-  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [], assets: scanAssets(root) };
+  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [], maps: [], assets: scanAssets(root) };
   const files = existsSync(join(root, 'src')) ? walk(join(root, 'src')) : [];
   for (const file of files) {
     const kind = AUTO.find((k) => file.endsWith(`.${k}.ts`));
@@ -81,6 +82,12 @@ export async function loadProject(root: string): Promise<Project> {
       const def = mod.default as SceneDef | undefined;
       if (!def || !Array.isArray(def.systems) || !('setup' in def)) throw new CliError('scene-invalid', `${rel} must export default defineScene({...})`, { source: rel, expected: 'export default defineScene({ systems, listeners, setup })' });
       add(project.scenes, { id: basename(file, '.scene.ts'), file: rel, def }, 'scene');
+      continue;
+    }
+    if (kind === 'map') {
+      const def = mod.default as GridMap | undefined;
+      if (!def || typeof def.toString !== 'function' || typeof def.width !== 'number') throw new CliError('module-failed', `${rel} must export default defineMap(...)`, { source: rel, expected: "export default defineMap('id', { legend, rows })" });
+      add(project.maps, { id: def.id, file: rel, def }, 'map');
       continue;
     }
     for (const value of new Set(Object.values(mod))) {

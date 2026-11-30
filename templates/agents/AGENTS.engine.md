@@ -33,6 +33,7 @@ This project is a game built with **vibe-engine**: TypeScript, code-first, headl
 | `*.system.ts` | `defineSystem('domain.name', { stage, query, reads, update })` | when a scene lists it |
 | `*.listener.ts` | `defineListener('domain.name', (on) => { ... })` | when a scene lists it |
 | `*.prefab.ts`, `*.ui.ts` | `definePrefab('id', (params) => [components])` | by import |
+| `*.map.ts` | `export default defineMap('level-1', { legend, rows })`: a level as text | automatically |
 | `*.input.ts` | `defineInput({ action: { type, keyboard, gamepad } })` | `vibe.config.ts` |
 | `*.test.ts` | `gameTest`, `test`, `netTest`, `perfTest` | `vibe test` |
 | no suffix | plain TypeScript: pure logic and helpers (no state of their own) | by import |
@@ -69,6 +70,10 @@ update({ entities, world, events, emit, input, inputOf, resource, time, random, 
 - `random.int/float/pick/shuffle/id` are seeded and deterministic.
 - `scene.go(id, { params, delay })`, `scene.restart({ delay })`, `scene.next`.
 - `input` is the local player. `inputOf(playerId)` is for systems that run for several players.
+
+### Levels are text
+
+Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell, a legend that names each character, and rules (`needsBelow`, `exactly`) that the engine checks with row and column. Run `vibe map show <id>` to see coordinates before editing. In 2D, `tilemapFromGrid` turns the map into a `Tilemap` (with autotile and collision); `map.cells('coin')` gives the cells where entities go.
 
 ### UI, and state vs. events
 
@@ -108,6 +113,7 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | replay a run | `vibe replay <runId>` |
 | check scenes, ids and asset references | `vibe check` |
 | list assets (id = path under `assets/` without extension) | `vibe assets` |
+| see a level with coordinates / validate all levels | `vibe map show <id>`, `vibe map check` |
 | build | `vibe build web` |
 
 Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).

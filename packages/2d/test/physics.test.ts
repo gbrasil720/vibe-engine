@@ -168,3 +168,26 @@ test('tilemapFromTiled converts a Tiled JSON map (gids → frames, empty = -1, c
   assert.throws(() => tilemapFromTiled(tiled, { tileset: 'x', collides: ['walls'] }), /no tile layer named 'walls'/);
   assert.throws(() => tilemapFromTiled({ ...tiled, layers: [{ type: 'tilelayer', name: 'g', data: 'eJw=', encoding: 'base64' }] }, { tileset: 'x' }), /CSV/);
 });
+
+test('tilemapFromGrid: autotile by neighbors, fixed frames by name, collision layers', async () => {
+  const { defineMap } = await import('@vibe-engine/core');
+  const { tilemapFromGrid, autotile, edges, solidRuns } = await import('@vibe-engine/2d');
+  const m = defineMap('grid-test', { legend: { '#': 'ground', '=': 'plank', g: 'grass' }, rows: ['g.==', '###.', '###.'] });
+  const set = (base: number) => ({ single: base, left: base + 1, mid: base + 2, right: base + 3 });
+  const tm = tilemapFromGrid(m, {
+    tileset: 'sprites/tiles', tileWidth: 18,
+    layers: {
+      ground: { match: 'ground', collides: true, tiles: autotile({ alone: set(0), top: set(20), middle: set(120), bottom: set(140) }) },
+      planks: { match: 'plank', collides: true, tiles: edges({ single: 47, left: 48, mid: 49, right: 50 }) },
+      decor: { match: 'grass', tiles: { grass: 124 } },
+    },
+  });
+  const g = tm.layers[0]!.tiles;
+  assert.deepEqual(g.slice(4, 8), [21, 22, 23, -1], 'top row: grass with dirt below, left/mid/right');
+  assert.deepEqual(g.slice(8, 12), [141, 142, 143, -1], 'bottom row');
+  assert.deepEqual(tm.layers[1]!.tiles.slice(0, 4), [-1, -1, 48, 50]);
+  assert.equal(tm.layers[2]!.tiles[0], 124);
+  assert.equal(tm.layers[2]!.collides, false);
+  assert.deepEqual(solidRuns(tm), [{ cx: 2, cy: 0, length: 2 }, { cx: 0, cy: 1, length: 3 }, { cx: 0, cy: 2, length: 3 }]);
+  assert.throws(() => tilemapFromGrid(m, { tileset: 'x', tileWidth: 18, layers: { d: { match: ['grass', 'plank'], tiles: { grass: 1 } } } }), /no tile for '=' \(plank\) at row 0 col 2/);
+});
