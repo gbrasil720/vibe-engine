@@ -33,3 +33,7 @@
 **Depois:** cloud backend pronto, autoscaling de servidores, multiplayer presets avançados, friends/chat/parties, marketplace, app desktop completo, editor visual sofisticado e builds multiplataforma.
 
 **Regra:** nunca transformar uma proposta técnica em decisão fechada sem spike/ADR; sempre testar comportamentos reais. Nenhum cronograma ou preço foi aprovado.
+
+## Licença
+
+Licença dupla, à escolha de quem usa: [MIT](LICENSE-MIT) ou [Apache-2.0](LICENSE-APACHE) (`MIT OR Apache-2.0`). Contribuições enviadas ao projeto são licenciadas nos mesmos termos, salvo indicação explícita em contrário. Decisão em `docs/04-engineering/adr/0007-license.md`.

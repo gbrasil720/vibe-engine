@@ -231,7 +231,7 @@ $ pnpm preview    → serve dist/client em http://localhost:4173
 | Tema | Proposta | Observação |
 |---|---|---|
 | Assets | pasta `assets/` + `.meta.json` com ID lógico; detalhes em `engine-feature-map.md` §2 | |
-| Pacote público | `@vibe-engine/engine` com subpaths (`/2d`, `/3d`, `/ui`, `/net`, `/save`, `/test`, `/audio`, `/workers`, `/math`, `/config`) | `vibe-engine` no npm já pertence a outro projeto (verificado em 2026-11-30). Escopo `@vibe-engine` e `create-vibe-engine` aparecem livres: **registrar a org no npm antes de divulgar**. |
+| Pacote público | `@vibe-engine/engine` com subpaths (`/2d`, `/3d`, `/ui`, `/net`, `/save`, `/test`, `/audio`, `/workers`, `/math`, `/config`) | `vibe-engine` no npm já pertence a outro projeto (verificado em 2026-11-30). Org `@vibe-engine` registrada no npm em 2026-11-30; `create-vibe-engine` aparecia livre (publicar quando houver scaffolder). |
 | CLI | binário `vibe`, instalado com o pacote | `vibe` no npm é outro pacote; aqui é só o nome do binário local. |
 | Scaffolder | `create-vibe-engine` → `npm create vibe-engine` | Mesmo padrão de Vite/Next. |
 | Convenção de arquivos | sufixos (tabela da seção 3) | Descoberta automática + glob para agentes. |
