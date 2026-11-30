@@ -41,7 +41,9 @@ interface RuntimeController {
 }
 ```
 
-## MCP tool groups, com schemas rígidos
+## Grupos de comandos, com schemas rígidos
+
+**Decisão (ADR-0009):** o contrato é a CLI `vibe` com `--json` versionado. O MCP é gerado a partir do mesmo registro de comandos (adaptador fino, P1). Os nomes abaixo são os grupos; a forma de cada comando na CLI está no ADR-0009 e será detalhada na RFC-003.
 
 | Grupo | Tools propostas |
 |---|---|
@@ -56,7 +58,7 @@ interface RuntimeController {
 | Build | `build_web`, `build_server`, `inspect_build`, `preview_deploy` |
 | Git | `status`, `diff`, `worktree_create`, `commit` (com policy) |
 
-**Sem acesso irrestrito ao shell por MCP.** Evitar tool “faça qualquer coisa” como principal contrato. Retornos tipados com erro, hints e links de artefatos; idempotência e cancelamento onde cabível. IDs estáveis para mapear atos a commits e test reports.
+**Sem comando “faça qualquer coisa”** (nem na CLI, nem no MCP). Evitar tool “faça qualquer coisa” como principal contrato. Retornos tipados com erro, hints e links de artefatos; idempotência e cancelamento onde cabível. IDs estáveis para mapear atos a commits e test reports.
 
 ## Teste automatizado e autonomia
 

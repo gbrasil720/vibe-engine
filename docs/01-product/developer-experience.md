@@ -100,7 +100,7 @@ $ pnpm dev
 
   ➜ Game      http://localhost:5173
   ➜ Runtime   ws://127.0.0.1:5174 (token em .vibe/session)
-  ➜ MCP       pnpm exec vibe mcp  (já em .mcp.json)
+  ➜ Agentes   pnpm exec vibe session …  (MCP opcional: vibe mcp, em .mcp.json)
 
   ✔ 2 scenes · 6 components · 9 systems · 2 listeners · 2 saves
   ✔ typecheck ok
@@ -161,33 +161,33 @@ Tipos de teste disponíveis:
 
 O agente precisa **saber mexer na engine inteira**, não só no projeto. Por isso o contexto vem em três camadas:
 
-1. **`AGENTS.md` do projeto.** Tem o cabeçalho do jogo, o **bloco da engine** e as notas do projeto. O bloco explica o modelo ECS (com a tradução da Unity), os sufixos, os stages e a ordem do tick, o `ctx`, as regras duras da RFC-001, o fluxo TDD e as tools MCP. Ele fica entre `<!-- vibe-engine:begin -->` e `<!-- vibe-engine:end -->`, e `vibe agents update` o regenera quando a engine atualiza, sem tocar no resto do arquivo. A fonte canônica é `templates/agents/AGENTS.engine.md`. O CI (`scripts/sync-agent-files.ts`) garante que os exemplos não divergem dela.
-2. **Docs completos da engine dentro do pacote.** Ficam em `node_modules/@vibe-engine/engine/docs/` (com `index.md` e um arquivo por subsistema) e saem na mesma versão do código instalado, então o agente não depende da memória do modelo. As tools MCP `docs_search` e `docs_read` dão acesso a eles.
-3. **Arquivos por ferramenta**, todos apontando para o `AGENTS.md`. `CLAUDE.md` contém `@AGENTS.md` (import do Claude Code). Codex e Cursor leem `AGENTS.md` direto. MCP: `.mcp.json` (Claude Code) e `.cursor/mcp.json` (Cursor).
+1. **`AGENTS.md` do projeto.** Tem o cabeçalho do jogo, o **bloco da engine** e as notas do projeto. O bloco explica o modelo ECS (com a tradução da Unity), os sufixos, os stages e a ordem do tick, o `ctx`, as regras duras da RFC-001, o fluxo TDD e os comandos da CLI. Ele fica entre `<!-- vibe-engine:begin -->` e `<!-- vibe-engine:end -->`, e `vibe agents update` o regenera quando a engine atualiza, sem tocar no resto do arquivo. A fonte canônica é `templates/agents/AGENTS.engine.md`. O CI (`scripts/sync-agent-files.ts`) garante que os exemplos não divergem dela.
+2. **Docs completos da engine dentro do pacote.** Ficam em `node_modules/@vibe-engine/engine/docs/` (com `index.md` e um arquivo por subsistema) e saem na mesma versão do código instalado, então o agente não depende da memória do modelo. `vibe docs search` e `vibe docs show` dão acesso a eles.
+3. **Arquivos por ferramenta**, todos apontando para o `AGENTS.md`. `CLAUDE.md` contém `@AGENTS.md` (import do Claude Code). Codex e Cursor leem `AGENTS.md` direto. O contrato é a CLI `vibe` (ADR-0009). Para agentes sem shell, o MCP (`vibe mcp`, em `.mcp.json`/`.cursor/mcp.json`) expõe os mesmos comandos.
 
 Os arquivos gerados ficam em inglês, porque o público é global. Exemplos: `examples/projects/*/AGENTS.md`.
 
-Um agente trabalha no mesmo ciclo TDD, só que pelas tools MCP:
+Um agente trabalha no mesmo ciclo TDD, pela CLI (`--json` nas chamadas reais):
 
 ```text
 você › o slime está atravessando a parede no fim da patrulha
 
-agente › run_test { "file": "tests/level.test.ts" }                    → 6/6 passing
-agente › game_run { "scene": "level-1", "seed": 1, "headless": true }  → session s_31
-agente › game_step { "session": "s_31", "frames": 600 }
-agente › entity_inspect { "session": "s_31", "id": "slime-2", "components": ["Transform2D","Patrol"] }
+agente $ vibe test level                                         → 6/6 passing
+agente $ vibe session start --scene level-1 --seed 1 --headless  → session s_31
+agente $ vibe session step s_31 600
+agente $ vibe session inspect s_31 slime-2 --components Transform2D,Patrol
          → x: 694.2 (toX: 680), direction: 1   ← passou do limite
-agente › events_since { "session": "s_31", "sinceFrame": 540, "filter": "physics.*" }
+agente $ vibe session events s_31 --since 540 --filter 'physics.*'
          → nenhum contato com parede: o slime é kinematic, física não o para
 agente   escreve teste vermelho em tests/enemy.test.ts: "slime never leaves its patrol range"
-agente › run_test → ✖ (x = 694.2 at tick 588)
+agente $ vibe test enemy → ✖ (x = 694.2 at tick 588)
 agente   corrige patrol.system.ts: clamp de x e inversão no mesmo tick
-agente › typecheck → ok    run_test → 7/7 passing (run r_a91e)
+agente $ vibe check → ok    vibe test → 7/7 passing (run r_a91e)
 agente   "Corrigido. O slime é kinematic e o PatrolSystem só invertia a direção no tick seguinte.
           Teste novo em tests/enemy.test.ts. Evidência: run r_a91e."
 ```
 
-As tools seguem `docs/03-architecture/agent-runtime.md` (project, code, world, runtime, input, visual, test, multiplayer, build, git). Resources podem declarar **queries MCP custom** do próprio jogo (ex.: `voxel_get` no voxel-sandbox).
+Os grupos de comandos seguem `docs/03-architecture/agent-runtime.md` (project, code, world, runtime, input, visual, test, multiplayer, build, git), com a forma da CLI definida no ADR-0009. Resources podem declarar **queries custom** do próprio jogo (ex.: `voxel_get` no voxel-sandbox, via `vibe session query`).
 
 Permissões ficam em `vibe.config.ts > agent.capabilities`. Por padrão, o agente **não** instala pacotes, não publica, não acessa rede externa e não escreve fora do projeto.
 
@@ -225,12 +225,15 @@ $ pnpm preview    → serve dist/client em http://localhost:4173
 | `vibe test [filtro] [--render] [--net] [--perf] [--json]` | testes |
 | `vibe run --headless --scene <id> [--frames N] [--inputs f] [--json]` | roda sem tela |
 | `vibe replay <runId \| arquivo>` | reabre uma execução gravada (preview ou headless) |
-| `vibe inspect <session> [entidade]` | estado de uma sessão em execução |
+| `vibe session start\|step\|input\|pause\|inspect\|query\|events\|screenshot\|stop` | sessão viva controlada por comandos curtos (ADR-0009) |
+| `vibe info [--component X]` | cenas, componentes, schemas, systems do projeto |
+| `vibe docs search\|show` | docs da engine na versão instalada |
+| `vibe agents update\|check` | regenera/verifica o bloco da engine no `AGENTS.md` |
 | `vibe check` | typecheck + validação de cenas/ids/assets |
 | `vibe build web \| server` | build |
 | `vibe preview` | serve o build local |
 | `vibe server` | sobe o servidor multiplayer local |
-| `vibe mcp` | servidor MCP (stdio) para agentes |
+| `vibe mcp` | os mesmos comandos como tools MCP (stdio), para agentes sem shell |
 | `vibe saves list \| show \| reset` | inspecionar saves locais de dev |
 | `vibe add <kit>` | (futuro) adiciona game kit: inventário, diálogo... |
 
@@ -239,6 +242,7 @@ $ pnpm preview    → serve dist/client em http://localhost:4173
 | Tema | Proposta | Status |
 |---|---|---|
 | Pacote público, CLI, scaffolder | `@vibe-engine/engine` (subpaths `/2d`, `/3d`, `/ui`, `/net`, `/save`, `/test`, `/audio`, `/workers`, `/math`, `/config`), binário `vibe`, `npm create vibe-engine` | **ACEITO**: ADR-0008 |
+| Interface dos agentes | CLI `vibe` com `--json` versionado é o contrato; MCP é gerado do mesmo registro de comandos | **ACEITO**: ADR-0009 |
 | Renderer e física | Pixi (2D), Babylon (3D), Rapier deterministic | **ACEITO**: ADR-0006 |
 | Licença | MIT OR Apache-2.0 | **ACEITO**: ADR-0007 |
 | Convenção de arquivos | sufixos (tabela da seção 3) + descoberta automática | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #57 |

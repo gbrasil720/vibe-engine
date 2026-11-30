@@ -89,22 +89,28 @@ update({ entities, world, events, emit, input, inputOf, resource, time, random, 
 1. Write or adjust a test in `tests/` that describes the behavior. Run it and see it fail.
 2. Implement the smallest change.
 3. Run `vibe check` and `vibe test`, then report the `runId` as evidence.
-4. Prove behavior with state and events (`entity_inspect`, `events_since`, asserts). Screenshots add to that, but never replace it.
+4. Prove behavior with state and events (`vibe session inspect`, `vibe session events`, asserts). Screenshots add to that, but never replace it.
 
-| I want to... | MCP tool (server `vibe`) | CLI |
-|---|---|---|
-| understand the project | `project_info`, `list_scenes`, `component_schema` | `vibe info` |
-| read engine docs for **this** version | `docs_search`, `docs_read` | `node_modules/@vibe-engine/engine/docs/` |
-| run without a screen | `game_run` (headless), `game_step`, `send_input` | `vibe run --headless` |
-| inspect state | `entity_query`, `entity_inspect`, `events_since` | `vibe inspect` |
-| test | `run_test`, `get_test_report` | `vibe test [--render] [--net] [--perf]` |
-| see the screen | `take_screenshot` (needs a renderer) | `vibe test --render` |
-| check types and references | `typecheck` | `vibe check` |
-| build | `build_web` | `vibe build web` |
+Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: every command returns a versioned JSON (`"schema": "vibe.cli/1"`), errors included, with a non-zero exit code on failure.
+
+| I want to... | Command |
+|---|---|
+| understand the project | `vibe info [--component Player]` |
+| read engine docs for **this** version | `vibe docs search "<term>"`, `vibe docs show <topic>` |
+| run once without a screen | `vibe run --headless --scene <id> --frames N [--inputs file]` |
+| drive a live session | `vibe session start --scene <id> --seed 1 --headless` → `step <s> N`, `input <s> jump --press`, `pause`, `stop` |
+| inspect state | `vibe session inspect <s> <entity> [--components A,B]`, `vibe session query <s> ...`, `vibe session events <s> --since N` |
+| test | `vibe test [filter] [--render] [--net] [--perf]` |
+| see the screen | `vibe session screenshot <s>` (needs a renderer) |
+| replay a run | `vibe replay <runId>` |
+| check types and references | `vibe check` |
+| build | `vibe build web` |
+
+Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).
 
 ### Engine documentation
 
-The full reference ships **with the installed engine version**, in `node_modules/@vibe-engine/engine/docs/`. Start from `index.md`; it covers every subsystem (assets, materials, shaders, animation, audio, physics, input, UI, saves, multiplayer, build). When you're unsure of an API name or option, read those docs or call `docs_search`. Don't rely on memory: the API changes between versions, and these docs always match the code you have.
+The full reference ships **with the installed engine version**, in `node_modules/@vibe-engine/engine/docs/`. Start from `index.md`; it covers every subsystem (assets, materials, shaders, animation, audio, physics, input, UI, saves, multiplayer, build). When you're unsure of an API name or option, read those docs or run `vibe docs search`. Don't rely on memory: the API changes between versions, and these docs always match the code you have.
 
 ### Safety
 
@@ -126,7 +132,7 @@ The full reference ships **with the installed engine version**, in `node_modules
 1. A new block goes in `world/block-types.ts` with a **new id**. Never reuse an id, because that breaks saves.
 2. Changing terrain generation changes the shape of saved worlds (edits stay on top of the new terrain). Tell the human.
 3. After touching `terrain.ts`, `mesher.ts` or `chunk-streaming.system.ts`, run `vibe test --perf`.
-4. To check a specific block, use the MCP tool `voxel_get` (a custom query of the resource).
+4. To check a specific block, run `vibe session query <session> voxel_get --x 1 --y 2 --z 3` (a custom query of the resource).
 5. After changing anything about networking, run `vibe test --net`. `world.net.test.ts` already uses latency and packet loss.
 
 ## Notes from the team

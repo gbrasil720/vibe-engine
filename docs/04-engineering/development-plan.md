@@ -13,6 +13,7 @@
 - [x] Spikes #5/#6/#7 → ADR-0006 (Pixi, Babylon, Rapier deterministic; hash igual em macOS arm64 Node/Chrome e Linux x86_64).
 - [x] ADR-0007: licença MIT OR Apache-2.0.
 - [x] ADR-0008: `@vibe-engine/engine`, CLI `vibe`, `npm create vibe-engine`.
+- [x] ADR-0009: CLI é o contrato dos agentes; MCP é adaptador fino.
 - [x] World headless mínimo com `step/observe` (#8).
 
 **Gate:** demo de World headless que responde `step/observe`, sem UI ou Cloud; spike 2D/3D comprovado.
@@ -39,7 +40,7 @@ Referência de API e estrutura de projeto: `docs/01-product/developer-experience
 
 - [ ] Criar Runtime Controller com `start/pause/resume/step/reset/stop`.
 - [ ] Introspecção de estado ECS, events, physics data e logs tipados.
-- [ ] Tool registry MCP validado (project, run, inspect, input, diagnostics, build).
+- [ ] Registro único de comandos: CLI `vibe session`/`info`/`docs` com `--json` versionado (ADR-0009); adaptador MCP gerado do mesmo registro (P1, #41).
 - [ ] Simulação de inputs com tick index e fixtures.
 - [ ] Snapshot/trace/replay determinístico onde possível.
 - [ ] Headful screenshot runner separado de headless simulation.

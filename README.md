@@ -2,7 +2,7 @@
 
 **An open-source TypeScript game engine that is code-first, headless-first and AI-native.**
 
-You write your game as plain TypeScript. Every game also runs without a screen, so it can be tested like any other software. An AI agent can create, run, play, inspect, test, fix and build that game through a CLI and an MCP server. No visual editor is required.
+You write your game as plain TypeScript. Every game also runs without a screen, so it can be tested like any other software. An AI agent can create, run, play, inspect, test, fix and build that game through the `vibe` CLI (and the same commands over MCP, for agents without a shell). No visual editor is required.
 
 > **Status: pre-alpha.** Phase 0 (foundations) is done. The Core API is specified in [RFC-001](docs/03-architecture/engine-core.md), and Phase 1 implementation is starting. The code samples below show the **target API** from RFC-001 and the example projects. They don't run yet. Follow the [roadmap](#roadmap) to see what exists today.
 
@@ -15,7 +15,7 @@ You write your game as plain TypeScript. Every game also runs without a screen, 
 | **Code is the source of truth** | Scenes, prefabs, components, systems, UI and saves are all `.ts` files. Diffs are readable, reviews are normal, and Git works the way it always does. There is no binary scene format. |
 | **Headless-first** | The simulation runs in Node with no DOM, canvas or GPU. Tests, CI, dedicated servers and agents all run the exact same game code. |
 | **Deterministic by tick** | Fixed timestep, seeded randomness and per-tick input. The same seed, scene and inputs give the same state hash. We measured this across macOS arm64 (Node and Chrome) and Linux x86_64 ([ADR-0006](docs/04-engineering/adr/0006-render-physics-adapters.md)). |
-| **AI-native** | A built-in MCP server lets agents run sessions, step ticks, send input, inspect entities and events, run tests and build. Each answer comes back as structured JSON, not as a guess from a screenshot. |
+| **AI-native** | The `vibe` CLI lets agents run live sessions, step ticks, send input, inspect entities and events, run tests and build. Each answer comes back as versioned JSON, not as a guess from a screenshot. The same commands are available over MCP for agents without a shell. |
 | **2D and 3D** | One shared core (ECS, scenes, events, input, tests, networking) with renderer and physics adapters: PixiJS for 2D, Babylon.js for 3D, Rapier (deterministic build) for physics. |
 | **Multiplayer built in** | The server is authoritative. The same shared systems run on client and server, with prediction and reconciliation. Single-player runs the same code on a local server. |
 | **Web first** | `vibe build` outputs a static client (HTML, JS, WASM and assets) plus an optional Node server. You can self-host it anywhere. Cloud services are optional and come later. |
@@ -176,18 +176,18 @@ $ pnpm test
 
 Tests check state and events first. Screenshots add to that, but don't replace it. Press F9 in the preview to record your inputs as a replay test.
 
-### Agents work the same loop, through MCP
+### Agents work the same loop, through the CLI
 
 ```text
 you   › the slime walks through the wall at the end of its patrol
 
-agent › game_run        { "scene": "level-1", "seed": 1, "headless": true }   → session s_31
-agent › game_step       { "session": "s_31", "frames": 600 }
-agent › entity_inspect  { "session": "s_31", "id": "slime-2", "components": ["Transform2D", "Patrol"] }
+agent $ vibe session start --scene level-1 --seed 1 --headless   → session s_31
+agent $ vibe session step s_31 600
+agent $ vibe session inspect s_31 slime-2 --components Transform2D,Patrol
         → x: 694.2 (toX: 680), direction: 1   ← past the limit
 agent   writes a failing test: "slime never leaves its patrol range"
 agent   fixes patrol.system.ts
-agent › run_test        → 7/7 passing (run r_a91e)
+agent $ vibe test        → 7/7 passing (run r_a91e)
 ```
 
 Every generated project comes with an `AGENTS.md` that teaches agents the whole engine:
@@ -393,7 +393,7 @@ This isn't a new idea. Unity built DOTS/ECS, Bevy is ECS throughout, and the Ove
 
 We plan to reduce these costs in two ways:
 
-1. **Tooling.** The MCP server and the preview will show, for each entity, which systems and listeners touch it.
+1. **Tooling.** `vibe info` and the preview will show, for each entity, which systems and listeners touch it.
 2. **Colocated behavior ([#64](https://github.com/sergiobanhos/vibe-engine/issues/64)), planned right after the core ECS works.** It's a thin layer on top of systems, so you can write Unity-style code next to the data:
 
    ```ts
@@ -429,7 +429,7 @@ create-vibe-engine          scaffolder (npm create vibe-engine)
 
 core (ECS, scheduler, events, scenes) ──┬── renderer-2d (PixiJS)    physics-2d (Rapier 2D)
                                         ├── renderer-3d (Babylon)   physics-3d (Rapier 3D)
-runtime controller ── MCP / CLI         └── headless (Node, no DOM)
+runtime controller ── CLI (+MCP)        └── headless (Node, no DOM)
 ```
 
 Libraries stay behind adapters, so the public API never exposes them. Design documents (in Portuguese) live in [`docs/`](docs/README.md):
@@ -449,7 +449,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 |---|---|---|
 | **0. Foundations** ([#10](https://github.com/sergiobanhos/vibe-engine/issues/10)) | Toolchain, 2D/3D spikes, determinism proof, license, names, Core API | ✅ done (RFC-002/003 move to Phase 2) |
 | **1. Playable core 2D + 3D** ([#17](https://github.com/sergiobanhos/vibe-engine/issues/17), [#21](https://github.com/sergiobanhos/vibe-engine/issues/21), [#25](https://github.com/sergiobanhos/vibe-engine/issues/25), [#30](https://github.com/sergiobanhos/vibe-engine/issues/30)) | ECS, scenes, input, assets, UI, saves, Pixi/Babylon/Rapier adapters, 2D and 3D templates, `create` / `dev` / `run --headless` / `build` | 🚧 next |
-| **2. Agent Runtime & AI playtesting** ([#35](https://github.com/sergiobanhos/vibe-engine/issues/35), [#40](https://github.com/sergiobanhos/vibe-engine/issues/40), [#45](https://github.com/sergiobanhos/vibe-engine/issues/45)) | Runtime Controller, protocol, `gameTest`, replay, MCP server, policy | planned |
+| **2. Agent Runtime & AI playtesting** ([#35](https://github.com/sergiobanhos/vibe-engine/issues/35), [#40](https://github.com/sergiobanhos/vibe-engine/issues/40), [#45](https://github.com/sergiobanhos/vibe-engine/issues/45)) | Runtime Controller, `vibe session` CLI, `gameTest`, replay, MCP adapter, policy | planned |
 | **3. Multiplayer slice** ([#46](https://github.com/sergiobanhos/vibe-engine/issues/46)) | Authoritative server, prediction/reconciliation, network emulator, 2-client tests | planned |
 | **4. Web/server build & robustness** ([#47](https://github.com/sergiobanhos/vibe-engine/issues/47)) | Production web + Node server builds, self-host demo | planned |
 | **5. Templates, DX & beta** ([#48](https://github.com/sergiobanhos/vibe-engine/issues/48)) | More templates and kits, richer preview, public docs | planned |
