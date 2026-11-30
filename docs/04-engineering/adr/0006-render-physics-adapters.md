@@ -28,7 +28,7 @@ Cada spike tem `sim.ts` (simulação sem DOM), `headless.ts` (Node) e `main.ts` 
 | JS do build (gzip) | 1,31 MB | 2,65 MB |
 | Parte do Rapier (WASM em base64 no build `-compat`) | 3,25 MB de 3,46 MB minificado | 4,14 MB de 5,77 MB minificado |
 
-**Determinismo:** mesmo estado bit a bit entre execuções e entre Node e Chrome na mesma máquina. Entre plataformas diferentes (Linux x86_64 no CI × macOS arm64): ver resultado do CI no PR que introduz este ADR. A build `deterministic` do Rapier tem praticamente o mesmo tamanho da padrão (12,2 MB × 12,1 MB descompactado no npm), então não há motivo para usar a não determinística.
+**Determinismo:** mesmo estado bit a bit entre execuções e entre Node e Chrome na mesma máquina. Entre plataformas diferentes: o CI (GitHub Actions, Linux x86_64, Node 24) obteve **os mesmos hashes** `ba411ebd` e `745ddbc5` medidos em macOS arm64 (run 46472091645). Ou seja: mesmo estado bit a bit em macOS arm64 (Node e Chrome) e Linux x86_64 (Node). A build `deterministic` do Rapier tem praticamente o mesmo tamanho da padrão (12,2 MB × 12,1 MB descompactado no npm), então não há motivo para usar a não determinística.
 
 ## Riscos e pontos fracos
 
