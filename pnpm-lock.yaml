@@ -212,6 +212,9 @@ importers:
       '@vibe-engine/2d':
         specifier: workspace:*
         version: link:../2d
+      '@vibe-engine/net':
+        specifier: workspace:*
+        version: link:../net
 
   packages/core: {}
 

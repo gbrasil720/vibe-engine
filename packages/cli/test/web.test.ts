@@ -70,3 +70,23 @@ test('build: index.html + JS + assets with relative paths (runs from any folder)
   assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /src="\.\/assets\//);
   assert.equal((await vibeAt(root, 'build', '--target', 'steam')).json.error.code, 'usage');
 });
+
+test('dev game server: simultaneous restarts (several files saved at once) leave exactly one fresh server on the port', async () => {
+  const { gameServer } = await import('../src/web.ts');
+  const { connectWebSocket } = await import('@vibe-engine/net');
+  const root = join(engine, 'templates/shooter-2d-pvp');
+  const port = 18000 + Math.floor(Math.random() * 1000);
+  const lines: string[] = [];
+  const g = gameServer(root, port, { log: (l) => lines.push(l), debounceMs: 50 });
+  const listening = async () => { for (let i = 0; i < 60; i++) { try { const l = await connectWebSocket(`ws://127.0.0.1:${port}`, { timeoutMs: 500 }); l.close(); return true; } catch { await new Promise((r) => setTimeout(r, 100)); } } return false; };
+  try {
+    assert.ok(await listening(), 'first server up');
+    await Promise.all([g.restart(), g.restart(), g.restart()]); // como 3 arquivos mudando no mesmo instante
+    assert.ok(await listening(), 'server up after the restarts');
+    assert.equal(g.running, 1, 'one child process');
+    assert.ok(!lines.some((l) => /port-in-use/.test(l)), `no orphan holding the port:\n${lines.join('\n')}`);
+  } finally {
+    await g.close();
+  }
+  assert.equal(g.running, 0);
+});

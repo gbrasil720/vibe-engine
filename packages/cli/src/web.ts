@@ -66,27 +66,52 @@ function list(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((e) => (e.isDirectory() ? list(join(dir, e.name)) : [join(dir, e.name)]));
 }
 
-/** Servidor do jogo como processo filho (`vibe serve`): reiniciar é a única forma de o Node pegar o código novo. */
-function gameServer(root: string, port: number) {
+/**
+ * Servidor do jogo como processo filho (`vibe serve`): reiniciar é a única forma de o Node pegar o código novo.
+ * Reinícios entram numa fila e mudanças juntas (vários arquivos no mesmo instante) viram um só: dois
+ * reinícios ao mesmo tempo deixavam um servidor velho órfão segurando a porta.
+ */
+export function gameServer(root: string, port: number, opts: { log?: (line: string) => void; debounceMs?: number } = {}) {
   const bin = fileURLToPath(new URL('./bin.ts', import.meta.url));
-  let child: ChildProcess | null = null;
+  const log = opts.log ?? ((l: string) => console.log(l));
+  const children = new Set<ChildProcess>();
+  let current: ChildProcess | null = null;
   const prefix = (chunk: Buffer) => String(chunk).trimEnd().split('\n').map((l) => `[server] ${l}`).join('\n');
   const start = () => {
     const c = spawn(process.execPath, [bin, 'serve', '--port', String(port)], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-    c.stdout!.on('data', (d: Buffer) => console.log(prefix(d)));
-    c.stderr!.on('data', (d: Buffer) => console.error(prefix(d)));
-    c.on('exit', (code) => { if (child === c && code) console.error(`[server] stopped (exit ${code}); fix the error and save to restart`); });
-    child = c;
+    children.add(c);
+    c.stdout!.on('data', (d: Buffer) => log(prefix(d)));
+    c.stderr!.on('data', (d: Buffer) => log(prefix(d)));
+    c.on('exit', (code) => { children.delete(c); if (current === c && code) log(`[server] stopped (exit ${code}); fix the error and save to restart`); });
+    current = c;
   };
-  const stop = () => new Promise<void>((resolve) => {
-    const c = child;
-    child = null;
-    if (!c || c.exitCode !== null) return resolve();
+  /** Para todos os filhos (inclusive algum que ainda esteja subindo) e espera a porta ficar livre. */
+  const stopAll = () => Promise.all([...children].map((c) => new Promise<void>((resolve) => {
+    if (c.exitCode !== null || c.signalCode !== null) return resolve();
     c.once('exit', () => resolve());
     c.kill();
-  });
-  process.once('exit', () => child?.kill());
-  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => { child?.kill(); process.exit(0); });
+  })));
+  let queue = Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const waiting: Array<() => void> = [];
+  const kill = () => { for (const c of children) c.kill(); };
+  process.once('exit', kill);
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => { kill(); process.exit(0); });
   start();
-  return { port, restart: async () => { await stop(); start(); } };
+  return {
+    port,
+    restart(): Promise<void> {
+      return new Promise((resolve) => {
+        waiting.push(resolve); // pedidos juntos pelo intervalo esperam o mesmo reinício
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          const done = waiting.splice(0);
+          queue = queue.then(async () => { current = null; await stopAll(); start(); }).then(() => { for (const r of done) r(); });
+        }, opts.debounceMs ?? 120);
+      });
+    },
+    async close() { if (timer) clearTimeout(timer); await queue; current = null; await stopAll(); },
+    get running() { return [...children].filter((c) => c.exitCode === null).length; },
+  };
 }
