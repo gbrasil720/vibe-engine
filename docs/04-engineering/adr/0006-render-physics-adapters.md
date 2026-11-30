@@ -1,7 +1,7 @@
 # ADR-0006 — Renderer e física da primeira implementação
 
 - **Data:** 2026-11-30
-- **Status:** PROPOSTO, aguardando aprovação. Baseado nos spikes #5, #6, #7 (`spikes/`).
+- **Status:** ACEITO em 2026-11-30. Baseado nos spikes #5, #6, #7 (`spikes/`).
 - **Decide:** quais libs os adapters `renderer-2d`, `renderer-3d`, `physics-2d` e `physics-3d` usam primeiro. As libs ficam **atrás de adapters**; o contrato público da engine não expõe nenhuma delas (ADR-0002).
 
 ## Proposta
