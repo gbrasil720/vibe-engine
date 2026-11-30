@@ -253,6 +253,7 @@ Detalhes: `ai-asset-generation.md`. É autoria, não runtime: gera arquivos em `
 | Proveniência | `.meta.json > generated` (provedor, modelo, prompt, estilo, seed, custo, licença) | P0 (campo reservado em #15) |
 | Estilos | `*.style.ts` → `defineAssetStyle(id, { prompt, negative, palette, reference })` | P1 |
 | Provedores | `defineAssetProvider(id, { kinds, estimate, generate, license })`, um pacote por provedor | P1 |
+| 3D em etapas | conceitos (imagem) → `vibe gen pick` → imagem → 3D; `--from <imagem>`, `--direct`, jobs em `.vibe/gen/` | P1 |
 | Pós-processamento | fatiar sprites, paleta, tile, decimar e normalizar GLB, normalizar e fazer loop de áudio | P1 |
 | Sem chave | provedor `placeholder` offline | P1 |
 | Custo e permissão | `budget`, `--dry-run`, capability `generate:assets` | P1 |

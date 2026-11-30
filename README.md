@@ -208,10 +208,15 @@ vibe gen music  "calm exploration loop, 90 bpm" --loop --seconds 60 --out audio/
 ```
 
 ```text
+1/3  concepts   4 images (cheap, fast) → preview
+2/3  pick       ◇ Which concept?  ○ 1  ● 2  ○ 3  ○ 4  ○ 4 more  ○ edit prompt
+3/3  3D model   image → 3D from concept 2
 ✔ assets/models/crate.glb        1.8k tris · 212 KB
-✔ assets/models/crate.meta.json  provider · prompt · style · seed · cost · license
+✔ assets/models/crate.meta.json  provider · prompt · style · chosen concept · cost · license
   use: Model({ asset: 'models/crate' })
 ```
+
+- **3D starts from an image you picked.** `vibe gen model` first makes cheap concept images. You pick one, and only then is the expensive image-to-3D step run. Use `--from my-drawing.png` to start from your own art, or `--direct` for straight text-to-3D. Jobs can be resumed (`vibe gen pick <job> 2`), and the model's metadata links back to its concept.
 
 - **Providers are adapters.** You ask for a kind of asset; `vibe.config.ts` picks the provider. Swap one without touching the game.
 - **Styles keep things consistent.** A `*.style.ts` file holds the prompt, palette and references, so every sprite looks like it belongs to the same game.

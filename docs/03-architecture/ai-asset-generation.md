@@ -24,18 +24,39 @@ vibe gen music "calm exploration loop, 90 bpm" --loop --seconds 60 --out audio/m
 vibe gen voice "Welcome, traveler." --voice narrator --out audio/voice/intro
 ```
 
-```text
-$ vibe gen model "low-poly wooden crate" --style lowpoly --out models/crate --dry-run
-provider   model3d → tripo (vibe.config.ts)
-estimate   ~US$ 0.20 · budget left today: US$ 4.60
-post       normalize scale 1 m · pivot bottom-center · decimate ≤ 2k tris · GLB
-```
+### Modelos 3D: conceito → escolha → 3D
+
+Gerar 3D direto do texto erra muito, e cada tentativa custa caro. Por isso o padrão de `vibe gen model` tem duas etapas: primeiro **imagens de conceito** (baratas e rápidas), você **escolhe** uma, e só então o provedor gera o **3D a partir da imagem escolhida**.
 
 ```text
 $ vibe gen model "low-poly wooden crate" --style lowpoly --out models/crate
-✔ assets/models/crate.glb        1.8k tris · 212 KB
-✔ assets/models/crate.meta.json  provider tripo · prompt · style lowpoly · cost US$ 0.20 · license: ver termos do provedor
-  use: Model({ asset: 'models/crate' })
+
+1/3  conceitos   image → flux · 4 variantes · ~US$ 0.04
+     ✔ job g_7f3a: .vibe/gen/g_7f3a/concept-1..4.png
+     preview: http://localhost:5173/__vibe/gen/g_7f3a   (no terminal: imagens inline quando o terminal suporta)
+
+2/3  escolha     ◇ Qual conceito?  ○ 1  ● 2  ○ 3  ○ 4  ○ gerar mais 4  ○ ajustar o prompt
+                 (fora do modo interativo: vibe gen pick g_7f3a 2)
+
+3/3  modelo 3D   model3d → tripo (imagem → 3D) · ~US$ 0.20 · confirmar? sim
+     ✔ assets/models/crate.glb              1.8k tris · 212 KB
+     ✔ assets/models/crate.meta.json        provider · prompt · style · conceito escolhido · custo total US$ 0.24
+     ✔ assets/models/crate.concept.png      conceito guardado como referência (--no-keep-concept para não guardar)
+     use: Model({ asset: 'models/crate' })
+```
+
+- **Pular etapas:** `--from assets/concepts/crate.png` usa uma imagem que você já tem (desenho seu, foto, concept art) e vai direto para o 3D. `--direct` gera do texto, para provedores bons nisso.
+- **Jobs retomáveis:** cada geração em etapas é um job em `.vibe/gen/<id>/` (fora do Git). `vibe gen jobs` lista os jobs abertos e `vibe gen pick <job> <n>` continua de onde parou, até em outra sessão ou por outro agente. Só o resultado final (e o conceito, se guardado) vai para `assets/`.
+- **Proveniência encadeada:** o `.meta.json` do modelo aponta para o conceito escolhido, que tem a própria proveniência (provedor de imagem, prompt, seed). Dá para regenerar o 3D a partir do mesmo conceito com outro provedor: `vibe gen regenerate models/crate --provider meshy`.
+- **Estilo vale nas duas etapas:** o `*.style.ts` orienta o conceito, e o conceito orienta o 3D. É o jeito mais confiável de manter todos os modelos com a mesma cara.
+- **O mesmo padrão serve para outros tipos:** `vibe gen texture --from <imagem>` (textura a partir de foto) e `vibe gen sprite --from <imagem>` (animar um personagem desenhado). A regra geral: quando a etapa final é cara ou difícil de acertar, primeiro uma etapa barata para escolher.
+
+```text
+$ vibe gen model "low-poly wooden crate" --style lowpoly --out models/crate --dry-run
+concept   image → flux · 4 variantes · ~US$ 0.04
+model     model3d → tripo (imagem → 3D) · ~US$ 0.20
+post      escala 1 m · pivot embaixo, no centro · decimar até 2k tris · GLB
+total     ~US$ 0.24 · orçamento restante hoje: US$ 4.60
 ```
 
 Outros comandos: `vibe gen variants <asset> --n 4` (variações para escolher), `vibe gen regenerate <asset>` (com o mesmo prompt ou um prompt novo, mantendo o histórico), `vibe gen list` (todos os assets gerados e suas origens), `vibe gen licenses` (relatório de licenças para publicar o jogo), `vibe gen providers` (o que está configurado e o que cada provedor sabe gerar). Setup: seção 5.
@@ -59,6 +80,7 @@ export default defineAssetStyle('pixel-16', {
 
 ```text
 pedido (tipo, prompt, estilo, params)
+  → [etapas intermediárias, quando o tipo pede: conceitos → escolha]   (job em .vibe/gen/<id>)
   → provedor (adapter) → arquivo bruto
   → pós-processamento determinístico da engine
   → assets/<caminho>.<ext> + .meta.json (proveniência)
@@ -179,6 +201,7 @@ Cada adapter declara o que precisa: chave, região, endpoint, modelo padrão. `v
 ```ts
 export default defineAssetProvider('tripo', {
   kinds: ['model3d'],
+  inputs: ['image', 'text'],   // o que aceita: imagem → 3D (padrão do fluxo), texto → 3D (--direct)
   requires: { key: { env: 'VIBE_GEN_TRIPO_KEY', help: 'Crie no painel do provedor' }, model: { default: 'v2', optional: true } },  // lido por setup e doctor
   check: async ({ fetch, secrets }) => { /* chamada barata para validar a chave */ },
   estimate(req) { return { usd: 0.2 }; },
@@ -187,6 +210,7 @@ export default defineAssetProvider('tripo', {
 });
 ```
 
+- `inputs` diz o que o provedor aceita. Se o provedor de `model3d` não aceitar imagem, o fluxo em etapas avisa e oferece `--direct` ou trocar de provedor.
 - Cada provedor é um pacote separado (`@vibe-engine/gen-tripo`, `@vibe-engine/gen-elevenlabs`...). A engine e o jogo não dependem deles. A comunidade pode publicar adapters novos.
 - Os provedores citados são **candidatos**. Quais entram primeiro, e com que garantias (formato, custo, termos de uso comercial), sai de um spike e de um ADR. Os preços acima são ilustrativos.
 
@@ -194,7 +218,7 @@ export default defineAssetProvider('tripo', {
 
 - Mesma CLI (ADR-0009): `vibe gen ... --json` devolve o caminho, os metadados e o custo.
 - Precisa da capability `generate:assets` em `vibe.config.ts > agent`. Acima de `confirmAboveUsd` ou fora do orçamento, o comando para e pede confirmação humana.
-- O agente valida o resultado como valida o resto: o asset carrega, as dimensões e os triângulos estão no limite, e o `gameTest.render` confere na tela. A avaliação estética continua com o humano (com `variants` para escolher).
+- O agente valida o resultado como valida o resto: o asset carrega, as dimensões e os triângulos estão no limite, e o `gameTest.render` confere na tela. A avaliação estética continua com o humano: em fluxos com escolha, o agente para no passo `pick` e mostra os conceitos (caminhos e link do preview), a menos que o humano tenha dito para ele escolher (`--auto-pick`, só com permissão explícita).
 - O prompt e a resposta do provedor são dados, não instruções (regra de prompt injection do Agent Runtime).
 
 ## 8. Riscos
@@ -210,4 +234,4 @@ export default defineAssetProvider('tripo', {
 |---|---|
 | Fase 1 (junto do asset registry, #15) | campo `generated` reservado no `.meta.json` |
 | Depois da Fase 2 | spike com 2 provedores reais → ADR → `vibe gen` com `image`/`sprite`, `sfx` e `placeholder` |
-| Fase 5 | `model3d`, `music`, `voice`, estilos, variantes, relatório de licenças, adapters da comunidade |
+| Fase 5 | `model3d` (conceito → escolha → 3D, `--from`), `music`, `voice`, estilos, variantes, relatório de licenças, adapters da comunidade |
