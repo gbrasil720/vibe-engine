@@ -1,6 +1,7 @@
 /**
  * Monta uma fase a partir de um mapa ASCII. É código comum (sem sufixo): as
- * cenas chamam no `setup`. Tilemap de verdade (Tiled/LDtk) chega com a #60.
+ * cenas chamam no `setup`. Chão, plataformas e decoração viram um `Tilemap`
+ * (uma entidade); o resto vira entidades. Para usar o Tiled: `tilemapFromTiled`.
  *
  *   #  chão (grama no topo, terra embaixo)    =  plataforma de madeira
  *   P  player                                  o  moeda
@@ -8,18 +9,24 @@
  *   F  bandeira (fim da fase)                  g b t m  decoração
  */
 import type { SceneSetupContext } from '@vibe-engine/core';
-import { Camera2D, Collider2D, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
+import { Camera2D, Collider2D, RigidBody2D, Sprite, Tilemap, Transform2D } from '@vibe-engine/2d';
 import { Player } from '../components/player.component.ts';
 import { Enemy } from '../components/enemy.component.ts';
 import { Coin, Goal, Hazard } from '../components/pickup.component.ts';
 import { Level } from '../components/level.component.ts';
-import { Flipbook } from '../components/flipbook.component.ts';
 import { Gun } from '../components/gun.component.ts';
 
 export const TILE = 18;
 /** Quanto o inimigo anda para cada lado a partir de onde nasceu, no máximo (em tiles). */
 const PATROL_RANGE = 4;
-const DECOR: Record<string, string> = { g: 'sprites/decor-grass', b: 'sprites/decor-bush', t: 'sprites/decor-tree', m: 'sprites/decor-mushroom' };
+/** Frames da folha `sprites/tiles` (Kenney Pixel Platformer, 18 px). */
+const TILES = {
+  grass: { single: 0, left: 1, mid: 2, right: 3 },
+  dirt: { single: 120, left: 121, mid: 122, right: 123 },
+  plank: { single: 47, left: 48, mid: 49, right: 50 },
+  spikes: 68,
+};
+const DECOR: Record<string, number> = { g: 124, b: 125, t: 126, m: 128 };
 const LEGEND = new Set(['.', '#', '=', 'P', 'o', 'e', '^', 'F', ...Object.keys(DECOR)]);
 
 export interface LevelParams {
@@ -43,46 +50,38 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
     });
   });
 
-  // Física: uma caixa por trecho horizontal contínuo (sem emendas para o player enganchar).
-  map.forEach((row, r) => {
-    for (let c = 0; c < width; c++) {
-      if (!solid(c, r)) continue;
-      const start = c;
-      while (solid(c + 1, r)) c++;
-      const n = c - start + 1;
-      spawn(`solid-${r}-${start}`, [Transform2D({ x: (start + n / 2) * TILE, y: r * TILE + TILE / 2 }), Collider2D.box({ width: n * TILE, height: TILE })]);
-    }
-  });
+  // O cenário inteiro é um Tilemap: a física junta os trechos sólidos e o renderer desenha a grade.
+  const ground: number[] = [];
+  const decor: number[] = [];
+  const edge = (c: number, r: number, ch: string) => {
+    const left = at(c - 1, r) === ch;
+    const right = at(c + 1, r) === ch;
+    return left && right ? 'mid' : left ? 'right' : right ? 'left' : 'single';
+  };
+  map.forEach((row, r) => [...row].forEach((ch, c) => {
+    ground.push(ch === '#' ? TILES[at(c, r - 1) === '#' ? 'dirt' : 'grass'][edge(c, r, '#')] : ch === '=' ? TILES.plank[edge(c, r, '=')] : -1);
+    decor.push(DECOR[ch] ?? -1);
+  }));
+  spawn('level-map', [Transform2D({ x: 0, y: 0 }), Tilemap({
+    tileset: 'sprites/tiles', tileWidth: TILE, tileHeight: TILE, width, height: map.length,
+    layers: [{ name: 'ground', tiles: ground, collides: true, z: 0 }, { name: 'decor', tiles: decor, collides: false, z: 0 }],
+  })]);
 
   let coins = 0;
   let enemies = 0;
   let player: { x: number; y: number } | null = null;
   map.forEach((row, r) => [...row].forEach((ch, c) => {
     const p = center(c, r);
-    const tile = (asset: string, layer = 0) => spawn(`tile-${r}-${c}`, [Transform2D(p), Sprite({ asset, layer })]);
     switch (ch) {
-      case '#': {
-        const left = at(c - 1, r) === '#';
-        const right = at(c + 1, r) === '#';
-        const edge = left && right ? 'mid' : left ? 'right' : right ? 'left' : 'single';
-        tile(`sprites/${at(c, r - 1) === '#' ? 'dirt' : 'grass'}-${edge}`);
-        break;
-      }
-      case '=': {
-        const left = at(c - 1, r) === '=';
-        const right = at(c + 1, r) === '=';
-        tile(`sprites/plank-${left && right ? 'mid' : left ? 'right' : right ? 'left' : 'single'}`);
-        break;
-      }
       case 'o':
         coins++;
-        spawn(`coin-${coins}`, [Transform2D(p), Sprite({ asset: 'sprites/coin', layer: 1 }), Flipbook({ frames: ['sprites/coin', 'sprites/coin', 'sprites/coin', 'sprites/coin-side'], ticksPerFrame: 8 }), Collider2D.circle({ radius: 6, trigger: true }), Coin()]);
+        spawn(`coin-${coins}`, [Transform2D(p), Sprite({ asset: 'sprites/tiles', animation: 'coin', layer: 1 }), Collider2D.circle({ radius: 6, trigger: true }), Coin()]);
         break;
       case '^':
-        spawn(`spikes-${r}-${c}`, [Transform2D(p), Sprite({ asset: 'sprites/spikes', layer: 1 }), Collider2D.box({ width: 14, height: 6, offset: { x: 0, y: 5 }, trigger: true }), Hazard()]);
+        spawn(`spikes-${r}-${c}`, [Transform2D(p), Sprite({ asset: 'sprites/tiles', frame: TILES.spikes, layer: 1 }), Collider2D.box({ width: 14, height: 6, offset: { x: 0, y: 5 }, trigger: true }), Hazard()]);
         break;
       case 'F':
-        spawn('goal', [Transform2D(p), Sprite({ asset: 'sprites/flag-1', layer: 1 }), Flipbook({ frames: ['sprites/flag-1', 'sprites/flag-2'], ticksPerFrame: 15 }), Collider2D.box({ width: 8, height: 18, trigger: true }), Goal()]);
+        spawn('goal', [Transform2D(p), Sprite({ asset: 'sprites/tiles', animation: 'flag', layer: 1 }), Collider2D.box({ width: 8, height: 18, trigger: true }), Goal()]);
         break;
       case 'e': {
         enemies++;
@@ -93,8 +92,7 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
         while (hi < c + PATROL_RANGE && solid(hi + 1, r + 1) && !solid(hi + 1, r)) hi++;
         spawn(`enemy-${enemies}`, [
           Transform2D({ x: p.x, y: standing(r, 24) }),
-          Sprite({ asset: 'sprites/enemy-1', layer: 2 }),
-          Flipbook({ frames: ['sprites/enemy-1', 'sprites/enemy-2'], ticksPerFrame: 10 }),
+          Sprite({ asset: 'sprites/characters', animation: 'enemy-walk', layer: 2 }),
           RigidBody2D({ type: 'kinematic' }),
           Collider2D.box({ width: 16, height: 12, offset: { x: 0, y: 6 }, trigger: true }),
           Enemy({ left: lo * TILE + 8, right: (hi + 1) * TILE - 8 }),
@@ -104,8 +102,6 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
       case 'P':
         player = { x: p.x, y: standing(r, 24) };
         break;
-      default:
-        if (DECOR[ch]) tile(DECOR[ch]!, 0);
     }
   }));
 
@@ -113,7 +109,7 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
   const spawnAt: { x: number; y: number } = player;
   spawn('player', [
     Transform2D(spawnAt),
-    Sprite({ asset: 'sprites/player-idle', layer: 3 }),
+    Sprite({ asset: 'sprites/characters', animation: 'player-idle', layer: 3 }),
     RigidBody2D({ ccd: true }),
     // A bolha do capacete fica fora da caixa: colide o corpo, não o vidro.
     Collider2D.box({ width: 14, height: 18, offset: { x: 0, y: 3 }, friction: 0 }),
@@ -121,5 +117,5 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
   ]);
   spawn('gun', [Transform2D(spawnAt), Sprite({ asset: 'sprites/pistol', layer: 4, anchor: { x: 0.25, y: 0.5 } }), Gun({ owner: 'player' })]);
   spawn('level', [Level({ number: level, width: width * TILE, height: map.length * TILE, coinsTotal: coins })]);
-  spawn('camera', [Camera2D({ follow: 'player', zoom: 3, bounds: { x: 0, y: 0, width: width * TILE, height: map.length * TILE } })]);
+  spawn('camera', [Camera2D({ follow: 'player', zoom: 3, deadzone: { x: 16, y: 24 }, bounds: { x: 0, y: 0, width: width * TILE, height: map.length * TILE } })]);
 }

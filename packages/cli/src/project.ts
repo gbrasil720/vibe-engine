@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { World, assetIdOf, assetKindOf, type AssetKind, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig } from '@vibe-engine/core';
+import { World, assetIdOf, assetKindOf, sheetFrameCount, sheetMetaProblem, type AssetKind, type SpriteSheetMeta, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig } from '@vibe-engine/core';
 import { CliError } from './registry.ts';
 import { withSource } from './source.ts';
 
@@ -26,6 +26,9 @@ export interface AssetEntry {
   /** Imagens: dimensões lidas do arquivo. */
   width?: number;
   height?: number;
+  /** Folha de sprites (`.meta.json` ao lado): quantos frames e quais animações. */
+  frames?: number;
+  animations?: string[];
 }
 
 export interface Project {
@@ -182,7 +185,18 @@ export function scanAssets(root: string): AssetEntry[] {
     if (problem) throw new CliError('asset-invalid', `${file}: ${problem}`, { source: file, expected: `a valid ${rel.split('.').pop()} file` });
     const other = out.find((a) => a.id === id);
     if (other) throw new CliError('duplicate-id', `asset id '${id}' comes from two files`, { detail: { kind: 'asset', id, files: [other.file, file] }, source: file, hint: 'keep one of them; the id ignores the extension' });
-    out.push({ id, kind, file, bytes: data.length, hash: createHash('sha256').update(data).digest('hex').slice(0, 12), ...imageSize(rel, data) });
+    const entry: AssetEntry = { id, kind, file, bytes: data.length, hash: createHash('sha256').update(data).digest('hex').slice(0, 12), ...imageSize(rel, data) };
+    const metaPath = path.replace(/\.[^.]+$/, '.meta.json');
+    if (kind === 'image' && existsSync(metaPath)) {
+      const metaFile = relative(root, metaPath);
+      let meta: SpriteSheetMeta;
+      try { meta = JSON.parse(readFileSync(metaPath, 'utf8')); } catch (err) { throw new CliError('asset-invalid', `${metaFile}: invalid JSON: ${(err as Error).message}`, { source: metaFile }); }
+      const problem = entry.width ? sheetMetaProblem(meta, entry.width, entry.height!) : null;
+      if (problem) throw new CliError('asset-invalid', `${metaFile}: ${problem}`, { source: metaFile, expected: '{ "frame": { "width", "height", "spacing"?, "margin"? }, "animations"?: { name: { "frames", "fps"?, "loop"? } } }' });
+      if (entry.width) entry.frames = sheetFrameCount(meta, entry.width, entry.height!);
+      entry.animations = Object.keys(meta.animations ?? {});
+    }
+    out.push(entry);
   }
   return out;
 }

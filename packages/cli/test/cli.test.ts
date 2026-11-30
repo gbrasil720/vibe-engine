@@ -136,6 +136,8 @@ test('assets lists the catalog: id, kind, size, hash, image size; check passes o
   assert.equal(dot.width, 4);
   assert.equal(dot.height, 3);
   assert.match(dot.hash, /^[0-9a-f]{12}$/);
+  assert.equal(dot.frames, 2, '4x3 image with 2x3 frames');
+  assert.deepEqual(dot.animations, ['blink']);
   assert.deepEqual((await vibe('assets', '--kind', 'model', '--json')).json.assets.map((a: { id: string }) => a.id), ['models/box']);
   const ok = await vibe('check', '--json');
   assert.equal(ok.code, 0, ok.text);
@@ -148,6 +150,10 @@ test('asset diagnostics point at the file: bad format, duplicate id, missing ref
   assert.match(bad.json.error.message, /not a PNG/);
   const dup = await vibeIn('fixtures/dup-asset', 'assets', '--json');
   assert.deepEqual(dup.json.error.detail.files, ['assets/a.jpg', 'assets/a.png']);
+  const meta = await vibeIn('fixtures/bad-meta', 'assets', '--json');
+  assert.equal(meta.json.error.code, 'asset-invalid');
+  assert.equal(meta.json.error.source, 'assets/sprites/hero.meta.json');
+  assert.match(meta.json.error.message, /animations.run: frame 2 is outside the sheet \(0..1\)/);
   const missing = await vibeIn('fixtures/missing-asset', 'check', '--json');
   const [problem] = missing.json.error.detail.problems;
   assert.equal(problem.scene, 'level');

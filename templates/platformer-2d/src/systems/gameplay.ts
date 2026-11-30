@@ -1,9 +1,13 @@
-/** Systems das fases, na ordem em que rodam dentro de cada stage. */
+/**
+ * Lista compartilhada: as duas fases rodam as mesmas regras. Não define nada
+ * (por isso não tem sufixo); cada cena faz `systems: gameplay`. A ordem da
+ * lista é a ordem de execução dentro de cada stage. Uma fase com regra a mais
+ * faz `systems: [...gameplay, BossFight]`.
+ */
 import { PlayerController } from './player-controller.system.ts';
 import { EnemyPatrol } from './enemy-patrol.system.ts';
 import { Contacts } from './contacts.system.ts';
 import { PlayerDamage } from './player-damage.system.ts';
-import { FlipbookAnimation } from './flipbook.system.ts';
 import { BulletLifetime, GunControl } from './gun.system.ts';
 
-export const gameplay = [PlayerController, GunControl, BulletLifetime, EnemyPatrol, Contacts, PlayerDamage, FlipbookAnimation];
+export const gameplay = [PlayerController, GunControl, BulletLifetime, EnemyPatrol, Contacts, PlayerDamage];

@@ -4,7 +4,7 @@
  */
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import type { PhysicsStep, World } from '@vibe-engine/core';
-import { Collider2D, CollisionEnter, CollisionExit, Grounded, RigidBody2D, Transform2D, TriggerEnter, TriggerExit } from './components.ts';
+import { Collider2D, CollisionEnter, CollisionExit, Grounded, RigidBody2D, Tilemap, Transform2D, TriggerEnter, TriggerExit, solidRuns } from './components.ts';
 
 export interface Physics2DOptions {
   /** px/s². Padrão: 980 para baixo (y cresce para baixo). */
@@ -33,6 +33,15 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
   const events = new RAPIER.EventQueue(true);
   const tracked = new Map<string, Tracked>();
   const owner = new Map<number, string>(); // collider handle → entity id
+  /** Tilemaps: um corpo fixo com um retângulo por trecho sólido; recriado quando `version` ou a posição mudam. */
+  const maps = new Map<string, { body: RAPIER.RigidBody; key: string }>();
+  const removeMap = (id: string) => {
+    const m = maps.get(id);
+    if (!m) return;
+    for (let i = 0; i < m.body.numColliders(); i++) owner.delete(m.body.collider(i).handle);
+    rapier.removeRigidBody(m.body);
+    maps.delete(id);
+  };
 
   const remove = (id: string) => {
     const t = tracked.get(id);
@@ -100,6 +109,29 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
       }
       for (const id of [...tracked.keys()]) if (!alive.has(id)) remove(id);
 
+      const mapsAlive = new Set<string>();
+      for (const e of world.query(Transform2D, Tilemap)) {
+        mapsAlive.add(e.id);
+        alive.add(e.id);
+        const tm = e.read(Tilemap);
+        const tr = e.read(Transform2D);
+        const key = JSON.stringify([tm.version, tm.width, tm.height, tm.tileWidth, tm.tileHeight, tr.x, tr.y, tm.layers.map((l) => l.collides)]);
+        if (maps.get(e.id)?.key === key) continue;
+        removeMap(e.id);
+        const body = rapier.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(tr.x / ppm, tr.y / ppm));
+        for (const run of solidRuns(tm)) {
+          const w = (run.length * tm.tileWidth) / 2;
+          const h = tm.tileHeight / 2;
+          const desc = RAPIER.ColliderDesc.cuboid(w / ppm, h / ppm)
+            .setTranslation((run.cx * tm.tileWidth + w) / ppm, (run.cy * tm.tileHeight + h) / ppm)
+            .setFriction(0.5).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+            .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+          owner.set(rapier.createCollider(desc, body).handle, e.id);
+        }
+        maps.set(e.id, { body, key });
+      }
+      for (const id of [...maps.keys()]) if (!mapsAlive.has(id)) removeMap(id);
+
       // 2. Passo.
       rapier.step(events);
 
@@ -110,8 +142,8 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
         let a = owner.get(h1);
         let b = owner.get(h2);
         if (a === undefined || b === undefined) return; // collider removido neste tick
-        let ca = tracked.get(a)!.collider;
-        let cb = tracked.get(b)!.collider;
+        let ca = rapier.getCollider(h1);
+        let cb = rapier.getCollider(h2);
         if ((order.get(a) ?? 0) > (order.get(b) ?? 0)) [a, b, ca, cb] = [b, a, cb, ca];
         contacts.push({ started, a, b, sensor: ca.isSensor() || cb.isSensor(), ca, cb });
       });

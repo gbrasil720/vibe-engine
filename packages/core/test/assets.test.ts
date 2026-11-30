@@ -38,3 +38,15 @@ test('with a catalog, unknown or wrong-kind assets fail at spawn (with line), ad
   // sem catálogo (ex.: testes de unidade), nada é conferido
   new World().spawn('free', [Icon({ image: 'sprites/whatever' })]);
 });
+
+test('sprite sheet meta: frame count and rects from the grid (spacing, margin); problems are explicit', async () => {
+  const { sheetFrameCount, sheetFrameRect, sheetMetaProblem, assetMetas } = await import('@vibe-engine/core');
+  const meta = { frame: { width: 18, height: 18, spacing: 1, margin: 0 } };
+  assert.equal(sheetFrameCount(meta, 379, 171), 20 * 9, 'Kenney layout with 1px spacing');
+  assert.deepEqual(sheetFrameRect(meta, 379, 21), { x: 19, y: 19, width: 18, height: 18 });
+  assert.equal(sheetMetaProblem({ frame: { width: 18, height: 18 }, animations: { coin: { frames: [151], fps: 7 } } }, 360, 162), null);
+  assert.match(sheetMetaProblem({ frame: { width: 18, height: 18 }, animations: { coin: { frames: [999] } } }, 360, 162)!, /frame 999 is outside the sheet \(0..179\)/);
+  assert.match(sheetMetaProblem({ frame: { width: 400, height: 18 } }, 360, 162)!, /does not fit/);
+  assert.match(sheetMetaProblem({}, 1, 1)!, /expected \{ frame/);
+  assert.deepEqual(Object.keys(assetMetas({ './assets/sprites/tiles.meta.json': meta })), ['sprites/tiles']);
+});

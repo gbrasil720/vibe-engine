@@ -1,5 +1,5 @@
 import { defineSystem } from '@vibe-engine/core';
-import { RigidBody2D, Transform2D, TriggerEnter, pairWith } from '@vibe-engine/2d';
+import { RigidBody2D, Tilemap, Transform2D, TriggerEnter, pairWith } from '@vibe-engine/2d';
 import { Player } from '../components/player.component.ts';
 import { Enemy } from '../components/enemy.component.ts';
 import { Coin, Goal, Hazard } from '../components/pickup.component.ts';
@@ -26,7 +26,7 @@ export const Contacts = defineSystem('gameplay.contacts', {
             world.despawn(target.id);
             emit(EnemyDefeated, { enemy: target.id, how: 'shot' });
           }
-        } else if (target.id.startsWith('solid-')) {
+        } else if (target.has(Tilemap)) {
           world.despawn(bullet.id); // bateu no chão ou numa plataforma
         }
         continue;

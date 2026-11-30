@@ -38,3 +38,51 @@ export function assetUrls(files: Record<string, string>): Record<string, string>
   }
   return out;
 }
+
+/**
+ * `.meta.json` ao lado de uma imagem (opcional). Com `frame`, a imagem é uma
+ * folha de sprites: frames numerados da esquerda para a direita, de cima para baixo.
+ */
+export interface SpriteSheetMeta {
+  frame: { width: number; height: number; spacing?: number; margin?: number };
+  animations?: Record<string, { frames: number[]; fps?: number; loop?: boolean }>;
+}
+
+/** Quantos frames cabem na imagem com essa grade. */
+export function sheetFrameCount(meta: SpriteSheetMeta, imageWidth: number, imageHeight: number): number {
+  const { width, height, spacing = 0, margin = 0 } = meta.frame;
+  const cols = Math.floor((imageWidth - 2 * margin + spacing) / (width + spacing));
+  const rows = Math.floor((imageHeight - 2 * margin + spacing) / (height + spacing));
+  return Math.max(0, cols) * Math.max(0, rows);
+}
+
+/** Retângulo do frame `index` na imagem. */
+export function sheetFrameRect(meta: SpriteSheetMeta, imageWidth: number, index: number): { x: number; y: number; width: number; height: number } {
+  const { width, height, spacing = 0, margin = 0 } = meta.frame;
+  const cols = Math.floor((imageWidth - 2 * margin + spacing) / (width + spacing));
+  return { x: margin + (index % cols) * (width + spacing), y: margin + Math.floor(index / cols) * (height + spacing), width, height };
+}
+
+/** Problema no meta (grade que não cabe, frame fora da folha, fps inválido) ou `null`. */
+export function sheetMetaProblem(meta: unknown, imageWidth: number, imageHeight: number): string | null {
+  const m = meta as SpriteSheetMeta;
+  if (!m || typeof m !== 'object' || !m.frame) return "expected { frame: { width, height }, animations? }";
+  const { width, height } = m.frame;
+  if (!(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0)) return `frame: width and height must be positive integers, got ${JSON.stringify(m.frame)}`;
+  const count = sheetFrameCount(m, imageWidth, imageHeight);
+  if (count === 0) return `frame ${width}x${height} does not fit the ${imageWidth}x${imageHeight} image`;
+  for (const [name, a] of Object.entries(m.animations ?? {})) {
+    if (!Array.isArray(a?.frames) || a.frames.length === 0) return `animations.${name}: frames must be a non-empty array`;
+    const bad = a.frames.find((f) => !Number.isInteger(f) || f < 0 || f >= count);
+    if (bad !== undefined) return `animations.${name}: frame ${bad} is outside the sheet (0..${count - 1})`;
+    if (a.fps !== undefined && !(a.fps > 0)) return `animations.${name}: fps must be > 0, got ${a.fps}`;
+  }
+  return null;
+}
+
+/** `import.meta.glob('./assets/**\/*.meta.json', { eager: true, import: 'default' })` → `{ id: meta }`. */
+export function assetMetas(files: Record<string, unknown>): Record<string, SpriteSheetMeta> {
+  const out: Record<string, SpriteSheetMeta> = {};
+  for (const [path, meta] of Object.entries(files)) out[assetIdOf(path.replace(/^.*?assets\//, '').replace(/\.meta\.json$/, '.png'))] = meta as SpriteSheetMeta;
+  return out;
+}

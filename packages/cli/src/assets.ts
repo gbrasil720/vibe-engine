@@ -7,7 +7,7 @@ export const assets = defineCommand<{ assets: AssetEntry[] }>({
   name: 'assets',
   summary: 'List the assets under assets/: id (path without extension), kind, file, size, hash, image size',
   flags: { kind: { type: 'string', doc: 'only this kind: image, model, audio, font, data, tilemap' } },
-  output: { assets: 'id, kind, file, bytes, hash, width/height for images' },
+  output: { assets: 'id, kind, file, bytes, hash, width/height for images, frames/animations for sprite sheets (.meta.json)' },
   errors: { ...PROJECT_ERRORS },
   async run({ flags, io }) {
     const p = await loadProject(io.cwd);
@@ -15,7 +15,7 @@ export const assets = defineCommand<{ assets: AssetEntry[] }>({
   },
   human({ assets }) {
     if (assets.length === 0) return 'no assets (put files under assets/)';
-    return assets.map((a) => `${a.id.padEnd(28)} ${a.kind.padEnd(7)} ${String(a.bytes).padStart(7)} B${a.width ? `  ${a.width}x${a.height}` : ''}  ${a.hash}`).join('\n');
+    return assets.map((a) => `${a.id.padEnd(28)} ${a.kind.padEnd(7)} ${String(a.bytes).padStart(7)} B${a.width ? `  ${a.width}x${a.height}` : ''}  ${a.hash}${a.frames ? `  ${a.frames} frames${a.animations?.length ? ` · ${a.animations.join(', ')}` : ''}` : ''}`).join('\n');
   },
 });
 

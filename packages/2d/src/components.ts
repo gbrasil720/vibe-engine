@@ -76,14 +76,60 @@ export const Sprite = defineComponent('Sprite', {
   flipX: t.boolean(),
   alpha: t.number({ default: 1, min: 0, max: 1 }),
   layer: t.int({ doc: 'maior desenha por cima' }),
-  animation: t.string({ doc: 'nome da animação no .meta.json do sprite (#60)' }),
+  /** Folha de sprites (`.meta.json` com `frame`): frame mostrado quando não há `animation`. */
+  frame: t.int({ min: 0 }),
+  /**
+   * Animação do `.meta.json` da folha (`'walk'`). Trocar o nome recomeça do primeiro frame.
+   * O frame é escolhido no render (visual, não muda o estado); o nome é estado e dá para testar.
+   */
+  animation: t.string(),
 });
+
+/**
+ * Grade de tiles, com origem no Transform2D (canto superior esquerdo). Cada camada
+ * tem `width × height` índices de frame do `tileset` (-1 = vazio). Camadas com
+ * `collides` viram colisores (trechos horizontais contínuos juntados num retângulo).
+ */
+export const Tilemap = defineComponent('Tilemap', {
+  tileset: t.asset('image', { doc: 'folha de sprites com frame do tamanho do tile' }),
+  tileWidth: t.int({ default: 16, min: 1, unit: 'px' }),
+  tileHeight: t.int({ default: 16, min: 1, unit: 'px' }),
+  width: t.int({ min: 0, doc: 'colunas' }),
+  height: t.int({ min: 0, doc: 'linhas' }),
+  layers: t.array(t.object({ name: t.string(), tiles: t.array(t.int({ min: -1 })), collides: t.boolean(), z: t.int() })),
+  version: t.int({ min: 0, doc: 'incremente ao mudar tiles em runtime: a física recria os colisores e o render redesenha' }),
+});
+
+/** Índice de frame na célula (cx, cy) de uma camada, ou -1. */
+export function tileAt(map: typeof Tilemap.Type, layer: string, cx: number, cy: number): number {
+  if (cx < 0 || cy < 0 || cx >= map.width || cy >= map.height) return -1;
+  return map.layers.find((l) => l.name === layer)?.tiles[cy * map.width + cx] ?? -1;
+}
+
+/** Retângulos sólidos (em tiles) das camadas com `collides`: um por trecho horizontal contínuo. */
+export function solidRuns(map: typeof Tilemap.Type): Array<{ cx: number; cy: number; length: number }> {
+  const solid = map.layers.filter((l) => l.collides);
+  for (const l of solid) if (l.tiles.length !== map.width * map.height) throw new Error(`Tilemap layer '${l.name}' has ${l.tiles.length} tiles, expected width × height = ${map.width * map.height}`);
+  const at = (cx: number, cy: number) => solid.some((l) => (l.tiles[cy * map.width + cx] ?? -1) >= 0);
+  const runs: Array<{ cx: number; cy: number; length: number }> = [];
+  for (let cy = 0; cy < map.height; cy++) {
+    for (let cx = 0; cx < map.width; cx++) {
+      if (!at(cx, cy)) continue;
+      const start = cx;
+      while (cx + 1 < map.width && at(cx + 1, cy)) cx++;
+      runs.push({ cx: start, cy, length: cx - start + 1 });
+    }
+  }
+  return runs;
+}
 
 /** Câmera 2D. A primeira entidade com Camera2D é a câmera ativa. */
 export const Camera2D = defineComponent('Camera2D', {
   follow: t.entity({ doc: 'entidade seguida (o centro da tela vai até o Transform2D dela)' }),
   zoom: t.number({ default: 1, min: 0.01 }),
   offset: t.vec2(),
+  /** Meia-largura e meia-altura (px) da área em que o alvo anda sem a câmera mexer. 0 = segue colado. */
+  deadzone: t.vec2(),
   /** Limites do mundo [x, y, largura, altura] em px; largura 0 = sem limite. */
   bounds: t.object({ x: t.number(), y: t.number(), width: t.number({ min: 0 }), height: t.number({ min: 0 }) }),
 });

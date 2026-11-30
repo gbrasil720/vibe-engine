@@ -121,3 +121,50 @@ test('friction 0 slides along a wall: pushing into it mid-air does not slow the 
   const vy = w.entity('player').read(RigidBody2D).velocity.y;
   assert.ok(vy > 980 * 0.5 * 0.9, `free fall while touching the wall, got vy=${vy}`);
 });
+
+test('tilemap: solid tiles become colliders (one per horizontal run); bodies land on them and get Grounded', async () => {
+  const { Tilemap, solidRuns } = await import('@vibe-engine/2d');
+  const ground = [
+    -1, -1, -1, -1, -1, -1,
+    -1, -1, -1, -1, 5, 5,
+    1, 2, 2, 3, -1, -1,
+  ];
+  const map = { tileset: '', tileWidth: 16, tileHeight: 16, width: 6, height: 3, layers: [{ name: 'ground', tiles: ground, collides: true, z: 0 }, { name: 'decor', tiles: ground.map(() => 7), collides: false, z: 1 }], version: 0 };
+  assert.deepEqual(solidRuns(map), [{ cx: 4, cy: 1, length: 2 }, { cx: 0, cy: 2, length: 4 }], 'decor does not collide');
+
+  const w = new World({ input: controls });
+  w.setPhysics(await createPhysics2D());
+  w.spawn('level', [Transform2D({ x: 100, y: 100 }), Tilemap(map)]);
+  w.spawn('box', [Transform2D({ x: 132, y: 60 }), RigidBody2D(), Collider2D.box({ width: 12, height: 12 })]);
+  const hits: string[] = [];
+  w.addListeners([defineListener('test.hits', (on) => on(CollisionEnter, (c) => hits.push(`${c.a}+${c.b}`)))]);
+  w.step(60);
+  const box = w.entity('box');
+  assert.ok(box.has(Grounded), 'grounded on a tile');
+  assert.ok(Math.abs(box.read(Transform2D).y - (100 + 32 - 6)) < 0.5, `rests on top of row 2 (y=132), got ${box.read(Transform2D).y}`);
+  assert.deepEqual(hits, ['box+level'], 'contact names the tilemap entity');
+
+  // Tirar os tiles em runtime (incrementando version) remove o chão.
+  const tm = w.entity('level').write(Tilemap);
+  tm.layers[0]!.tiles = tm.layers[0]!.tiles.map(() => -1);
+  tm.version++;
+  w.step(30);
+  assert.ok(w.entity('box').read(Transform2D).y > 150, 'falls after the tiles are removed');
+});
+
+test('tilemapFromTiled converts a Tiled JSON map (gids → frames, empty = -1, collision layers)', async () => {
+  const { tilemapFromTiled } = await import('@vibe-engine/2d');
+  const tiled = {
+    width: 3, height: 2, tilewidth: 18, tileheight: 18, infinite: false,
+    tilesets: [{ firstgid: 1 }],
+    layers: [
+      { type: 'tilelayer', name: 'ground', data: [0, 0, 0, 2, 3, 0x80000004] },
+      { type: 'objectgroup', name: 'spawns' },
+      { type: 'tilelayer', name: 'decor', data: [125, 0, 0, 0, 0, 0] },
+    ],
+  };
+  const tm = tilemapFromTiled(tiled, { tileset: 'sprites/tiles', collides: ['ground'] });
+  assert.deepEqual(tm.layers.map((l) => [l.name, l.tiles, l.collides]), [['ground', [-1, -1, -1, 1, 2, 3], true], ['decor', [124, -1, -1, -1, -1, -1], false]]);
+  assert.throws(() => tilemapFromTiled(tiled, { tileset: 'x', collides: ['walls'] }), /no tile layer named 'walls'/);
+  assert.throws(() => tilemapFromTiled({ ...tiled, layers: [{ type: 'tilelayer', name: 'g', data: 'eJw=', encoding: 'base64' }] }, { tileset: 'x' }), /CSV/);
+});

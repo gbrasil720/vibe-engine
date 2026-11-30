@@ -1,0 +1,9 @@
+{
+  "frame": { "width": 24, "height": 24 },
+  "animations": {
+    "player-idle": { "frames": [0], "fps": 1 },
+    "player-walk": { "frames": [0, 1], "fps": 8 },
+    "player-jump": { "frames": [1], "fps": 1 },
+    "enemy-walk": { "frames": [18, 19], "fps": 6 }
+  }
+}

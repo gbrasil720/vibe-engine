@@ -38,7 +38,7 @@ export const PlayerController = defineSystem('player.controller', {
       if (body.velocity.y > 0) body.velocity.y = Math.min(p.maxFall, body.velocity.y + p.fallGravity * time.dt);
 
       const walking = Math.abs(body.velocity.x) > 10 && grounded;
-      e.write(Sprite).asset = !grounded || (walking && Math.floor(time.tick / 8) % 2 === 1) ? 'sprites/player-walk' : 'sprites/player-idle';
+      e.write(Sprite).animation = !grounded ? 'player-jump' : walking ? 'player-walk' : 'player-idle';
     }
   },
 });

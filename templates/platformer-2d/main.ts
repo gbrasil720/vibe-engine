@@ -5,7 +5,7 @@
  * montagem do World e a HUD são manuais; o `vibe dev` (#27), os assets (#15) e a
  * UI do jogo (#58) vão substituir isso.
  */
-import { World, assetUrls } from '@vibe-engine/core';
+import { World, assetMetas, assetUrls } from '@vibe-engine/core';
 import { createPhysics2D } from '@vibe-engine/2d';
 import { createRenderer2D } from '@vibe-engine/renderer-2d';
 import { startGame } from '@vibe-engine/web';
@@ -18,6 +18,7 @@ import { Level } from './src/components/level.component.ts';
 
 // assets/sprites/coin.png → id 'sprites/coin' (o vibe dev, #27, vai montar isso sozinho)
 const assets = assetUrls(import.meta.glob('./assets/**/*.{png,jpg,webp}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const meta = assetMetas(import.meta.glob('./assets/**/*.meta.json', { eager: true, import: 'default' }));
 
 const world = new World({ seed: 1, tickRate: config.tickRate ?? 60, input: controls, scenes: { 'level-1': level1, 'level-2': level2 } });
 const gravity = config.physics ? config.physics.gravity : undefined;
@@ -25,7 +26,7 @@ world.setPhysics(await createPhysics2D(gravity ? { gravity: { x: gravity[0], y: 
 await world.start(config.startScene!);
 
 const { width = 960, height = 540, background } = config.render ?? {};
-const renderer = await createRenderer2D({ parent: document.getElementById('game')!, width, height, assets, pixelPerfect: true, ...(background ? { background } : {}) });
+const renderer = await createRenderer2D({ parent: document.getElementById('game')!, width, height, assets, meta, pixelPerfect: true, ...(background ? { background } : {}) });
 
 const hud = document.getElementById('hud')!;
 const banner = document.getElementById('banner')!;
