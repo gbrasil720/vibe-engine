@@ -4,7 +4,11 @@
  * o servidor chega nesse tick. A cada `snapshotEvery` ticks, todos recebem o
  * estado oficial. Não importa transporte: recebe `Link`s.
  */
-import type { InputValue, World } from '@vibe-engine/core';
+import type { InputValue, NetState, World } from '@vibe-engine/core';
+import { diffState, type NetDelta } from './delta.ts';
+
+/** Quantos ticks de snapshots o servidor guarda como base de diferença (~2 s a 60 Hz). */
+const HISTORY_TICKS = 120;
 import { PROTOCOL, prefixed, type ClientMessage, type Link, type ServerMessage } from './protocol.ts';
 import { NetPlayerAway, NetPlayerBack, NetPlayerJoined, NetPlayerLeft } from './events.ts';
 
@@ -26,6 +30,8 @@ interface Connection {
   queue: Array<{ tick: number; values: Record<string, InputValue> }>;
   ack: number;
   latest: number;
+  /** Último snapshot que o cliente confirmou ter inteiro. */
+  snap: number;
 }
 
 export interface NetServer {
@@ -36,13 +42,15 @@ export interface NetServer {
   readonly players: string[];
   /** Os que caíram e estão no tempo de tolerância. */
   readonly away: string[];
-  readonly stats: { lateInputs: number; snapshots: number };
+  /** `full` / `deltas`: snapshots mandados inteiros ou por diferença. */
+  readonly stats: { lateInputs: number; snapshots: number; full: number; deltas: number };
 }
 
 export function createNetServer(world: World, opts: NetServerOptions = {}): NetServer {
   const every = opts.snapshotEvery ?? 3;
   const conns: Connection[] = [];
-  const stats = { lateInputs: 0, snapshots: 0 };
+  const stats = { lateInputs: 0, snapshots: 0, full: 0, deltas: 0 };
+  const history = new Map<number, NetState>();
   let next = 1;
   let lastSnapshot = 0;
   const tokens = new Map<string, string>(); // jogador → token
@@ -97,6 +105,7 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
         return;
       } else if (m.t === 'input' && c.player && Number.isInteger(m.tick)) {
         c.queue.push({ tick: m.tick, values: m.values });
+        if (typeof m.snap === 'number') c.snap = m.snap;
         c.latest = Math.max(c.latest, m.tick);
       }
     }
@@ -120,7 +129,7 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
 
   return {
     connect(link) {
-      conns.push({ link, player: null, queue: [], ack: -1, latest: -1 });
+      conns.push({ link, player: null, queue: [], ack: -1, latest: -1, snap: -1 });
     },
     tick() {
       for (const c of [...conns]) {
@@ -147,7 +156,19 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
           .map(({ frame, name, payload }) => ({ frame, name, payload }));
         lastSnapshot = world.frame;
         stats.snapshots++;
-        for (const c of conns) if (c.player) send(c, { t: 'snapshot', tick: world.frame, ack: c.ack, buffer: c.latest - world.frame, state, events });
+        history.set(world.frame, state);
+        for (const t of history.keys()) if (t < world.frame - HISTORY_TICKS) history.delete(t);
+        // Diferença contra o último snapshot que cada cliente confirmou (calculada uma vez por base); sem base, o estado completo.
+        const deltas = new Map<number, NetDelta>();
+        for (const c of conns) {
+          if (!c.player) continue;
+          const base = history.get(c.snap);
+          const head = { t: 'snapshot' as const, tick: world.frame, ack: c.ack, buffer: c.latest - world.frame, events };
+          if (!base || c.snap >= world.frame) { send(c, { ...head, state }); stats.full++; continue; }
+          if (!deltas.has(c.snap)) deltas.set(c.snap, diffState(c.snap, base, state));
+          send(c, { ...head, delta: deltas.get(c.snap)! });
+          stats.deltas++;
+        }
       }
     },
     get players() { return [...conns.filter((c) => c.player).map((c) => c.player!), ...away.keys()]; },

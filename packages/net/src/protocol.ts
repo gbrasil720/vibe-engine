@@ -1,6 +1,7 @@
 /** Mensagens cliente ↔ servidor (RFC-004, perfil realtime-authoritative). JSON; o transporte é trocável. */
 import type { InputValue, NetState } from '@vibe-engine/core';
 import type { RoomInfo, RoomParams } from './room.ts';
+import type { NetDelta } from './delta.ts';
 
 export const PROTOCOL = 1;
 
@@ -13,7 +14,8 @@ export type ClientMessage =
   | { t: 'rooms' }
   | { t: 'join'; protocol: number; version: string; room?: string; type?: string; create?: { type: string; name?: string; rules?: Record<string, unknown> }; rejoin?: { room: string; token: string } }
   /** Input amostrado de um tick do cliente (o cliente roda à frente do servidor). */
-  | { t: 'input'; tick: number; values: Record<string, InputValue> };
+  /** `snap`: último snapshot que o cliente tem inteiro (base para a diferença; -1 = mande o estado completo). */
+  | { t: 'input'; tick: number; values: Record<string, InputValue>; snap?: number };
 
 export type ServerMessage =
   | { t: 'welcome'; player: string; tick: number; tickRate: number; token: string; rejoined: boolean }
@@ -26,7 +28,8 @@ export type ServerMessage =
    * jogador aplicado. `buffer`: quantos ticks de input dele o servidor tem na
    * fila (o cliente ajusta o quanto roda à frente para manter isso em ~2).
    */
-  | { t: 'snapshot'; tick: number; ack: number; buffer: number; state: NetState; events?: RemoteEvent[] };
+  /** `state` completo ou `delta` contra um snapshot que o cliente confirmou. */
+  | { t: 'snapshot'; tick: number; ack: number; buffer: number; state?: NetState; delta?: NetDelta; events?: RemoteEvent[] };
 
 /** Evento que o servidor simulou desde o snapshot anterior (som e partículas de ações dos outros). */
 export interface RemoteEvent { frame: number; name: string; payload: unknown }

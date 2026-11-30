@@ -15,6 +15,9 @@ export interface GameServer {
   close(): Promise<void>;
 }
 
+/** Compressão do WebSocket (os browsers negociam sozinhos): o JSON dos snapshots repete chaves e cai ~2x. Mensagens pequenas (input) não comprimem. */
+const DEFLATE = { threshold: 256 };
+
 /** Mensagem maior que isso fecha a conexão (input é pequeno; isso barra abuso). */
 const MAX_MESSAGE = 16 * 1024;
 
@@ -36,7 +39,7 @@ export function linkFromSocket(ws: WebSocket): Link {
 
 export async function startGameServer(world: World, opts: NetServerOptions & { port?: number; host?: string; onError?: (err: Error) => void } = {}): Promise<GameServer> {
   const net = createNetServer(world, opts);
-  const wss = new WebSocketServer({ port: opts.port ?? 0, host: opts.host ?? '127.0.0.1', maxPayload: MAX_MESSAGE });
+  const wss = new WebSocketServer({ port: opts.port ?? 0, host: opts.host ?? '127.0.0.1', maxPayload: MAX_MESSAGE, perMessageDeflate: DEFLATE });
   await new Promise<void>((resolve, reject) => { wss.once('listening', resolve); wss.once('error', reject); });
   wss.on('connection', (ws) => net.connect(linkFromSocket(ws)));
   // Tick fixo com acumulador (como no browser): o relógio do servidor é a referência dos clientes.
@@ -74,7 +77,7 @@ export interface RoomServer {
 export async function startRoomServer(opts: RoomHubOptions & { port?: number; host?: string; tickRate?: number; onError?: (err: Error) => void }): Promise<RoomServer> {
   const hub = createRoomHub(opts);
   await hub.ready();
-  const wss = new WebSocketServer({ port: opts.port ?? 0, host: opts.host ?? '127.0.0.1', maxPayload: MAX_MESSAGE });
+  const wss = new WebSocketServer({ port: opts.port ?? 0, host: opts.host ?? '127.0.0.1', maxPayload: MAX_MESSAGE, perMessageDeflate: DEFLATE });
   await new Promise<void>((resolve, reject) => { wss.once('listening', resolve); wss.once('error', reject); });
   wss.on('connection', (ws) => hub.connect(linkFromSocket(ws)));
   const dt = 1 / (opts.tickRate ?? 60);

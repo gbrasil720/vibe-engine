@@ -17,14 +17,16 @@ async function match() {
   const sw = await openScene(root, { scene: 'arena' });
   const server = createNetServer(sw);
   const clients: Array<{ world: World; client: NetClient }> = [];
+  const links: Array<ReturnType<typeof createLoopback>> = [];
   for (const seed of [1, 2]) {
     const net = createLoopback(clock, { latencyMs: 50, jitterMs: 8, seed });
+    links.push(net);
     server.connect(net.server);
     const world = await openScene(root, { scene: 'arena' });
     clients.push({ world, client: createNetClient(world, net.client) });
   }
   const run = (ticks: number) => { for (let i = 0; i < ticks; i++) { clock.advance(1000 / 60); server.tick(); for (const c of clients) c.client.tick(); } };
-  return { sw, server, clients, run, a: clients[0]!, b: clients[1]! };
+  return { sw, server, clients, run, links, a: clients[0]!, b: clients[1]! };
 }
 
 const fighter = (w: World, p: string) => w.entity(`fighter-${p}`).read(Fighter);
@@ -121,4 +123,20 @@ test('lobby → room: the lobby scene creates a "fast" room; its rules reach the
   await run(250);
   assert.equal(sw.entity('arena').read(Arena).status, 'playing');
   assert.equal(fighter(sw, 'p1').kills, 0, 'new match');
+});
+
+test('bandwidth: after the first snapshot only changes travel (field-level deltas: ~22% of full state here, measured; the map never travels again)', async () => {
+  const m = await match();
+  m.run(60);
+  const full = JSON.stringify(m.sw.netState()).length;
+  const net = (m.a.client as unknown as { stats: { snapshots: number } }).stats;
+  const before = { bytes: totalBytes(), snaps: net.snapshots };
+  m.a.client.input.set('move', 1);
+  m.b.client.input.set('fire', true);
+  m.run(300); // 5 s: correndo e atirando
+  const sent = totalBytes() - before.bytes;
+  const snaps = (net.snapshots - before.snaps) * 2; // dois clientes
+  assert.ok(m.server.stats.deltas > 0 && m.server.stats.full <= 10, `deltas ${m.server.stats.deltas}, full ${m.server.stats.full}`);
+  assert.ok(sent < snaps * full * 0.3, `sent ${sent} bytes for ${snaps} snapshots; full state is ${full} bytes each (${((sent / (snaps * full)) * 100).toFixed(1)}%)`);
+  function totalBytes() { return m.links.reduce((n, l) => n + l.stats.bytes, 0); }
 });

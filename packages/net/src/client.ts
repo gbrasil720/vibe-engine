@@ -7,6 +7,7 @@
  */
 import { componentById, type InputValue, type NetState, type World } from '@vibe-engine/core';
 import { PROTOCOL, type Link, type RemoteEvent, type ServerMessage } from './protocol.ts';
+import { applyDelta } from './delta.ts';
 
 export interface NetClientOptions {
   version?: string;
@@ -37,7 +38,9 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
   let player: string | null = null;
   let ready = false;
   let rejected: NetClient['rejected'] = null;
-  let latest: { tick: number; ack: number; buffer: number; state: NetState; events?: RemoteEvent[] } | null = null;
+  let latest: { tick: number; ack: number; buffer: number; state: NetState } | null = null;
+  const states = new Map<number, NetState>(); // snapshots inteiros recebidos: bases para as diferenças
+  let snapAck = -1;
   const pendingEvents: RemoteEvent[] = [];
   const history = new Map<number, Record<string, InputValue>>();
   const pending: Array<[string, InputValue | 'press']> = [];
@@ -51,7 +54,7 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
     world.step(1);
     const values = world.input.sampled(player!);
     history.set(tick, values);
-    link.send({ t: 'input', tick, values });
+    link.send({ t: 'input', tick, values, snap: snapAck });
   };
 
   // Posições antes e depois da reconciliação: a diferença vira deslocamento visual que some em ~0,1 s.
@@ -104,7 +107,18 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
         else if (m.t === 'reject') rejected = { code: m.code, message: m.message };
         else if (m.t === 'snapshot') {
           pendingEvents.push(...(m.events ?? [])); // de todo snapshot, mesmo os que vamos pular
-          if (!latest || m.tick > latest.tick) { latest = m; stats.snapshots++; }
+          // Estado inteiro: veio completo ou é a base confirmada + a diferença.
+          let state = m.state;
+          if (!state && m.delta) {
+            const base = states.get(m.delta.base);
+            if (!base) { snapAck = -1; continue; } // sem a base: pede o completo
+            state = applyDelta(base, m.delta);
+          }
+          if (!state) continue;
+          states.set(m.tick, state);
+          snapAck = Math.max(snapAck, m.tick);
+          for (const t of states.keys()) if (t < m.tick - 180) states.delete(t);
+          if (!latest || m.tick > latest.tick) { latest = { tick: m.tick, ack: m.ack, buffer: m.buffer, state }; stats.snapshots++; }
         }
       }
       if (rejected || !player) return;

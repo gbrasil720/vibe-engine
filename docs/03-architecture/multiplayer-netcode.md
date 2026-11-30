@@ -83,7 +83,26 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
 - **Template:** Esc sai da sala; a HUD mostra "reconectando...".
 - **Verificado no browser:** queda e volta como p1, F5 volta à mesma sala, Esc vai ao lobby e a lista mostra a vaga livre.
 
-Falta: deltas (hoje o snapshot é completo), rewind para hitscan/melee e deploy do servidor.
+**Parte 6 (banda):**
+- **Snapshots por diferença** (`diffState`/`applyDelta`): o cliente confirma no input (`snap`) o último snapshot que tem inteiro. O servidor guarda ~2 s de snapshots e manda a diferença contra essa base.
+  - O que viaja: entidades novas inteiras; nas que mudaram, só os campos de primeiro nível alterados; e as removidas, pelo id.
+  - A ordem das entidades só vai quando não dá para deduzir.
+  - A diferença é calculada uma vez por base e reaproveitada.
+  - Sem base (perda, início): estado completo. Cliente sem a base pede o completo (`snap: -1`).
+  - Os valores viajam exatos (sem quantizar): a reconciliação depende do mesmo estado dos dois lados.
+- **Compressão do WebSocket** (`permessage-deflate`, a partir de 256 bytes) no servidor; os browsers negociam sozinhos.
+- **Medido no shooter (2 jogadores correndo e atirando), por snapshot:**
+
+  | | bytes |
+  |---|---|
+  | estado completo | 8.842 |
+  | diferença | 1.267 |
+  | diferença comprimida | 604 |
+
+  Isso dá cerca de 12 KB/s por jogador a 20 snapshots/s. O mapa (Tilemap) não viaja depois do primeiro snapshot.
+- **Testes:** ida e volta com 300 estados aleatórios; banda do template abaixo de 30% do completo (medido: 22%, contando input e eventos).
+
+Falta: rewind para hitscan/melee (quando houver o caso) e deploy do servidor.
 
 ## Código ilustrativo
 
