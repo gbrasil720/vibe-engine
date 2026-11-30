@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { openScene } from '@vibe-engine/cli';
 import type { World } from '@vibe-engine/core';
-import { Grounded3D, RigidBody3D, Transform3D } from '@vibe-engine/3d';
+import { Animator, Grounded3D, RigidBody3D, Transform3D } from '@vibe-engine/3d';
 import { Player } from '../src/components/player.component.ts';
 import { Game } from '../src/components/game.component.ts';
 
@@ -35,6 +35,22 @@ test('3D: W moves forward (+z), D moves right (+x); walls block; the body faces 
   w.step(200);
   assert.ok(pos(w, 'player').x < 13 - 0.3, 'stopped by the east wall (x=13)');
   assert.ok(Math.abs(w.entity('player').read(Player).yaw - Math.PI / 2) < 0.2, 'faces +x');
+});
+
+test('3D: the model plays idle, walk/sprint when moving, and the air clip in a jump (state, not pixels)', async () => {
+  const w = await open();
+  const clip = () => w.entity('player-model').read(Animator).clip;
+  w.step(40);
+  assert.equal(clip(), 'idle');
+  w.input.set('move', [0, -1]);
+  w.step(5);
+  assert.equal(clip(), 'walk', 'accelerating');
+  w.step(30);
+  assert.equal(clip(), 'sprint', 'at full speed');
+  assert.ok(Math.abs(w.entity('player-model').read(Transform3D).position.z - pos(w, 'player').z) < 0.2, 'model follows the body');
+  w.input.set('jump', true);
+  w.step(3);
+  assert.equal(w.entity('player-model').read(Animator).speed, 0.5, 'slow sprint in the air');
 });
 
 test('3D: jumping onto a crate (1 block high) and collecting the coin on top', async () => {

@@ -1,6 +1,6 @@
 # arena-3d
 
-Template 3D da vibe-engine: arena de blocos desenhada como mapa em texto (camadas), player cápsula com WASD + pulo (aceleração, coyote time, jump buffer), câmera que segue, luz com sombras, moedas, vidas e HUD.
+Template 3D da vibe-engine: arena de blocos desenhada como mapa em texto (camadas), personagem animado (Kenney Blocky Characters, CC0) com WASD + pulo (aceleração, coyote time, jump buffer), câmera que segue, luz com sombras, moedas, vidas e HUD.
 
 ```sh
 pnpm dev                                  # browser (Babylon.js)
@@ -9,4 +9,4 @@ pnpm vibe map show arena                  # o mapa com coordenadas
 pnpm vibe run --headless --frames 600     # roda sem tela; --json para agentes
 ```
 
-Personagem animado (GLB com clipes, `Model` + `Animator`) entra com a #81.
+O personagem é `assets/models/character.glb` (textura embutida no GLB, licença ao lado): a física é a cápsula `player`; o corpo visível é `player-model` (`Model` + `Animator`), que o `player.controller` posiciona, gira e troca de clipe (`idle`, `walk`, `sprint`).

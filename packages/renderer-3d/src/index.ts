@@ -137,9 +137,12 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
             const container = containers.get(m.asset);
             if (!container) throw new Error(`renderer-3d: entity '${e.id}' uses model '${m.asset}', which was not given in assets`);
             const inst = container.instantiateModelsToScene((n) => `${e.id}:${n}`, false);
-            for (const root of inst.rootNodes) { root.parent = node; (root as TransformNode).position = new Vector3(m.offset.x, m.offset.y, m.offset.z); (root as TransformNode).scaling = new Vector3(m.scale, m.scale, m.scale); }
+            // Compõe com o __root__ do loader glTF (giro de 180° e z = -1 da troca de mão): sobrescrever espelha o modelo.
+            for (const root of inst.rootNodes as TransformNode[]) { root.parent = node; root.position.addInPlace(new Vector3(m.offset.x, m.offset.y, m.offset.z)); root.scaling.scaleInPlace(m.scale); }
             meshes = inst.rootNodes.flatMap((n) => (n as TransformNode).getChildMeshes(false));
             groups = inst.animationGroups;
+            // instantiateModelsToScene renomeia os grupos com o prefixo; o clipe usa o nome do arquivo.
+            groups.forEach((g, i) => { g.name = container.animationGroups[i]?.name ?? g.name; });
             for (const g of groups) { g.stop(); g.enableBlending = true; }
           } else {
             const mesh = e.read(Mesh);

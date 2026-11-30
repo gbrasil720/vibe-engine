@@ -1,9 +1,9 @@
 import { defineSystem } from '@vibe-engine/core';
-import { Grounded3D, RigidBody3D, Transform3D } from '@vibe-engine/3d';
+import { Animator, Grounded3D, RigidBody3D, Transform3D } from '@vibe-engine/3d';
 import { Player } from '../components/player.component.ts';
 import { Game } from '../components/game.component.ts';
 
-/** WASD no plano XZ com aceleração, pulo com coyote time e jump buffer, e o corpo virado para onde anda. */
+/** WASD no plano XZ com aceleração, pulo com coyote time e jump buffer; o modelo vira para onde anda e troca de clipe pela velocidade. */
 export const PlayerController = defineSystem('player.controller', {
   query: [Player, RigidBody3D, Transform3D],
   optional: [Grounded3D],
@@ -27,9 +27,20 @@ export const PlayerController = defineSystem('player.controller', {
 
       if (Math.hypot(body.velocity.x, body.velocity.z) > 0.5) p.yaw = Math.atan2(body.velocity.x, body.velocity.z);
       const pos = e.read(Transform3D).position;
-      const visor = world.entity('player-visor').write(Transform3D);
-      visor.position = { x: pos.x + Math.sin(p.yaw) * 0.33, y: pos.y + 0.35, z: pos.z + Math.cos(p.yaw) * 0.33 };
-      visor.rotation = { x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) };
+      const model = world.entity('player-model');
+      const tr = model.write(Transform3D);
+      tr.position = { ...pos };
+      tr.rotation = { x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) };
+      const anim = model.write(Animator);
+      Object.assign(anim, animation(Math.hypot(body.velocity.x, body.velocity.z), grounded, p.speed));
     }
   },
 });
+
+/** Clipe pelo estado: parado, andando, correndo; no ar, a corrida em câmera lenta (o pack não tem pulo). */
+export function animation(speed: number, grounded: boolean, max: number): { clip: string; speed: number } {
+  if (!grounded) return { clip: 'sprint', speed: 0.5 };
+  if (speed < 0.5) return { clip: 'idle', speed: 1 };
+  if (speed < max * 0.6) return { clip: 'walk', speed: Math.max(0.6, speed / (max * 0.4)) };
+  return { clip: 'sprint', speed: speed / max };
+}
