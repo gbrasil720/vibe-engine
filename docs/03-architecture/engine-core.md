@@ -307,7 +307,7 @@ Esta RFC é o alvo da Fase 1. Ordem de implementação: #12 (ECS, schema, stages
 
 ## 17. Ficou para depois
 
-- **Comportamento junto do componente** (açúcar que vira system com `query: [Componente]`), registrado na #2. É aditivo e pode entrar sem quebrar esta API.
+- **Comportamento junto do componente** (açúcar que vira system com `query: [Componente]`): planejado logo depois do ECS básico, na #64. É aditivo e não quebra esta API.
 - Rede: `net`, `visibility`, rooms, predição (RFC-004).
 - Agent Runtime (RFC-002, #3) e protocolo do Runtime Controller / MCP (RFC-003, #4).
 - Máquinas de estado (`*.fsm.ts`), animação, materiais e shaders: formatos no `engine-feature-map.md`, contrato quando a fase chegar.

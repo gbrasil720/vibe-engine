@@ -103,7 +103,7 @@ export const PatrolSystem = defineSystem('enemy.patrol', {
 });
 ```
 
-Any entity with a `Patrol` component patrols, whether it's a slime or a moving platform. Behavior comes from composition, not inheritance.
+Any entity with a `Patrol` component patrols, whether it's a slime or a moving platform. Behavior comes from composition, not inheritance. New to ECS, or coming from Unity? See [how the game model works](#how-the-game-model-works-ecs-and-why).
 
 ### Events and listeners keep rules and effects apart
 
@@ -234,6 +234,112 @@ netTest('two players join and see each other', async ({ net }) => {
 
 ---
 
+## How the game model works (ECS), and why
+
+vibe-engine uses an **Entity Component System** (ECS). If you're coming from Unity's `MonoBehaviour`, this is the biggest mental shift, so here it is in plain terms.
+
+### The three pieces
+
+- **Entity:** just a stable id (`player`, `slime-1`, `crate-1`). It has no code and no data of its own.
+- **Component:** plain data with a schema (`Health { current, max }`, `Patrol { fromX, toX }`). It has no logic.
+- **System:** one rule of the game. Every tick it runs once over **every** entity that has the components it asks for.
+
+```ts
+export const PatrolSystem = defineSystem('enemy.patrol', {
+  query: [Patrol, Transform2D, RigidBody2D],   // "everything that has these three"
+  update({ entities }) {                       // e.g. [slime-1, slime-2]
+    for (const e of entities) { /* move each one between its own fromX and toX */ }
+  },
+});
+```
+
+There is no "patrol system for slime-1". There is one patrol **rule**, and it applies to anything that has `Patrol`, whether it's a slime or a moving platform. Spawn a new entity with `Patrol` and it's included on the next tick. Remove the component and it stops patrolling.
+
+### Example: health and death
+
+Think in **rules**, not in objects. "Damage reduces health" is one rule, so it's one system. "Whatever dies drops loot" is another rule, so it's another listener. The player, a slime and a breakable crate all go through the same rules:
+
+```ts
+export const Health = defineComponent('Health', { current: t.number({ default: 3 }), max: t.number({ default: 3 }) });
+
+export const DamageSystem = defineSystem('combat.damage', {
+  stage: 'postPhysics',
+  reads: [DamageRequested],
+  update({ world, events, emit }) {
+    for (const hit of events.read(DamageRequested)) {
+      const target = world.entity(hit.target);
+      if (!target.has(Health)) continue;
+      const hp = target.write(Health);
+      hp.current = Math.max(0, hp.current - hit.amount);
+      if (hp.current === 0) emit(Died, { entity: hit.target, by: hit.by });
+    }
+  },
+});
+
+// What happens after death depends on what the entity *has*:
+export const DeathRules = defineListener('combat.death-rules', (on) => {
+  on(Died, ({ entity }, { world, scene }) => {
+    if (world.entity(entity).has(Player)) scene.restart({ delay: { seconds: 2 } });
+    else world.despawn(entity);
+  });
+});
+```
+
+```ts
+spawn('player',  [...player({ x: 32, y: 220 }), Health({ current: 3 })]);
+spawn('slime-1', [...slime({ fromX: 260, toX: 360, y: 232 }), Health({ current: 1 }), Loot({})]);
+spawn('crate-1', [...crate({ x: 400, y: 232 }), Health({ current: 2 }), Loot({})]);   // breakable, no new code
+```
+
+### Coming from Unity
+
+| Unity (`MonoBehaviour`) | vibe-engine (ECS) |
+|---|---|
+| `PlayerHealth.cs` and `EnemyHealth.cs`, each with `TakeDamage()` | one `Health` component (data) and one `DamageSystem` (rule) for everyone |
+| state lives inside the script (`this.hp`, `this.timer`, coroutines) | state lives only in components, with a schema |
+| `if (hp <= 0) Destroy(gameObject)` inside the script | a `Died` event, with listeners that decide what happens |
+| different behavior means a different class or inheritance | different behavior means a different combination of components |
+| one `Update()` per object | one `update` per rule, over all matching entities |
+
+### Why ECS and not the Unity model
+
+The engine promises four things: it runs without a screen, it's deterministic, agents can inspect it, and it has authoritative multiplayer. All four depend on one condition: **the whole game state must be plain data in a place the engine can see.** With `MonoBehaviour`s, state is scattered inside objects (private fields, closures, coroutines), and the engine can't see into them.
+
+| Promise | State in components (ECS) | State inside scripts |
+|---|---|---|
+| Agents inspect the game | `entity_inspect slime-2` returns all of its data, typed | needs reflection; private fields and closures stay hidden |
+| Deterministic replay and tests | state + per-tick inputs give the same result, and the hash proves it | coroutines, timers and the order of `Update()` calls break this easily |
+| Snapshots, saves, hot reload | serializing means copying the components | every script has to save and restore itself |
+| Multiplayer | the engine replicates fields marked `net`, and rolls back and replays them for prediction | every script hand-writes its own sync |
+| Same code on the server | render-only systems just don't run headless | logic and visuals tend to share one script |
+
+This isn't a new idea. Unity built DOTS/ECS, Bevy is ECS throughout, and the Overwatch team has talked publicly about using ECS for netcode with prediction and replay.
+
+### The honest trade-offs
+
+- **It feels less natural at first.** "An object that knows how to move" is more intuitive than "data here, rule there".
+- **One-off logic is wordier.** A boss with unique phases needs a component and a system for something that exists once.
+- **"Everything the slime does" lives in several files:** every system that queries `Patrol`, `Hazard`, `Health` and so on.
+
+We plan to reduce these costs in two ways:
+
+1. **Tooling.** The MCP server and the preview will show, for each entity, which systems and listeners touch it.
+2. **Colocated behavior ([#64](https://github.com/sergiobanhos/vibe-engine/issues/64)), planned right after the core ECS works.** It's a thin layer on top of systems, so you can write Unity-style code next to the data:
+
+   ```ts
+   export const Patrol = defineComponent('Patrol', { fromX: t.number(), toX: t.number(), direction: t.enum([-1, 1], { default: 1 }) }, {
+     fixedUpdate(self, e) {
+       const { x } = e.read(Transform2D);
+       if (x <= self.fromX) self.direction = 1;
+       if (x >= self.toX) self.direction = -1;
+     },
+   });
+   ```
+
+   Under the hood this becomes a system with `query: [Patrol]`, so replay, networking and inspection keep working. One rule doesn't bend: **state lives only in component fields**, never in a hidden `this.something`.
+
+---
+
 ## Example projects
 
 These are complete reference projects that follow RFC-001. They don't run yet.
@@ -283,6 +389,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 
 **Core**
 - [ ] [#12](https://github.com/sergiobanhos/vibe-engine/issues/12) ECS: components with `t.*` schema, systems with stages, fixed-tick scheduler
+- [ ] [#64](https://github.com/sergiobanhos/vibe-engine/issues/64) Colocated behavior on components (sugar over systems)
 - [ ] [#54](https://github.com/sergiobanhos/vibe-engine/issues/54) Typed events and listeners
 - [ ] [#13](https://github.com/sergiobanhos/vibe-engine/issues/13) TypeScript scenes and prefabs with stable ids
 - [ ] [#14](https://github.com/sergiobanhos/vibe-engine/issues/14) Abstract input actions (keyboard and programmatic injection)
