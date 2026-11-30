@@ -1,0 +1,179 @@
+/**
+ * Testes headless do template (#20): só estado e eventos, sem tela.
+ * `pnpm test` roda; o mesmo jogo abre no browser com `pnpm dev`.
+ * Para isolar uma regra, o teste põe o player perto do que quer testar
+ * (escrever Transform2D teletransporta o corpo).
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { openScene } from '@vibe-engine/cli';
+import type { World } from '@vibe-engine/core';
+import { Grounded, RigidBody2D, Transform2D } from '@vibe-engine/2d';
+import { Player } from '../src/components/player.component.ts';
+import { Level } from '../src/components/level.component.ts';
+import { Enemy } from '../src/components/enemy.component.ts';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const GROUND_Y = 168; // centro do player em pé no chão da linha 10 (topo em y=180; caixa vai até y+12)
+const PIT_X = 20 * 18 + 9; // primeiro buraco da fase 1
+const open = (scene = 'level-1', seed = 1) => openScene(root, { scene, seed });
+const player = (w: World) => w.entity('player');
+const pos = (w: World, id: string) => w.entity(id).read(Transform2D);
+const events = (w: World, name: string) => w.observe({ entityIds: [] }).events.filter((e) => e.name === name);
+function teleport(w: World, x: number, y: number) {
+  const t = player(w).write(Transform2D);
+  t.x = x;
+  t.y = y;
+  player(w).write(RigidBody2D).velocity = { x: 0, y: 0 };
+}
+
+test('the player lands on the ground and is Grounded; observe shows Transform2D and Grounded', async () => {
+  const w = await open();
+  w.step(30);
+  const p = w.observe({ entityIds: ['player'] }).entities.player!;
+  assert.ok('Grounded' in p && 'Transform2D' in p);
+  const y = (p.Transform2D as { y: number }).y;
+  assert.ok(Math.abs(y - GROUND_Y) < 1, `stands on the ground, got y=${y}`);
+});
+
+test('move walks; jump only from the ground, no double jump', async () => {
+  const w = await open();
+  w.step(30);
+  const x0 = pos(w, 'player').x;
+  w.input.set('move', 1);
+  w.step(20);
+  assert.ok(pos(w, 'player').x > x0 + 30, 'walked right');
+  w.input.set('move', 0);
+  w.input.press('jump');
+  w.step(2);
+  assert.ok(player(w).read(RigidBody2D).velocity.y < -250, 'jumped');
+  assert.equal(events(w, 'player.jumped').length, 1);
+  w.step(5);
+  const vy = player(w).read(RigidBody2D).velocity.y;
+  w.input.press('jump');
+  w.step(1);
+  assert.ok(player(w).read(RigidBody2D).velocity.y > vy, 'no double jump');
+  w.step(60);
+  assert.ok(player(w).has(Grounded), 'lands again');
+});
+
+test('coins: touching one collects it and emits coin.collected', async () => {
+  const w = await open();
+  w.step(30);
+  const coin = pos(w, 'coin-1');
+  teleport(w, coin.x - 20, coin.y);
+  w.input.set('move', 1);
+  w.step(12); // a próxima moeda está 36 px adiante
+  assert.equal(player(w).read(Player).coins, 1);
+  assert.equal(w.exists('coin-1'), false);
+  assert.deepEqual(events(w, 'coin.collected').map((e) => e.payload), [{ coin: 'coin-1', total: 1 }]);
+});
+
+test('enemies patrol inside their stretch of ground', async () => {
+  const w = await open();
+  const { left, right } = w.entity('enemy-1').read(Enemy);
+  const xs: number[] = [];
+  for (let i = 0; i < 600; i++) { w.step(1); xs.push(pos(w, 'enemy-1').x); }
+  assert.ok(Math.min(...xs) >= left - 2 && Math.max(...xs) <= right + 2, 'stays in range');
+  assert.ok(Math.max(...xs) - Math.min(...xs) > (right - left) * 0.9, 'walks the whole range');
+});
+
+test('landing on an enemy defeats it and bounces; walking into it hurts', async () => {
+  const w = await open();
+  w.step(30);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x, e.y - 40);
+  w.step(30);
+  assert.equal(w.exists('enemy-1'), false, 'stomped');
+  assert.equal(events(w, 'enemy.stomped').length, 1);
+  assert.equal(player(w).read(Player).lives, 3, 'no damage when stomping');
+
+  const w2 = await open();
+  w2.step(30);
+  const e2 = pos(w2, 'enemy-1');
+  teleport(w2, e2.x - 30, GROUND_Y);
+  w2.input.set('move', 1);
+  w2.step(30);
+  assert.equal(player(w2).read(Player).lives, 2, 'hurt from the side');
+  assert.ok(player(w2).read(Player).invulnerable > 0, 'invulnerable for a while');
+});
+
+test('spikes hurt; falling off the map costs a life and respawns at the start', async () => {
+  const w = await open();
+  w.step(30);
+  const id = Object.keys(w.observe().entities).find((k) => k.startsWith('spikes-'))!;
+  teleport(w, pos(w, id).x, 150);
+  w.step(30);
+  assert.equal(player(w).read(Player).lives, 2);
+  assert.equal((events(w, 'player.hurt')[0]!.payload as { by: string }).by, id);
+
+  const w2 = await open();
+  w2.step(30);
+  teleport(w2, PIT_X, 150);
+  w2.step(90);
+  const p = player(w2).read(Player);
+  assert.equal(p.lives, 2);
+  assert.ok(Math.abs(pos(w2, 'player').x - p.spawn.x) < 1, 'back at the spawn point');
+});
+
+test('losing every life is game over and restarts level 1 with 3 lives', async () => {
+  const w = await open();
+  w.step(30);
+  player(w).write(Player).lives = 1;
+  teleport(w, PIT_X, 150);
+  w.step(60);
+  assert.equal(w.entity('level').read(Level).status, 'game-over');
+  assert.equal(player(w).read(Player).frozen, true);
+  w.step(150);
+  assert.equal(w.observe().scene, 'level-1');
+  assert.equal(player(w).read(Player).lives, 3);
+});
+
+test('the flag completes level 1 and carries lives and coins into level 2; level 2 flag wins', async () => {
+  const w = await open();
+  w.step(30);
+  player(w).write(Player).coins = 4;
+  const flag = pos(w, 'goal');
+  teleport(w, flag.x - 20, GROUND_Y);
+  w.input.set('move', 1);
+  w.step(20);
+  assert.equal(w.entity('level').read(Level).status, 'completed');
+  assert.deepEqual(events(w, 'level.completed').map((e) => e.payload), [{ level: 1, coins: 4 }]);
+  w.step(100);
+  assert.equal(w.observe().scene, 'level-2');
+  assert.equal(player(w).read(Player).coins, 4);
+  assert.equal(w.entity('level').read(Level).number, 2);
+
+  const w2 = await open('level-2');
+  w2.step(30);
+  const flag2 = pos(w2, 'goal');
+  teleport(w2, flag2.x - 20, flag2.y);
+  w2.input.set('move', 1);
+  w2.step(30);
+  assert.equal(w2.entity('level').read(Level).status, 'won');
+});
+
+test('same seed and inputs give equal snapshots (replay of a recording)', async () => {
+  const play = async (w: World) => {
+    w.input.set('move', 1);
+    w.step(40);
+    w.input.press('jump');
+    w.step(200);
+    return w;
+  };
+  const live = await play(await open('level-1', 7));
+  const replay = await open('level-1', 7);
+  replay.input.schedule(live.input.recorded());
+  replay.step(240);
+  assert.equal(replay.hash(), live.hash());
+  assert.deepEqual(replay.observe(), live.observe());
+});
+
+test('vibe run --headless --json works on the template', () => {
+  const bin = fileURLToPath(import.meta.resolve('@vibe-engine/cli').replace(/index\.ts$/, 'bin.ts'));
+  const out = JSON.parse(execFileSync(process.execPath, [bin, 'run', '--headless', '--frames', '60', '--entities', 'player', '--json'], { cwd: root, encoding: 'utf8' }));
+  assert.equal(out.scene, 'level-1');
+  assert.ok('Grounded' in out.entities.player && 'Transform2D' in out.entities.player);
+});

@@ -35,7 +35,7 @@ This project is a game built with **vibe-engine**: TypeScript, code-first, headl
 | `*.prefab.ts`, `*.ui.ts` | `definePrefab('id', (params) => [components])` | by import |
 | `*.input.ts` | `defineInput({ action: { type, keyboard, gamepad } })` | `vibe.config.ts` |
 | `*.test.ts` | `gameTest`, `test`, `netTest`, `perfTest` | `vibe test` |
-| no suffix | plain TypeScript (pure logic, no engine imports) | by import |
+| no suffix | plain TypeScript: pure logic and helpers (no state of their own) | by import |
 
 Every `define*` takes **the id as the first argument**, and ids must be unique. Keep one thing per file. A new thing means a new file with the right suffix, plus adding it to the scene if it's a system or listener.
 

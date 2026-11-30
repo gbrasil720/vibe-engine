@@ -39,7 +39,7 @@ This project is a game built with **vibe-engine**: TypeScript, code-first, headl
 | `*.prefab.ts`, `*.ui.ts` | `definePrefab('id', (params) => [components])` | by import |
 | `*.input.ts` | `defineInput({ action: { type, keyboard, gamepad } })` | `vibe.config.ts` |
 | `*.test.ts` | `gameTest`, `test`, `netTest`, `perfTest` | `vibe test` |
-| no suffix | plain TypeScript (pure logic, no engine imports) | by import |
+| no suffix | plain TypeScript: pure logic and helpers (no state of their own) | by import |
 
 Every `define*` takes **the id as the first argument**, and ids must be unique. Keep one thing per file. A new thing means a new file with the right suffix, plus adding it to the scene if it's a system or listener.
 
@@ -121,9 +121,12 @@ The full reference ships **with the installed engine version**, in `node_modules
 
 ## This project
 
-- `vibe.config.ts`: dimension, start scene, input file, render size, physics.
-- `src/scenes/level-1.scene.ts`: the level (ground, platforms, coins, player, camera).
-- `src/systems/`: `player.controller` (move and jump, jump only when `Grounded`) and `gameplay.pickups` (coin pickup from `physics.trigger-enter`).
-- `src/components/`, `src/prefabs/`, `src/controls.input.ts`: data, reusable entities, actions.
-- `tests/player.test.ts`: headless state tests. Run `pnpm test` after every change.
-- `main.ts` + `index.html`: browser entry (`pnpm dev`). Game rules never go there.
+A two-level platformer: walk, jump, collect coins, stomp enemies, avoid spikes and pits, reach the flag. Three lives; lives and coins carry into level 2; losing every life restarts level 1.
+
+- `vibe.config.ts`: dimension, start scene, input file, render size, gravity.
+- `src/scenes/level-1.scene.ts`, `level-2.scene.ts`: each level is an ASCII `MAP` passed to `buildLevel` (`src/level/build.ts`, legend at the top of that file). To change a level, edit the map; `buildLevel` rejects unknown tiles and objects without ground under them.
+- `src/systems/`: `player.controller` (move, jump only when `Grounded`, sprite frame), `enemy.patrol`, `gameplay.contacts` (coin, stomp or hurt, spikes, flag), `player.damage` (lives, invulnerability blink, falling off the map, game over), `animation.flipbook`. The order is in `src/systems/gameplay.ts`.
+- `src/components/`, `src/events/gameplay.events.ts`, `src/controls.input.ts`: data, events, actions.
+- `assets/sprites/*.png`: Kenney Pixel Platformer (CC0, `assets/KENNEY-LICENSE.txt`). A sprite's `asset` is the file name without `.png`.
+- `tests/gameplay.test.ts`: headless state tests for every rule. Run `pnpm test` after every change.
+- `main.ts` + `index.html`: browser entry and HUD (`pnpm dev`). Game rules never go there.

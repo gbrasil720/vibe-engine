@@ -1,0 +1,18 @@
+import { defineSystem } from '@vibe-engine/core';
+import { RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
+import { Enemy } from '../components/enemy.component.ts';
+
+/** Anda até a borda do trecho e volta. */
+export const EnemyPatrol = defineSystem('enemy.patrol', {
+  query: [Enemy, Transform2D, RigidBody2D, Sprite],
+  update({ entities }) {
+    for (const e of entities) {
+      const en = e.write(Enemy);
+      const x = e.read(Transform2D).x;
+      if (x <= en.left) en.dir = 1;
+      if (x >= en.right) en.dir = -1;
+      e.write(RigidBody2D).velocity.x = en.dir * en.speed;
+      e.write(Sprite).flipX = en.dir > 0;
+    }
+  },
+});

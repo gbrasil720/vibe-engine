@@ -3,10 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <title>platformer 2d · vibe-engine</title>
-    <style>body{margin:0;background:#f4f4f2;font:12px ui-monospace,monospace;color:#1a1a1a}#game{width:960px;margin:24px auto}#hud{margin-top:8px;white-space:pre}</style>
+    <style>
+      body { margin: 0; background: #f4f4f2; font: 13px ui-monospace, monospace; color: #1a1a1a; }
+      #game { position: relative; width: 960px; margin: 24px auto; }
+      #game canvas { display: block; image-rendering: pixelated; }
+      #hud { position: absolute; top: 12px; left: 12px; display: flex; gap: 14px; align-items: center; background: rgba(244, 244, 242, .85); padding: 6px 10px; }
+      #hud img { width: 27px; height: 27px; image-rendering: pixelated; margin-right: -10px; }
+      #banner { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; pointer-events: none; }
+      #banner:empty { display: none; }
+      #help { margin-top: 8px; color: #6b6b6b; }
+    </style>
   </head>
   <body>
-    <div id="game"><div id="hud">← → andar · espaço pular</div></div>
+    <div id="game"><div id="hud"></div><div id="banner"></div></div>
+    <div id="help" style="width:960px;margin:0 auto">← → andar · espaço pular · pise nos inimigos · chegue na bandeira</div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -30,7 +30,11 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
   await app.init({ width: opts.width, height: opts.height, background: opts.background ?? '#f4f4f2', antialias: !opts.pixelPerfect, roundPixels: !!opts.pixelPerfect });
   opts.parent.appendChild(app.canvas);
   const textures = new Map<string, Texture>();
-  await Promise.all(Object.entries(opts.assets ?? {}).map(async ([id, url]) => textures.set(id, await Assets.load<Texture>(url))));
+  await Promise.all(Object.entries(opts.assets ?? {}).map(async ([id, url]) => {
+    const texture = await Assets.load<Texture>(url);
+    if (opts.pixelPerfect) texture.source.scaleMode = 'nearest'; // pixel art nítido ao escalar
+    textures.set(id, texture);
+  }));
 
   const scene = new Container();
   scene.sortableChildren = true;
@@ -47,8 +51,10 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
         const tr = e.read(Transform2D);
         const texture = s.asset ? textures.get(s.asset) : undefined;
         if (s.asset && !texture) throw new Error(`renderer-2d: sprite '${e.id}' uses asset '${s.asset}', which was not given in assets`);
-        const key = texture ? `t:${s.asset}` : `g:${s.color}:${s.width}:${s.height}:${s.anchor.x}:${s.anchor.y}`;
+        const key = texture ? 't' : `g:${s.color}:${s.width}:${s.height}:${s.anchor.x}:${s.anchor.y}`;
         let entry = views.get(e.id);
+        // Trocar `asset` (animação por frames) só troca a textura, sem recriar a view.
+        if (entry && key === 't' && entry.view instanceof PixiSprite && entry.view.texture !== texture) entry.view.texture = texture!;
         if (!entry || entry.key !== key) {
           entry?.view.destroy();
           const view = texture ? new PixiSprite(texture) : new Graphics().rect(-s.anchor.x * s.width, -s.anchor.y * s.height, s.width, s.height).fill(s.color);
@@ -61,6 +67,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
         v.position.set(tr.x, tr.y);
         v.rotation = tr.rotation;
         v.scale.set(tr.scaleX * (s.flipX ? -1 : 1), tr.scaleY);
+        if (v instanceof PixiSprite) v.anchor.set(s.anchor.x, s.anchor.y);
         v.alpha = s.alpha;
         v.zIndex = s.layer;
         v.visible = e.visible;
