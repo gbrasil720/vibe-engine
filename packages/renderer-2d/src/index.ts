@@ -6,6 +6,7 @@
 import { Application, Assets, Container, Graphics, Rectangle, Sprite as PixiSprite, Texture } from 'pixi.js';
 import { sheetFrameCount, sheetFrameRect, type SpriteSheetMeta, type World } from '@vibe-engine/core';
 import { Camera2D, RigidBody2D, Sprite, Tilemap, Transform2D } from '@vibe-engine/2d';
+import { cameraStart, cameraStep, type CamState } from './camera.ts';
 
 export interface Renderer2DOptions {
   /** Onde o canvas entra. */
@@ -17,7 +18,7 @@ export interface Renderer2DOptions {
   assets?: Record<string, string>;
   /** id → `.meta.json` das folhas de sprites (`assetMetas(import.meta.glob(...))`). */
   meta?: Record<string, SpriteSheetMeta>;
-  /** Filtro nearest para pixel art (sem borrar ao escalar). */
+  /** Pixel art: filtro nearest e posições inteiras na tela (sem linhas entre tiles). */
   pixelPerfect?: boolean;
 }
 
@@ -34,9 +35,7 @@ export interface Renderer2D {
 
 export async function createRenderer2D(opts: Renderer2DOptions): Promise<Renderer2D> {
   const app = new Application();
-  // Sem roundPixels: arredondar câmera e cada sprite separado faz o alvo seguido tremer 1 px em
-  // relação ao cenário. Com filtro nearest, a pixel art continua nítida em posição fracionária.
-  await app.init({ width: opts.width, height: opts.height, background: opts.background ?? '#f4f4f2', antialias: !opts.pixelPerfect });
+  await app.init({ width: opts.width, height: opts.height, background: opts.background ?? '#f4f4f2', antialias: !opts.pixelPerfect, roundPixels: !!opts.pixelPerfect });
   opts.parent.appendChild(app.canvas);
   const textures = new Map<string, Texture>();
   await Promise.all(Object.entries(opts.assets ?? {}).map(async ([id, url]) => {
@@ -71,8 +70,9 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
   const maps = new Map<string, { view: Container; key: string }>();
   /** Animação atual de cada entidade e o tick em que começou (visual; o estado só guarda o nome). */
   const anims = new Map<string, { name: string; start: number }>();
-  let camera: { x: number; y: number } | null = null;
-  let look = { x: 0, y: 0 };
+  let camPrev: CamState | null = null;
+  let camCurr: CamState | null = null;
+  let camFrame = 0;
   /** Posições no tick anterior e no atual, para interpolar (render a mais de 60 Hz fica liso). */
   let prevPos = new Map<string, { x: number; y: number; r: number }>();
   const positions = (world: World) => {
@@ -199,30 +199,28 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
         maps.delete(id);
       }
 
-      // Câmera: o alvo anda livre dentro da deadzone; fora dela, a câmera acompanha. Depois, limites.
+      // Câmera calculada por tick (mesmo relógio do alvo) e interpolada com o mesmo alpha:
+      // alvo e câmera saem dos mesmos dois instantes, então a distância entre eles não tem ruído.
       const cam = world.query(Camera2D)[0];
-      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camera = null; return; }
+      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camCurr = camPrev = null; return; }
       const c = cam.read(Camera2D);
       const followed = c.follow && world.exists(c.follow) && world.entity(c.follow).has(Transform2D) ? world.entity(c.follow) : null;
-      const target = followed ? at(followed.id, followed.read(Transform2D)) : cam.has(Transform2D) ? cam.read(Transform2D) : { x: opts.width / 2, y: opts.height / 2 };
-      // Lookahead: desliza para o lado em que o alvo anda.
+      const fixed = cam.has(Transform2D) ? cam.read(Transform2D) : { x: opts.width / 2, y: opts.height / 2 };
+      const targetNow = followed ? followed.read(Transform2D) : fixed;
+      const targetPrev = followed ? (prevPos.get(followed.id) ?? targetNow) : targetNow;
       const vel = followed?.has(RigidBody2D) ? followed.read(RigidBody2D).velocity : { x: 0, y: 0 };
-      const k = 1 - Math.exp(-dtFrame / 0.35);
-      look = { x: look.x + (Math.sign(Math.round(vel.x / 20)) * c.lookahead.x - look.x) * k, y: look.y + (Math.sign(Math.round(vel.y / 20)) * c.lookahead.y - look.y) * k };
-      const want = { x: target.x + c.offset.x + look.x, y: target.y + c.offset.y + look.y };
-      if (!camera) camera = { ...want };
-      // Deadzone: quanto o alvo saiu da área; smoothing: a câmera alcança com atraso.
-      const goal = {
-        x: Math.min(Math.max(camera.x, want.x - c.deadzone.x), want.x + c.deadzone.x),
-        y: Math.min(Math.max(camera.y, want.y - c.deadzone.y), want.y + c.deadzone.y),
-      };
-      const s = c.smoothing > 0 ? 1 - Math.exp(-dtFrame / c.smoothing) : 1;
-      camera.x += (goal.x - camera.x) * s;
-      camera.y += (goal.y - camera.y) * s;
-      const halfW = opts.width / 2 / c.zoom;
-      const halfH = opts.height / 2 / c.zoom;
-      if (c.bounds.width > 0) camera.x = Math.min(Math.max(camera.x, c.bounds.x + halfW), c.bounds.x + c.bounds.width - halfW);
-      if (c.bounds.height > 0) camera.y = Math.min(Math.max(camera.y, c.bounds.y + halfH), c.bounds.y + c.bounds.height - halfH);
+      const view = { width: opts.width, height: opts.height };
+      if (!camCurr) {
+        camPrev = camCurr = cameraStart(c, targetNow, view);
+        camFrame = world.frame;
+      }
+      const ticks = Math.min(world.frame - camFrame, 8);
+      for (let i = 0; i < ticks; i++) {
+        camPrev = camCurr;
+        camCurr = cameraStep(c, camCurr, i < ticks - 1 ? targetPrev : targetNow, vel, world.dt, view);
+      }
+      camFrame = world.frame;
+      const camera = { x: camPrev!.x + (camCurr.x - camPrev!.x) * alpha, y: camPrev!.y + (camCurr.y - camPrev!.y) * alpha };
       // Shake: soma dos tremores ativos, decaindo até o fim de cada um.
       let shake = 0;
       for (let i = shakes.length - 1; i >= 0; i--) {
@@ -234,6 +232,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       const sy = shake ? (Math.random() * 2 - 1) * shake : 0;
       scene.scale.set(c.zoom);
       scene.position.set(opts.width / 2 - (camera.x + sx) * c.zoom, opts.height / 2 - (camera.y + sy) * c.zoom);
+      if (opts.pixelPerfect) scene.position.set(Math.round(scene.position.x), Math.round(scene.position.y));
     },
     destroy() {
       app.destroy(true, { children: true });
