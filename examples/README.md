@@ -1,8 +1,10 @@
-# Exemplos conceituais — não executáveis ainda
+# Exemplos conceituais
 
-**ATENÇÃO:** os imports de `@studio/*` são placeholders do design de DX. Este pacote é documentação; não contém dependências ou implementação da engine. Use esses arquivos para discutir e especificar APIs; só execute quando o Claude implementar os packages correspondentes.
+**Atenção:** `@vibe-engine/engine` ainda não existe. Estes projetos mostram como seria um jogo feito em vibe-engine: estrutura de arquivos, API proposta, testes, configuração de agentes. Servem para discutir e especificar a API antes de implementar. A exceção é a lógica pura do voxel (`src/shared/world`, `src/client/meshing`), que é TS comum e foi testada.
 
-- `2d-basic/platformer.scene.ts`: cena simples 2D declarativa.
-- `3d-basic/arena.scene.ts`: ambiente e personagem 3D declarativos.
-- `multiplayer/arena.room.ts`: servidor autoritativo e networking preset.
-- `agent-tests/jump.game.test.ts`: teste controlado por runtime, clock e input.
+| Projeto | O que mostra | Para quem |
+|---|---|---|
+| [`projects/voxel-sandbox`](projects/voxel-sandbox) | **Exemplo principal.** Mundo de blocos 3D multiplayer: shared/server/client, predição, ops replicáveis, servidor local para single-player, workers, resources, save particionado, menus, testes de rede e performance. | Ver tudo que a engine faz |
+| [`projects/coin-run-2d`](projects/coin-run-2d) | Plataforma 2D: menu, opções, pausa, save com migração, listeners, replay, UI testável. | Primeiro contato; 2D |
+
+Guia de conceitos e fluxo: `docs/01-product/developer-experience.md`. Inventário de subsistemas: `docs/03-architecture/engine-feature-map.md`.

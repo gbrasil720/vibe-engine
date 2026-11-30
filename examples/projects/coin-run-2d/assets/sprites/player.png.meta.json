@@ -1,0 +1,12 @@
+{
+  "id": "sprites/player",
+  "type": "spritesheet",
+  "source": "player.png",
+  "frame": { "width": 16, "height": 24 },
+  "animations": {
+    "idle": { "frames": [0, 1], "fps": 4, "loop": true },
+    "run": { "frames": [2, 3, 4, 5], "fps": 12, "loop": true },
+    "jump": { "frames": [6], "loop": false }
+  },
+  "filter": "nearest"
+}
