@@ -15,3 +15,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      # Spikes #5/#6/#7: mesma simulação, mesmo hash que o medido em macOS ARM (Node 24 e Chrome).
+      - run: EXPECT_HASH=ba411ebd node spikes/2d/src/headless.ts 600 2
+      - run: EXPECT_HASH=745ddbc5 node spikes/3d/src/headless.ts 600 2
