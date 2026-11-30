@@ -147,7 +147,10 @@ Online PvP in one arena: up to 4 players run, jump and shoot where the mouse poi
 - Health, kills and deaths are decided by the server; a client that edits them locally is overwritten by the next snapshot.
 
 Files:
-- `vibe.config.ts`: `net: { port, maxPlayers }` turns multiplayer on.
+- `vibe.config.ts`: `net: { port }` turns multiplayer on; `startScene: 'lobby'` is the browser's first scene (local, not networked).
+- `src/rooms/arena.room.ts`: the room type (`defineRoom`): scene `arena`, up to 4 players, and the **rules** a room is created with (`killLimit`, `respawnSeconds`, `lowGravity`, validated `t.*` fields). The arena scene reads them from `params.rules` (`src/level/build.ts` → `Arena` component). Add a rule: add a field there, read it in `buildArena`, use it in a system.
+- `src/scenes/lobby.scene.ts` + `src/systems/lobby.system.ts` + `src/ui/lobby.ui.ts`: the lobby is game code. It asks with events (`emit(NetListRooms, {})` every 2 s, `emit(NetJoinRoom, { room } | { type } | { create: { type, name, rules } })`) and gets answers as events (`NetRoomsListed`, `NetJoined`, `NetFailed` with the reason, such as a full room or invalid rules). Buttons are `lobby/rooms/<room-id>`; update existing entities instead of despawning and spawning the same id in one step.
+- `match.rules`: reaching `killLimit` sets `Arena.status = 'over'` with the winner, and a new match starts 4 s later.
 - `src/maps/arena.map.ts`: the arena as text; `S` cells are spawn points (player `pN` uses the (N-1)th). `src/level/build.ts` builds the `Tilemap`, camera and HUD.
 - `src/systems/`: `fighter.controller` (platformer movement with game feel, squash & stretch), `gun.control` (aim, fire rate, recoil, bullets), `gun.bullet-lifetime`, `combat.hits` (bullet × fighter: damage, knockback, death, score; bullet × walls), `fighter.respawn` (falling off, respawn, shield blink), `view.local` (camera, HUD, scoreboard).
 - `src/listeners/effects.listener.ts`: sound, particles, camera shake and hit-stop for jumps, shots, hits, deaths and respawns (shake only when the local player is involved).

@@ -2,7 +2,7 @@ import { defineListener } from '@vibe-engine/core';
 import { Collider2D, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
 import { NetPlayerJoined, NetPlayerLeft } from '@vibe-engine/net';
 import { COLORS, Fighter } from '../components/fighter.component.ts';
-import { Gun } from '../components/gun.component.ts';
+import { Arena, Gun } from '../components/gun.component.ts';
 import { spawnPoints } from '../level/build.ts';
 import map from '../maps/arena.map.ts';
 
@@ -16,7 +16,7 @@ export const Players = defineListener('arena.players', (on) => {
     world.spawn(`fighter-${player}`, [
       Transform2D(at),
       Sprite({ asset: 'sprites/characters', animation: `${color}-idle`, layer: 3 }),
-      RigidBody2D({ ccd: true, lockRotation: true }),
+      RigidBody2D({ ccd: true, lockRotation: true, gravityScale: world.entity('arena').read(Arena).gravityScale }),
       Collider2D.box({ width: 14, height: 18, offset: { x: 0, y: 3 }, friction: 0 }),
       Fighter({ owner: player, color, spawn: at, invulnerable: 90 }),
     ]);

@@ -18,8 +18,15 @@ export const Bullet = defineComponent('Bullet', {
   damage: t.int({ default: 1, min: 1 }),
 });
 
-/** Tamanho da arena (entidade `arena`). */
+/** A partida (entidade `arena`): tamanho, regras da sala e estado. */
 export const Arena = defineComponent('Arena', {
   width: t.number({ unit: 'px' }),
   height: t.number({ unit: 'px' }),
+  room: t.string({ doc: 'nome da sala' }),
+  killLimit: t.int({ default: 10, min: 1 }),
+  respawnTicks: t.int({ default: 120, min: 1 }),
+  gravityScale: t.number({ default: 1, min: 0 }),
+  status: t.enum(['playing', 'over'] as const, { default: 'playing' }),
+  winner: t.string(),
+  resetIn: t.int({ min: 0, doc: 'ticks até a próxima partida (depois de alguém vencer)' }),
 });

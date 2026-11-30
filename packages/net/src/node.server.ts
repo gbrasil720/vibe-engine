@@ -5,6 +5,7 @@
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { World } from '@vibe-engine/core';
 import { createNetServer, type NetServer, type NetServerOptions } from './server.ts';
+import { createRoomHub, type RoomHub, type RoomHubOptions } from './hub.ts';
 import type { Link } from './protocol.ts';
 
 export interface GameServer {
@@ -59,6 +60,43 @@ export async function startGameServer(world: World, opts: NetServerOptions & { p
     port: typeof address === 'object' && address ? address.port : opts.port ?? 0,
     net,
     world,
+    close: () => new Promise((resolve) => { clearInterval(timer); for (const c of wss.clients) c.terminate(); wss.close(() => resolve()); }),
+  };
+}
+
+export interface RoomServer {
+  readonly port: number;
+  readonly hub: RoomHub;
+  close(): Promise<void>;
+}
+
+/** Várias salas num processo: WebSocket + um loop de tick fixo que avança o lobby e todas as salas. */
+export async function startRoomServer(opts: RoomHubOptions & { port?: number; host?: string; tickRate?: number; onError?: (err: Error) => void }): Promise<RoomServer> {
+  const hub = createRoomHub(opts);
+  await hub.ready();
+  const wss = new WebSocketServer({ port: opts.port ?? 0, host: opts.host ?? '127.0.0.1', maxPayload: MAX_MESSAGE });
+  await new Promise<void>((resolve, reject) => { wss.once('listening', resolve); wss.once('error', reject); });
+  wss.on('connection', (ws) => hub.connect(linkFromSocket(ws)));
+  const dt = 1 / (opts.tickRate ?? 60);
+  let last = performance.now();
+  let acc = 0;
+  let failed = false;
+  const timer = setInterval(() => {
+    if (failed) return;
+    const now = performance.now();
+    acc = Math.min(acc + (now - last) / 1000, 5 * dt);
+    last = now;
+    try {
+      while (acc >= dt) { hub.tick(); acc -= dt; }
+    } catch (err) {
+      failed = true;
+      (opts.onError ?? ((e) => console.error(e)))(err as Error);
+    }
+  }, Math.max(1, Math.floor(1000 * dt / 2)));
+  const address = wss.address();
+  return {
+    port: typeof address === 'object' && address ? address.port : opts.port ?? 0,
+    hub,
     close: () => new Promise((resolve) => { clearInterval(timer); for (const c of wss.clients) c.terminate(); wss.close(() => resolve()); }),
   };
 }

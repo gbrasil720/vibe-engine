@@ -1,16 +1,23 @@
 /** Mensagens cliente ↔ servidor (RFC-004, perfil realtime-authoritative). JSON; o transporte é trocável. */
 import type { InputValue, NetState } from '@vibe-engine/core';
+import type { RoomInfo, RoomParams } from './room.ts';
 
 export const PROTOCOL = 1;
 
 export type ClientMessage =
   | { t: 'hello'; protocol: number; version: string }
+  // Lobby (antes de entrar numa sala).
+  | { t: 'rooms' }
+  | { t: 'join'; protocol: number; version: string; room?: string; type?: string; create?: { type: string; name?: string; rules?: Record<string, unknown> } }
   /** Input amostrado de um tick do cliente (o cliente roda à frente do servidor). */
   | { t: 'input'; tick: number; values: Record<string, InputValue> };
 
 export type ServerMessage =
   | { t: 'welcome'; player: string; tick: number; tickRate: number }
-  | { t: 'reject'; code: 'version-mismatch' | 'room-full'; message: string }
+  | { t: 'reject'; code: 'version-mismatch' | 'room-full' | 'room-not-found' | 'rules-invalid' | 'room-failed'; message: string }
+  | { t: 'rooms'; rooms: RoomInfo[]; types: Array<{ type: string; maxPlayers: number; rules: Record<string, unknown> }> }
+  /** Entrou: a cena e os params da sala (o cliente abre a mesma cena com os mesmos params antes do hello). */
+  | { t: 'joined'; room: RoomInfo; scene: string; params: RoomParams }
   /**
    * Estado oficial depois do tick `tick - 1`. `ack`: último tick de input deste
    * jogador aplicado. `buffer`: quantos ticks de input dele o servidor tem na
@@ -28,4 +35,10 @@ export interface Link {
   receive(): unknown[];
   close(): void;
   readonly closed: boolean;
+}
+
+/** O mesmo link, mas devolvendo primeiro mensagens que já foram lidas (troca de dono no meio do caminho: lobby → sala). */
+export function prefixed(link: Link, first: unknown[]): Link {
+  const queue = [...first];
+  return { send: (m) => link.send(m), receive: () => [...queue.splice(0), ...link.receive()], close: () => link.close(), get closed() { return link.closed; } };
 }

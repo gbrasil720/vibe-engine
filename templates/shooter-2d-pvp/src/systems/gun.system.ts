@@ -1,7 +1,7 @@
 import { defineSystem } from '@vibe-engine/core';
 import { Collider2D, Grounded, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
 import { Fighter } from '../components/fighter.component.ts';
-import { Bullet, Gun } from '../components/gun.component.ts';
+import { Arena, Bullet, Gun } from '../components/gun.component.ts';
 import { ShotFired } from '../events/combat.events.ts';
 
 /** Mira e tiro de cada jogador. Ids das balas são `bullet-<player>-<n>`: a bala prevista no cliente é a mesma que o servidor cria. */
@@ -32,7 +32,7 @@ export const GunControl = defineSystem('gun.control', {
       t.scaleY = dir.x < 0 ? -1 : 1;
 
       if (gun.cooldown > 0) gun.cooldown--;
-      if (!input.down('fire') || gun.cooldown > 0 || f.respawn > 0) continue;
+      if (!input.down('fire') || gun.cooldown > 0 || f.respawn > 0 || world.entity('arena').read(Arena).status === 'over') continue;
       gun.cooldown = gun.rate;
       gun.shots++;
       gun.kick = 3;

@@ -57,7 +57,21 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
 
 **Lag compensation:** o cliente usa predição do mundo inteiro, e os outros jogadores aparecem extrapolados (no "presente" estimado), não interpolados no passado. Assim, o que você vê já fica perto do que o servidor tem, e projéteis simulados no servidor não precisam de rewind. Rewind de histórico no servidor fica para quando houver hitscan ou golpe corpo a corpo instantâneo.
 
-Falta: deltas (hoje o snapshot é completo), salas/lobby, reconexão, rewind para hitscan/melee e deploy do servidor.
+**Parte 4 (salas e lobby):**
+- **`defineRoom(id, { scene, maxPlayers, rules, open, name })`** em `src/*.room.ts`, descoberto pela CLI. As regras usam o mesmo schema `t.*` e são validadas na criação: valor inválido é recusado com o campo (`rules-invalid`). A cena da sala recebe `params = { room: { id, type, name }, rules }`, igual no servidor e no cliente.
+- **`createRoomHub`** (shared, testável com loopback): várias salas por processo, cada uma com o próprio World e `NetServer`.
+  - Lobby: listar, entrar por id, entrar rápido (a sala com mais gente que ainda tem vaga; senão, cria uma) e criar com regras.
+  - Sala cheia é recusada (`room-full`). Sala extra vazia fecha depois de `emptyTicks`; as `open` de cada tipo são fixas.
+- **`startRoomServer`** (`@vibe-engine/net/node`) é o que o `vibe serve` usa. Projeto sem `*.room.ts` ganha uma sala `default` com entrada automática, como antes.
+- **Lobby como código do jogo:** `createRoomClient` roda a cena de lobby local. O jogo pede por eventos (`NetListRooms`, `NetJoinRoom`) e recebe por eventos (`NetRoomsListed`, `NetJoined` com o id do jogador, `NetFailed` com o motivo). Ao entrar, abre a cena da sala com os params do servidor e vira `NetClient`.
+- **Correções no `vibe dev`:** a entrada gerada é invalidada a cada mudança (antes, o browser ficava com a versão velha e o servidor reiniciado recusava com `version-mismatch`). O servidor do jogo só sobe depois da página, então porta ocupada não deixa servidor órfão.
+- **Template `shooter-2d-pvp`:**
+  - lobby com a lista de salas e presets ("clássica", "rápida" com gravidade baixa);
+  - sala `arena` com `killLimit`, `respawnSeconds` e `lowGravity`;
+  - fim de partida com vencedor e nova partida;
+  - verificado no browser com duas abas: uma cria a sala, a outra entra pela lista.
+
+Falta: deltas (hoje o snapshot é completo), reconexão, voltar da sala ao lobby, rewind para hitscan/melee e deploy do servidor.
 
 ## Código ilustrativo
 

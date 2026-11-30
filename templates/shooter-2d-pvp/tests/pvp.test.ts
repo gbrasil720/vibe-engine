@@ -2,23 +2,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { openScene } from '@vibe-engine/cli';
-import type { World } from '@vibe-engine/core';
+import { createWorld, loadProject, openScene } from '@vibe-engine/cli';
+import { UiButton, type World } from '@vibe-engine/core';
 import { Transform2D, RigidBody2D } from '@vibe-engine/2d';
-import { NetPlayerJoined, createClock, createLoopback, createNetClient, createNetServer, type NetClient } from '@vibe-engine/net';
+import { NetJoinRoom, NetJoined, NetPlayerJoined, createRoomClient, createRoomHub, createClock, createLoopback, createNetClient, createNetServer, type NetClient } from '@vibe-engine/net';
 import { Fighter } from '../src/components/fighter.component.ts';
+import { Arena } from '../src/components/gun.component.ts';
+import ArenaRoom from '../src/rooms/arena.room.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 async function match() {
   const clock = createClock();
-  const sw = await openScene(root);
+  const sw = await openScene(root, { scene: 'arena' });
   const server = createNetServer(sw);
   const clients: Array<{ world: World; client: NetClient }> = [];
   for (const seed of [1, 2]) {
     const net = createLoopback(clock, { latencyMs: 50, jitterMs: 8, seed });
     server.connect(net.server);
-    const world = await openScene(root);
+    const world = await openScene(root, { scene: 'arena' });
     clients.push({ world, client: createNetClient(world, net.client) });
   }
   const run = (ticks: number) => { for (let i = 0; i < ticks; i++) { clock.advance(1000 / 60); server.tick(); for (const c of clients) c.client.tick(); } };
@@ -76,7 +78,7 @@ test('a client cannot give itself kills: the server state wins', async () => {
 
 test('physics regression: falling while pressed against a wall lands on the floor without sinking in (no jitter)', async () => {
   // Antes da distância de contato prevista, afundava ~7 px no chão e voltava aos poucos: no multiplayer, virava tremedeira.
-  const w = await openScene(root);
+  const w = await openScene(root, { scene: 'arena' });
   w.inject(NetPlayerJoined, { player: 'p1' });
   w.step(40);
   const t = w.entity('fighter-p1').write(Transform2D);
@@ -88,4 +90,35 @@ test('physics regression: falling while pressed against a wall lands on the floo
   const rest = 13 * 18 - 12; // topo do chão menos meia altura do colisor (com offset)
   assert.ok(deepest < rest + 0.5, `sank to ${deepest.toFixed(2)}, rests at ${rest}`);
   assert.ok(Math.abs(w.entity('fighter-p1').read(Transform2D).y - rest) < 0.1);
+});
+
+test('lobby → room: the lobby scene creates a "fast" room; its rules reach the match on server and client; reaching the kill limit ends and restarts the match', async () => {
+  const project = await loadProject(root);
+  const clock = createClock();
+  const hub = createRoomHub({ rooms: [ArenaRoom], createWorld: async (def, params) => { const w = await createWorld(project, 1); await w.start(def.scene, params); return w; } });
+  await hub.ready();
+  const net = createLoopback(clock, { latencyMs: 30, seed: 1 });
+  hub.connect(net.server);
+  const cw = await openScene(root); // a cena inicial: lobby
+  const rc = createRoomClient(cw, net.client);
+  const run = async (n: number) => { for (let i = 0; i < n; i++) { clock.advance(1000 / 60); hub.tick(); rc.tick(); await new Promise((r) => setImmediate(r)); } };
+  await run(400); // o lobby lista as salas a cada 2 s: várias atualizações seguidas
+  assert.ok(cw.exists('lobby/rooms/arena-1'), 'the fixed room shows up as a button');
+  assert.match(cw.entity('lobby/rooms/arena-1').read(UiButton).label, /Arena 1 +· +0\/4 +· +10 abates/);
+  cw.ui.click('lobby/blitz');
+  await run(30);
+  assert.equal(rc.phase, 'room');
+  const sw = hub.world('arena-2')!;
+  for (const w of [sw, cw]) {
+    const a = w.entity('arena').read(Arena);
+    assert.deepEqual([a.room, a.killLimit, a.respawnTicks, a.gravityScale], ['Rápida', 3, 60, 0.5]);
+  }
+  assert.equal(sw.entity('fighter-p1').read(RigidBody2D).gravityScale, 0.5, 'low gravity applies to fighters');
+  sw.entity('fighter-p1').write(Fighter).kills = 3; // chegou ao limite
+  await run(5);
+  assert.equal(sw.entity('arena').read(Arena).status, 'over');
+  assert.equal(sw.entity('arena').read(Arena).winner, 'p1');
+  await run(250);
+  assert.equal(sw.entity('arena').read(Arena).status, 'playing');
+  assert.equal(fighter(sw, 'p1').kills, 0, 'new match');
 });

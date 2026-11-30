@@ -90,3 +90,27 @@ test('dev game server: simultaneous restarts (several files saved at once) leave
   }
   assert.equal(g.running, 0);
 });
+
+test('dev: editing a game file regenerates the entry, so the browser gets the new game version (no version-mismatch with the restarted server)', async () => {
+  const src = join(engine, 'templates/shooter-2d-pvp');
+  const tmp = mkdtempSync(join(tmpdir(), 'vibe-dev-version-'));
+  const { cpSync, writeFileSync, readFileSync: read, symlinkSync } = await import('node:fs');
+  cpSync(src, tmp, { recursive: true, filter: (p) => !p.includes('node_modules') });
+  symlinkSync(join(src, 'node_modules'), join(tmp, 'node_modules'));
+  const { createServer } = await import('vite');
+  const server = await createServer({ root: tmp, configFile: false, logLevel: 'silent', plugins: [vibePlugin(tmp, (await loadProject(tmp)).config)], server: { port: 0 } });
+  await server.listen();
+  try {
+    const base = server.resolvedUrls!.local[0]!;
+    const version = async () => /version: "([0-9a-f]+)"/.exec(await (await fetch(new URL('@vibe/entry.ts', base))).text())?.[1];
+    const before = await version();
+    const file = join(tmp, 'src/systems/view.system.ts');
+    writeFileSync(file, `${read(file, 'utf8')}\n// edit\n`);
+    server.watcher.emit('change', file);
+    await new Promise((r) => setTimeout(r, 300));
+    const after = await version();
+    assert.ok(before && after && before !== after, `entry version changed (${before} → ${after})`);
+  } finally {
+    await server.close();
+  }
+});

@@ -7,14 +7,14 @@ import { CONFIG_FILE, PROJECT_ERRORS, createWorld, loadProject, projectVersion }
 import { DEFAULT_NET_PORT } from './vite-plugin.ts';
 
 
-export const serve = defineCommand<{ url: string; port: number; scene: string; version: string }>({
+export const serve = defineCommand<{ url: string; port: number; rooms: string[]; version: string }>({
   name: 'serve',
   summary: 'Run the multiplayer game server (authoritative, WebSocket) for a project with net in vibe.config.ts',
   flags: {
     port: { type: 'number', doc: `port (default: net.port or ${DEFAULT_NET_PORT})` },
     host: { type: 'string', default: '127.0.0.1', doc: "interface ('0.0.0.0' to accept other machines)" },
   },
-  output: { url: 'ws:// address', port: 'port', scene: 'scene the room runs', version: 'game version; clients built from other code are refused' },
+  output: { url: 'ws:// address', port: 'port', rooms: 'rooms open at start (type-n)', version: 'game version; clients built from other code are refused' },
   errors: { ...PROJECT_ERRORS, 'net-not-configured': 'vibe.config.ts has no net, or @vibe-engine/net is not installed', 'port-in-use': 'the port is taken' },
   async run({ flags, io }) {
     const project = await loadProject(io.cwd);
@@ -24,20 +24,26 @@ export const serve = defineCommand<{ url: string; port: number; scene: string; v
     try { entry = createRequire(join(io.cwd, CONFIG_FILE)).resolve('@vibe-engine/net/node'); } catch {
       throw new CliError('net-not-configured', '@vibe-engine/net is not installed in this project', { hint: 'add @vibe-engine/net to package.json' });
     }
-    const { startGameServer } = await import(pathToFileURL(entry).href);
-    const world = await createWorld(project, 1);
+    const mod = await import(pathToFileURL(entry).href);
+    const netPkg = await import(pathToFileURL(createRequire(join(io.cwd, CONFIG_FILE)).resolve('@vibe-engine/net')).href);
+    // Sem *.room.ts: uma sala só ('default'), na cena inicial, como antes.
     const scene = project.config.startScene ?? project.scenes[0]?.id;
-    if (!scene) throw new CliError('scene-not-found', 'the project has no scenes', { hint: 'add a src/<id>.scene.ts' });
-    await world.start(scene);
+    if (!scene && project.rooms.length === 0) throw new CliError('scene-not-found', 'the project has no scenes', { hint: 'add a src/<id>.scene.ts' });
+    const rooms = project.rooms.length ? project.rooms.map((r) => r.def) : [netPkg.defineRoom('default', { scene, maxPlayers: net.maxPlayers ?? 8 })];
     const port = (flags.port as number | undefined) ?? net.port ?? DEFAULT_NET_PORT;
     const version = projectVersion(io.cwd);
+    let server: { hub: { rooms(): Array<{ id: string }> } };
     try {
-      await startGameServer(world, { port, host: flags.host as string, version, ...(net.snapshotEvery ? { snapshotEvery: net.snapshotEvery } : {}), ...(net.maxPlayers ? { maxPlayers: net.maxPlayers } : {}) });
+      server = await mod.startRoomServer({
+        rooms, port, host: flags.host as string, version, tickRate: project.config.tickRate ?? 60,
+        ...(net.snapshotEvery ? { snapshotEvery: net.snapshotEvery } : {}),
+        createWorld: async (def: { scene: string }, params: unknown) => { const w = await createWorld(project, 1); await w.start(def.scene, params); return w; },
+      });
     } catch (err) {
       if ((err as { code?: string }).code === 'EADDRINUSE') throw new CliError('port-in-use', `port ${port} is in use`, { hint: `vibe serve --port ${port + 1}` });
       throw err;
     }
-    return { url: `ws://${flags.host}:${port}`, port, scene, version };
+    return { url: `ws://${flags.host}:${port}`, port, rooms: server.hub.rooms().map((r) => r.id), version };
   },
-  human: (o) => `vibe serve: ${o.url}  (scene ${o.scene}, version ${o.version})\nCtrl+C stops`,
+  human: (o) => `vibe serve: ${o.url}  (rooms ${o.rooms.join(', ')}, version ${o.version})\nCtrl+C stops`,
 });

@@ -4,7 +4,7 @@
  * descoberta por sufixo (as mesmas regras do `vibe run`). Se o projeto tiver o
  * próprio `index.html`, ele manda.
  */
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import type { Plugin } from 'vite';
@@ -29,7 +29,8 @@ export function entryCode(config: VibeConfig, root: string): string {
   const renderer = three
     ? `import { createRenderer3D } from '@vibe-engine/renderer-3d';\nconst renderer = (o) => createRenderer3D({ parent: o.parent, width: o.width, height: o.height, assets: o.models, ...(o.background ? { background: o.background } : {}) });`
     : `import { createRenderer2D } from '@vibe-engine/renderer-2d';\nconst renderer = (o) => createRenderer2D({ parent: o.parent, width: o.width, height: o.height, assets: o.images, meta: o.meta, pixelPerfect: o.pixelPerfect, ...(o.background ? { background: o.background } : {}) });`;
-  const net = config.net ? `import { connectWebSocket, createNetClient } from '@vibe-engine/net';
+  const hasRooms = existsSync(join(root, 'src')) && listTs(join(root, 'src')).some((f) => f.endsWith('.room.ts'));
+  const net = config.net ? `import { connectWebSocket, createRoomClient } from '@vibe-engine/net';
 const NET = { url: ${JSON.stringify(config.net.url ?? null)}, port: ${config.net.port ?? DEFAULT_NET_PORT}, version: ${JSON.stringify(projectVersion(root))} };
 let netClient;
 // Multiplayer: o browser é cliente (predição + reconciliação); o servidor é o \`vibe serve\` (o vibe dev sobe junto).
@@ -38,8 +39,9 @@ async function connect(world) {
   let last;
   for (let i = 0; i < 25; i++) { // o servidor pode estar reiniciando junto com a página
     try {
-      netClient = createNetClient(world, await connectWebSocket(url, { timeoutMs: 1000 }), { version: NET.version });
-      return () => { netClient.tick(); if (netClient.rejected) throw new Error(netClient.rejected.message); };
+      // Com *.room.ts, a cena inicial é o lobby do jogo (eventos NetListRooms/NetJoinRoom); sem, entra direto na sala única.
+      netClient = createRoomClient(world, await connectWebSocket(url, { timeoutMs: 1000 }), { version: NET.version${hasRooms ? '' : ", autoJoin: { type: 'default' }"} });
+      return () => { netClient.tick(); if (netClient.net?.rejected) throw new Error(netClient.net.rejected.message); };
     } catch (err) { last = err; await new Promise((r) => setTimeout(r, 200)); }
   }
   throw last;
@@ -61,7 +63,7 @@ await bootGame({
   models: ${url('glb,gltf')},
   meta: assetMetas(import.meta.glob('/assets/**/*.meta.json', { eager: true, import: 'default' })),
 });
-${config.net ? 'globalThis.__vibe.net = netClient; // agentes: __vibe.net.stats, __vibe.net.player\n' : ''}if (import.meta.hot) import.meta.hot.on('vibe:reload', (d) => console.info(\`[vibe] \${d.file} changed: session restarted (seed 1, tick 0)\`));
+${config.net ? 'globalThis.__vibe.net = netClient; // agentes: __vibe.net.phase, __vibe.net.net.stats, __vibe.net.net.player\n' : ''}if (import.meta.hot) import.meta.hot.on('vibe:reload', (d) => console.info(\`[vibe] \${d.file} changed: session restarted (seed 1, tick 0)\`));
 `;
 }
 
@@ -126,6 +128,9 @@ export function vibePlugin(root: string, config: VibeConfig, hooks: { onCodeChan
       const rel = relative(root, file);
       console.log(`[${new Date().toLocaleTimeString()}] vibe dev: ${rel} changed → session restarted`);
       hooks.onCodeChange?.(rel);
+      // A entrada gerada carrega a versão do código (hash de src/): sem invalidar, o browser ficaria com a versão velha e o servidor novo recusaria (version-mismatch).
+      const entry = server.moduleGraph.getModuleById(RESOLVED);
+      if (entry) server.moduleGraph.invalidateModule(entry);
       server.ws.send({ type: 'custom', event: 'vibe:reload', data: { file: rel } });
       server.ws.send({ type: 'full-reload' });
       return [];
@@ -138,4 +143,8 @@ function engineEntries(root: string, config: VibeConfig): string[] {
   const require = createRequire(join(root, 'vibe.config.ts'));
   const pkgs = ['@vibe-engine/core', '@vibe-engine/web', ...(config.dimension === '3d' ? ['@vibe-engine/3d', '@vibe-engine/renderer-3d'] : ['@vibe-engine/2d', '@vibe-engine/renderer-2d']), ...(config.net ? ['@vibe-engine/net'] : [])];
   return pkgs.flatMap((p) => { try { return [realpathSync(require.resolve(p))]; } catch { return []; } });
+}
+
+function listTs(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.name.startsWith('.') || e.name === 'node_modules' ? [] : e.isDirectory() ? listTs(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []));
 }

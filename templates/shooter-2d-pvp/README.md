@@ -1,6 +1,6 @@
 # shooter-2d-pvp
 
-Template multiplayer da vibe-engine: arena 2D de plataforma com tiro, até 4 jogadores online. O servidor é autoritativo, o cliente prediz e reconcilia, e o game feel vem do platformer (coyote time, jump buffer, recoil, knockback, shake, hit-stop, partículas e sons).
+Template multiplayer da vibe-engine: arena 2D de plataforma com tiro, até 4 jogadores por sala, com lobby e salas com regras próprias (abates para vencer, tempo de respawn, gravidade). O servidor é autoritativo, o cliente prediz e reconcilia, e o game feel vem do platformer (coyote time, jump buffer, recoil, knockback, shake, hit-stop, partículas e sons).
 
 ```sh
 pnpm dev     # vibe dev: browser + servidor do jogo; abra em duas abas para jogar contra você mesmo

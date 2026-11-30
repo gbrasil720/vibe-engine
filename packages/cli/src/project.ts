@@ -41,11 +41,13 @@ export interface Project {
   saves: Found<{ id: string }>[];
   resources: Found<{ id: string }>[];
   maps: Found<GridMap>[];
+  /** Tipos de sala do multiplayer (`*.room.ts`, `defineRoom`). */
+  rooms: Found<{ id: string; scene: string; maxPlayers: number }>[];
   assets: AssetEntry[];
 }
 
 /** Sufixos descobertos automaticamente. */
-const AUTO = ['scene', 'component', 'events', 'save', 'resource', 'map'] as const;
+const AUTO = ['scene', 'component', 'events', 'save', 'resource', 'map', 'room'] as const;
 
 export const PROJECT_ERRORS: Record<string, string> = {
   'config-not-found': `there is no ${CONFIG_FILE} in the current directory`,
@@ -71,7 +73,7 @@ export async function loadProject(root: string): Promise<Project> {
     input = { file: relative(root, file), def };
   }
 
-  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [], maps: [], assets: scanAssets(root) };
+  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [], maps: [], rooms: [], assets: scanAssets(root) };
   const files = existsSync(join(root, 'src')) ? walk(join(root, 'src')) : [];
   for (const file of files) {
     const kind = AUTO.find((k) => file.endsWith(`.${k}.ts`));
@@ -82,6 +84,13 @@ export async function loadProject(root: string): Promise<Project> {
       const def = mod.default as SceneDef | undefined;
       if (!def || !Array.isArray(def.systems) || !('setup' in def)) throw new CliError('scene-invalid', `${rel} must export default defineScene({...})`, { source: rel, expected: 'export default defineScene({ systems, listeners, setup })' });
       add(project.scenes, { id: basename(file, '.scene.ts'), file: rel, def }, 'scene');
+      continue;
+    }
+    if (kind === 'room') {
+      const def = mod.default as { id?: string; scene?: string; maxPlayers?: number; resolveRules?: unknown } | undefined;
+      if (!def || typeof def.resolveRules !== 'function' || typeof def.scene !== 'string') throw new CliError('module-failed', `${rel} must export default defineRoom(...)`, { source: rel, expected: "export default defineRoom('arena', { scene, maxPlayers, rules })" });
+      if (!project.scenes.some((s) => s.id === def.scene) && !files.some((f) => f.endsWith(`/${def.scene}.scene.ts`))) throw new CliError('scene-invalid', `${rel}: room '${def.id}' uses scene '${def.scene}', which does not exist`, { source: rel, hint: `add src/${def.scene}.scene.ts or fix the scene id` });
+      add(project.rooms, { id: def.id!, file: rel, def: def as { id: string; scene: string; maxPlayers: number } }, 'room');
       continue;
     }
     if (kind === 'map') {

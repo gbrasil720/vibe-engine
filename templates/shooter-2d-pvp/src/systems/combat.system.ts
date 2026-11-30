@@ -2,18 +2,18 @@ import { defineSystem, type EntityRef, type World } from '@vibe-engine/core';
 import { RigidBody2D, Sprite, Tilemap, Transform2D, TriggerEnter, pairWith } from '@vibe-engine/2d';
 import { Fighter } from '../components/fighter.component.ts';
 import { Arena, Bullet } from '../components/gun.component.ts';
-import { BulletImpact, FighterHit, FighterKilled, FighterRespawned } from '../events/combat.events.ts';
+import { BulletImpact, FighterHit, FighterKilled, FighterRespawned, MatchOver } from '../events/combat.events.ts';
 
-const RESPAWN_TICKS = 120;
 const SPAWN_SHIELD = 90;
 
 function kill(world: World, e: EntityRef, by: string, emit: (ev: typeof FighterKilled, p: typeof FighterKilled.Payload) => void) {
   const f = e.write(Fighter);
+  const arena = world.entity('arena').read(Arena);
   const at = e.read(Transform2D);
   emit(FighterKilled, { fighter: e.id, by, x: at.x, y: at.y });
   f.hp = 0;
   f.deaths++;
-  f.respawn = RESPAWN_TICKS;
+  f.respawn = arena.respawnTicks;
   if (by && world.exists(`fighter-${by}`) && by !== f.owner) world.entity(`fighter-${by}`).write(Fighter).kills++;
   // Morto: fora do mapa, sem gravidade, invisível (as balas o ignoram pelo `respawn`).
   const t = e.write(Transform2D);
@@ -74,7 +74,7 @@ export const Respawn = defineSystem('fighter.respawn', {
         const t = e.write(Transform2D);
         t.x = f.spawn.x;
         t.y = f.spawn.y;
-        e.write(RigidBody2D).gravityScale = 1;
+        e.write(RigidBody2D).gravityScale = arena.gravityScale;
         f.hp = f.maxHp;
         f.lastHitBy = '';
         f.invulnerable = SPAWN_SHIELD;
@@ -82,6 +82,30 @@ export const Respawn = defineSystem('fighter.respawn', {
       }
       if (f.invulnerable > 0) f.invulnerable--;
       e.write(Sprite).alpha = f.respawn > 0 ? 0 : f.invulnerable > 0 && Math.floor(f.invulnerable / 5) % 2 === 0 ? 0.4 : 1;
+    }
+  },
+});
+
+/** Fim de partida: alguém chegou ao limite de abates → mostra o vencedor por 4 s e começa outra (placar zerado, todos renascem). */
+export const MatchRules = defineSystem('match.rules', {
+  stage: 'postPhysics',
+  after: ['fighter.respawn'],
+  update({ world, emit }) {
+    const arena = world.entity('arena').write(Arena);
+    const fighters = world.query(Fighter);
+    if (arena.status === 'playing') {
+      const best = fighters.find((e) => e.read(Fighter).kills >= arena.killLimit);
+      if (best) { arena.status = 'over'; arena.winner = best.read(Fighter).owner; arena.resetIn = 240; emit(MatchOver, { winner: arena.winner }); }
+      return;
+    }
+    if (--arena.resetIn > 0) return;
+    arena.status = 'playing';
+    arena.winner = '';
+    for (const e of fighters) {
+      const f = e.write(Fighter);
+      f.kills = 0;
+      f.deaths = 0;
+      f.respawn = 1; // renasce no próximo tick, no ponto de nascimento
     }
   },
 });
