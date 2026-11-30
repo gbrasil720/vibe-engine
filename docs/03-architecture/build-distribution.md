@@ -56,3 +56,21 @@ engine publish --environment staging  # futuro/Cloud opcional
 ## Testes necessários
 
 Rodar game Web em navegador limpo; conferir que o bundle não contém `src/server` ou secrets; importar GLB e WASM; rodar session preview com controle de inputs; smoke multiplayer Web ↔ Node com versão igual/incompatível; publicar estático para provedores distintos; assets com cache hashed e invalidação; engine runtime lockfile por projeto.
+
+
+## Implementado (2026-11-30, #29 e #46)
+
+- `vibe build` gera um site estático em `dist/` (caminhos relativos), que roda de qualquer pasta ou host estático.
+- **Projeto multiplayer** (`net` no config):
+  - `dist/client/` é o jogo.
+  - `dist/server/server.mjs` é o servidor em **um arquivo**: engine, jogo, física com o wasm embutido e `ws`. Roda com Node 24 sem `npm install`.
+  - `dist/Dockerfile` (node:24-slim, usuário não-root) e `dist/DEPLOY.md` (Docker, Caddy para HTTPS/wss, Fly/Railway/Render, cliente em CDN).
+- **O servidor de produção usa uma porta só:** serve `client/`, `/health` (`{ ok, rooms }`) e o WebSocket em `/ws`.
+  - O cliente do build conecta sozinho em `ws(s)://<mesmo host>/ws`; `net.url` muda isso, inclusive com caminho relativo.
+  - `PORT` e `HOST` por variável de ambiente (padrão `0.0.0.0`).
+  - Assets com hash têm cache longo e `index.html` não tem cache.
+  - Caminho fora de `client/` dá 403. Mensagens WebSocket acima de 16 KiB são recusadas.
+  - World envenenado encerra o processo, para o supervisor reiniciar.
+- A versão do cliente e do servidor é o hash do código. Uma página antiga recebe "recarregue a página".
+- **Teste:** o build do `shooter-2d-pvp` é copiado para uma pasta sem `node_modules`, roda e responde página, `/health` e lobby pelo WebSocket. Verificado no Chrome jogando contra esse servidor.
+- **Ainda não feito:** manifest por versão e commit, smoke test do artefato no CI, bundle do servidor sem dependência de Node (edge).

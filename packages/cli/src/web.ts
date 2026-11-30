@@ -1,11 +1,11 @@
 /** `vibe dev` (preview no browser) e `vibe build` (site estático), os dois pelo Vite com o plugin da engine. */
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, statSync, writeFileSync } from 'node:fs';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join, relative, resolve } from 'node:path';
 import { CliError, defineCommand } from './registry.ts';
 import { PROJECT_ERRORS, loadProject } from './project.ts';
-import { DEFAULT_NET_PORT, hasOwnHtml, vibePlugin } from './vite-plugin.ts';
+import { DEFAULT_NET_PORT, SERVER_ENTRY, hasOwnHtml, vibePlugin } from './vite-plugin.ts';
 
 export const dev = defineCommand<{ url: string; dimension: string; scene: string; entry: string; server: string | null }>({
   name: 'dev',
@@ -38,30 +38,43 @@ export const dev = defineCommand<{ url: string; dimension: string; scene: string
 
 interface BuiltFile { file: string; bytes: number }
 
-export const build = defineCommand<{ outDir: string; files: BuiltFile[]; bytes: number }>({
+export const build = defineCommand<{ outDir: string; files: BuiltFile[]; bytes: number; server: string | null }>({
   name: 'build',
-  summary: 'Build the game as a static site (index.html + JS + assets) that runs from any folder or static host',
+  summary: 'Build the game as a static site (index.html + JS + assets); multiplayer projects also get a one-file server (dist/server/server.mjs) and a Dockerfile',
   flags: {
     target: { type: 'string', default: 'web', doc: "only 'web' for now" },
     out: { type: 'string', default: 'dist', doc: 'output folder (emptied first)' },
   },
-  output: { outDir: 'output folder', files: 'each file with bytes', bytes: 'total' },
+  output: { outDir: 'output folder', files: 'each file with bytes', bytes: 'total', server: 'multiplayer: path of the server bundle (node server.mjs; serves the client and the WebSocket on one port), or null' },
   errors: { ...PROJECT_ERRORS, 'build-failed': 'the bundler failed (message and source in the error)' },
   async run({ flags, io }) {
     if (flags.target !== 'web') throw new CliError('usage', `unknown target '${flags.target}'`, { expected: 'web' });
     const project = await loadProject(io.cwd);
     const outDir = resolve(io.cwd, flags.out as string);
     const { build: viteBuild } = await import('vite');
+    const net = !!project.config.net;
+    const clientDir = net ? join(outDir, 'client') : outDir;
     try {
-      await viteBuild({ root: io.cwd, configFile: false, base: './', logLevel: 'warn', plugins: [vibePlugin(io.cwd, project.config)], build: { outDir, emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 8192 } });
+      if (net) (await import('node:fs')).rmSync(outDir, { recursive: true, force: true });
+      await viteBuild({ root: io.cwd, configFile: false, base: './', logLevel: 'warn', plugins: [vibePlugin(io.cwd, project.config, { mode: 'build' })], build: { outDir: clientDir, emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 8192 } });
+      if (net) {
+        // Servidor em um arquivo: engine, jogo, física (wasm embutido) e ws. Sem node_modules na máquina de produção.
+        await viteBuild({
+          root: io.cwd, configFile: false, logLevel: 'warn', plugins: [vibePlugin(io.cwd, project.config, { mode: 'build' })],
+          ssr: { noExternal: true, target: 'node' },
+          build: { ssr: SERVER_ENTRY, outDir: join(outDir, 'server'), emptyOutDir: true, target: 'node24', minify: false, rollupOptions: { external: ['bufferutil', 'utf-8-validate'], output: { entryFileNames: 'server.mjs', format: 'es' } } },
+        });
+        writeFileSync(join(outDir, 'Dockerfile'), DOCKERFILE);
+        writeFileSync(join(outDir, 'DEPLOY.md'), deployGuide(project.config.name ?? 'game', project.config.net?.port ?? DEFAULT_NET_PORT));
+      }
     } catch (err) {
       const e = err as Error & { id?: string };
       throw new CliError('build-failed', e.message.split('\n')[0]!, { ...(e.id ? { source: relative(io.cwd, e.id) } : {}) });
     }
     const files = list(outDir).map((f) => ({ file: relative(outDir, f), bytes: statSync(f).size }));
-    return { outDir: relative(io.cwd, outDir) || '.', files, bytes: files.reduce((n, f) => n + f.bytes, 0) };
+    return { outDir: relative(io.cwd, outDir) || '.', files, bytes: files.reduce((n, f) => n + f.bytes, 0), server: net ? relative(io.cwd, join(outDir, 'server', 'server.mjs')) : null };
   },
-  human: (o) => `${o.files.map((f) => `  ${f.file.padEnd(48)} ${(f.bytes / 1024).toFixed(1).padStart(8)} kB`).join('\n')}\nbuilt ${o.files.length} files, ${(o.bytes / 1024 / 1024).toFixed(2)} MB → ${o.outDir}/ (open with any static server)`,
+  human: (o) => `${o.files.map((f) => `  ${f.file.padEnd(48)} ${(f.bytes / 1024).toFixed(1).padStart(8)} kB`).join('\n')}\nbuilt ${o.files.length} files, ${(o.bytes / 1024 / 1024).toFixed(2)} MB → ${o.outDir}/${o.server ? `\nmultiplayer: node ${o.server} serves the game and the WebSocket on one port (PORT, HOST); see ${o.outDir}/DEPLOY.md` : ' (open with any static server)'}`,
 });
 
 function list(dir: string): string[] {
@@ -116,4 +129,62 @@ export function gameServer(root: string, port: number, opts: { log?: (line: stri
     async close() { if (timer) clearTimeout(timer); await queue; current = null; await stopAll(); },
     get running() { return [...children].filter((c) => c.exitCode === null).length; },
   };
+}
+
+const DOCKERFILE = `# Gerado pelo vibe build. Uma imagem: o servidor do jogo serve a página e o WebSocket na mesma porta.
+FROM node:24-slim
+WORKDIR /app
+COPY client ./client
+COPY server ./server
+ENV PORT=8080 HOST=0.0.0.0 NODE_ENV=production
+EXPOSE 8080
+USER node
+CMD ["node", "server/server.mjs"]
+`;
+
+function deployGuide(name: string, devPort: number): string {
+  return `# Deploy de ${name}
+
+Este diretório é o jogo pronto para produção:
+
+- \`client/\`: a página (HTML, JS, assets).
+- \`server/server.mjs\`: o servidor do jogo em **um arquivo** (engine, jogo, física e WebSocket embutidos). Precisa só de Node 24, sem \`npm install\`.
+- \`Dockerfile\`: a imagem com os dois.
+
+O servidor serve a página e aceita o WebSocket em \`/ws\` **na mesma porta**. No browser, o jogo conecta sozinho em \`wss://<seu domínio>/ws\`. \`/health\` responde \`{ ok, rooms }\` para o provedor saber se está vivo.
+
+## Rodar
+
+\`\`\`sh
+node server/server.mjs                 # porta ${devPort} (net.port), escuta em 0.0.0.0
+PORT=8080 node server/server.mjs       # ou PORT/HOST por variável de ambiente
+\`\`\`
+
+## Docker (qualquer VPS ou provedor de containers)
+
+\`\`\`sh
+docker build -t ${name} .
+docker run -p 8080:8080 --restart unless-stopped ${name}
+\`\`\`
+
+## HTTPS (wss)
+
+Browsers exigem \`wss://\` em páginas \`https://\`. Coloque um proxy com TLS na frente da porta do jogo. Com Caddy (certificado automático):
+
+\`\`\`
+seu-dominio.com {
+  reverse_proxy localhost:8080
+}
+\`\`\`
+
+Fly.io, Railway, Render e Cloudflare Tunnel também servem: aponte para a porta do container. O WebSocket passa pelo mesmo endereço.
+
+## Cliente em outro lugar (CDN)
+
+Para hospedar \`client/\` separado do servidor, defina \`net.url\` no \`vibe.config.ts\` (ex.: \`'wss://jogo.seu-dominio.com/ws'\`) e rode \`vibe build\` de novo.
+
+## Versão
+
+Cliente e servidor do mesmo build têm a mesma versão. Depois de publicar uma versão nova, quem estiver com a página antiga é recusado com "recarregue a página".
+`;
 }

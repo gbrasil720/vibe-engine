@@ -6,7 +6,7 @@ Template multiplayer da vibe-engine: arena 2D de plataforma com tiro, até 4 jog
 pnpm dev     # vibe dev: browser + servidor do jogo; abra em duas abas para jogar contra você mesmo
 pnpm test    # 1 servidor + 2 clientes em rede emulada (100 ms de RTT), sem browser
 pnpm serve   # só o servidor (produção: vibe serve --host 0.0.0.0)
-pnpm build   # cliente estático em dist/
+pnpm build   # dist/client + dist/server/server.mjs (um arquivo, sem node_modules) + Dockerfile; ver dist/DEPLOY.md
 ```
 
 Controles: A/D ou ←/→ para andar, espaço/W para pular, mouse para mirar, clique ou J para atirar.

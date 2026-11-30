@@ -114,3 +114,35 @@ test('dev: editing a game file regenerates the entry, so the browser gets the ne
     await server.close();
   }
 });
+
+test('build (multiplayer): a one-file server that runs with no node_modules and serves the page, /health and the WebSocket on one port', async () => {
+  const { spawn } = await import('node:child_process');
+  const { cpSync } = await import('node:fs');
+  const { connectWebSocket } = await import('@vibe-engine/net');
+  const root = join(engine, 'templates/shooter-2d-pvp');
+  const out = mkdtempSync(join(tmpdir(), 'vibe-build-net-'));
+  const { code, json } = await vibeAt(root, 'build', '--out', out);
+  assert.equal(code, 0, JSON.stringify(json));
+  assert.ok(json.server.endsWith(join('server', 'server.mjs')));
+  assert.ok(existsSync(join(out, 'Dockerfile')) && existsSync(join(out, 'DEPLOY.md')) && existsSync(join(out, 'client', 'index.html')));
+  const clean = mkdtempSync(join(tmpdir(), 'vibe-deploy-')); // máquina "limpa": sem node_modules
+  cpSync(out, clean, { recursive: true });
+  const port = 19000 + Math.floor(Math.random() * 1000);
+  const child = spawn(process.execPath, [join(clean, 'server', 'server.mjs')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' }, cwd: clean, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const ready = await new Promise<string>((resolve, reject) => { child.stdout!.on('data', (d) => resolve(String(d))); child.stderr!.on('data', (d) => reject(new Error(String(d)))); setTimeout(() => reject(new Error('server did not start')), 15000); });
+    assert.match(ready, /vibe server listening/);
+    const base = `http://127.0.0.1:${port}`;
+    assert.match(await (await fetch(base)).text(), /<div id="game">/);
+    assert.deepEqual((await (await fetch(`${base}/health`)).json()).rooms.map((r: { id: string }) => r.id), ['arena-1']);
+    assert.equal((await fetch(`${base}/..%2f..%2fetc/passwd`)).status === 200, false, 'no files outside client/');
+    const link = await connectWebSocket(`ws://127.0.0.1:${port}/ws`);
+    link.send({ t: 'rooms' });
+    let rooms: unknown[] = [];
+    for (let i = 0; i < 20 && !rooms.length; i++) { await new Promise((r) => setTimeout(r, 50)); rooms = link.receive(); }
+    assert.equal((rooms[0] as { t: string }).t, 'rooms', 'the lobby answers over the same port');
+    link.close();
+  } finally {
+    child.kill();
+  }
+});

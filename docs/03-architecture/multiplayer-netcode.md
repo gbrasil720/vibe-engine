@@ -102,7 +102,9 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
   Isso dá cerca de 12 KB/s por jogador a 20 snapshots/s. O mapa (Tilemap) não viaja depois do primeiro snapshot.
 - **Testes:** ida e volta com 300 estados aleatórios; banda do template abaixo de 30% do completo (medido: 22%, contando input e eventos).
 
-Falta: rewind para hitscan/melee (quando houver o caso) e deploy do servidor.
+**Parte 7 (deploy):** `vibe build` gera o servidor em um arquivo, com cliente e WebSocket na mesma porta, Dockerfile e guia (ver `build-distribution.md`).
+
+Falta: rewind para hitscan/melee (quando houver o caso).
 
 ## Código ilustrativo
 

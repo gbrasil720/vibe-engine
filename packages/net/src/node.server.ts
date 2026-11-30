@@ -2,6 +2,9 @@
  * Servidor de jogo em Node (server-only): WebSocket (`ws`) + loop de tick fixo
  * em volta de um `NetServer`. Não entra no bundle do browser.
  */
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { World } from '@vibe-engine/core';
 import { createNetServer, type NetServer, type NetServerOptions } from './server.ts';
@@ -74,11 +77,13 @@ export interface RoomServer {
 }
 
 /** Várias salas num processo: WebSocket + um loop de tick fixo que avança o lobby e todas as salas. */
-export async function startRoomServer(opts: RoomHubOptions & { port?: number; host?: string; tickRate?: number; onError?: (err: Error) => void }): Promise<RoomServer> {
+export async function startRoomServer(opts: RoomHubOptions & { port?: number; host?: string; tickRate?: number; onError?: (err: Error) => void; staticDir?: string }): Promise<RoomServer> {
   const hub = createRoomHub(opts);
   await hub.ready();
-  const wss = new WebSocketServer({ port: opts.port ?? 0, host: opts.host ?? '127.0.0.1', maxPayload: MAX_MESSAGE, perMessageDeflate: DEFLATE });
-  await new Promise<void>((resolve, reject) => { wss.once('listening', resolve); wss.once('error', reject); });
+  // Uma porta só: HTTP (cliente estático do `vibe build` e /health) + WebSocket no mesmo servidor (qualquer caminho, ex.: /ws).
+  const http = createServer((req, res) => { void serveHttp(req, res, opts.staticDir, () => hub.rooms()); });
+  const wss = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE, perMessageDeflate: DEFLATE });
+  await new Promise<void>((ok, fail) => { http.once('error', fail); http.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', () => ok()); });
   wss.on('connection', (ws) => hub.connect(linkFromSocket(ws)));
   const dt = 1 / (opts.tickRate ?? 60);
   let last = performance.now();
@@ -96,10 +101,38 @@ export async function startRoomServer(opts: RoomHubOptions & { port?: number; ho
       (opts.onError ?? ((e) => console.error(e)))(err as Error);
     }
   }, Math.max(1, Math.floor(1000 * dt / 2)));
-  const address = wss.address();
+  const address = http.address();
   return {
     port: typeof address === 'object' && address ? address.port : opts.port ?? 0,
     hub,
-    close: () => new Promise((resolve) => { clearInterval(timer); for (const c of wss.clients) c.terminate(); wss.close(() => resolve()); }),
+    close: () => new Promise((done) => { clearInterval(timer); for (const c of wss.clients) c.terminate(); wss.close(() => http.close(() => done())); }),
   };
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
+  '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+};
+
+/** Arquivos estáticos (só dentro de `dir`), `/health` para o provedor, 404 no resto. */
+async function serveHttp(req: IncomingMessage, res: ServerResponse, dir: string | undefined, rooms: () => unknown) {
+  const path = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+  if (path === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return void res.end(JSON.stringify({ ok: true, rooms: rooms() })); }
+  if (!dir || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404); return void res.end(); }
+  const root = resolve(dir);
+  let file = resolve(join(root, path));
+  if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403); return void res.end(); } // ../ fora da pasta
+  try {
+    if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
+    const body = await readFile(file);
+    // Assets do build têm hash no nome: cache longo. index.html sempre fresco (versão nova do jogo).
+    const cache = file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache';
+    res.writeHead(200, { 'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': cache });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
 }

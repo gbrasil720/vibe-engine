@@ -15,12 +15,14 @@ export const DEFAULT_NET_PORT = 8787;
 
 const ENTRY = '/@vibe/entry.ts';
 const RESOLVED = '\0vibe-entry.ts';
+export const SERVER_ENTRY = '/@vibe/server.ts';
+const SERVER_RESOLVED = '\0vibe-server.ts';
 
 export function hasOwnHtml(root: string): boolean {
   return existsSync(join(root, 'index.html'));
 }
 
-export function entryCode(config: VibeConfig, root: string): string {
+export function entryCode(config: VibeConfig, root: string, mode: 'dev' | 'build' = 'dev'): string {
   const three = config.dimension === '3d';
   const input = config.input ? `/${relative(root, join(root, config.input)).replace(/\\/g, '/')}` : null;
   const physics = config.physics === false ? '' : three
@@ -31,11 +33,13 @@ export function entryCode(config: VibeConfig, root: string): string {
     : `import { createRenderer2D } from '@vibe-engine/renderer-2d';\nconst renderer = (o) => createRenderer2D({ parent: o.parent, width: o.width, height: o.height, assets: o.images, meta: o.meta, pixelPerfect: o.pixelPerfect, ...(o.background ? { background: o.background } : {}) });`;
   const hasRooms = existsSync(join(root, 'src')) && listTs(join(root, 'src')).some((f) => f.endsWith('.room.ts'));
   const net = config.net ? `import { connectWebSocket, createRoomClient } from '@vibe-engine/net';
-const NET = { url: ${JSON.stringify(config.net.url ?? null)}, port: ${config.net.port ?? DEFAULT_NET_PORT}, version: ${JSON.stringify(projectVersion(root))} };
+const NET = { url: ${JSON.stringify(config.net.url ?? (mode === 'build' ? '/ws' : null))}, port: ${config.net.port ?? DEFAULT_NET_PORT}, version: ${JSON.stringify(projectVersion(root))} };
 let netClient;
 // Multiplayer: o browser é cliente (predição + reconciliação); o servidor é o \`vibe serve\` (o vibe dev sobe junto).
 async function connect(world) {
-  const url = NET.url ?? \`\${location.protocol === 'https:' ? 'wss' : 'ws'}://\${location.hostname}:\${NET.port}\`;
+  // Build: o mesmo servidor serve a página e o WebSocket (/ws), atrás de HTTPS → wss. Dev: o vibe serve na porta do config.
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const url = !NET.url ? \`\${proto}://\${location.hostname}:\${NET.port}\` : NET.url.startsWith('/') ? \`\${proto}://\${location.host}\${NET.url}\` : NET.url;
   let last;
   for (let i = 0; i < 25; i++) { // o servidor pode estar reiniciando junto com a página
     try {
@@ -94,7 +98,7 @@ export function htmlCode(config: VibeConfig): string {
 }
 
 /** `config` é lido pela CLI (Node) antes de subir o Vite. */
-export function vibePlugin(root: string, config: VibeConfig, hooks: { onCodeChange?: (file: string) => void } = {}): Plugin {
+export function vibePlugin(root: string, config: VibeConfig, hooks: { onCodeChange?: (file: string) => void; mode?: 'dev' | 'build' } = {}): Plugin {
   const own = hasOwnHtml(root);
   const html = join(root, 'index.html');
   return {
@@ -107,11 +111,13 @@ export function vibePlugin(root: string, config: VibeConfig, hooks: { onCodeChan
     }),
     resolveId(id) {
       if (id === ENTRY) return RESOLVED;
+      if (id === SERVER_ENTRY) return SERVER_RESOLVED;
       if (!own && id === html) return html;
       return null;
     },
     load(id) {
-      if (id === RESOLVED) return entryCode(config, root);
+      if (id === RESOLVED) return entryCode(config, root, hooks.mode ?? 'dev');
+      if (id === SERVER_RESOLVED) return serverEntryCode(config, root);
       if (!own && id === html) return htmlCode(config);
       return null;
     },
@@ -150,4 +156,47 @@ function engineEntries(root: string, config: VibeConfig): string[] {
 
 function listTs(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.name.startsWith('.') || e.name === 'node_modules' ? [] : e.isDirectory() ? listTs(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : []));
+}
+
+/**
+ * Servidor de produção em um arquivo (`vibe build` com `net`): engine, jogo, física e `ws` embutidos.
+ * Serve o cliente estático (pasta `client` ao lado) e o WebSocket na mesma porta. PORT e HOST por variável de ambiente.
+ */
+export function serverEntryCode(config: VibeConfig, root: string): string {
+  const three = config.dimension === '3d';
+  const input = config.input ? `/${relative(root, join(root, config.input)).replace(/\\/g, '/')}` : null;
+  const physics = config.physics === false ? 'null' : three
+    ? `(() => { const g = config.physics?.gravity; return createPhysics3D(g ? { gravity: { x: g[0], y: g[1], z: g[2] ?? 0 } } : {}); })`
+    : `(() => { const g = config.physics?.gravity; return createPhysics2D({ ...(g ? { gravity: { x: g[0], y: g[1] } } : {}), ...(config.physics?.pixelsPerMeter ? { pixelsPerMeter: config.physics.pixelsPerMeter } : {}) }); })`;
+  const version = JSON.stringify(projectVersion(root));
+  return `// Gerado pelo vibe build (servidor de produção). Não editar.
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import config from '/vibe.config.ts';
+import { World } from '@vibe-engine/core';
+import { defineRoom } from '@vibe-engine/net';
+import { startRoomServer } from '@vibe-engine/net/node';
+${config.physics === false ? '' : three ? "import { createPhysics3D } from '@vibe-engine/3d';" : "import { createPhysics2D } from '@vibe-engine/2d';"}
+${input ? `import input from '${input}';` : 'const input = undefined;'}
+const scenes = Object.fromEntries(Object.entries(import.meta.glob('/src/**/*.scene.ts', { eager: true, import: 'default' })).map(([f, d]) => [f.split('/').pop().slice(0, -'.scene.ts'.length), d]));
+const found = Object.values(import.meta.glob('/src/**/*.room.ts', { eager: true, import: 'default' }));
+const rooms = found.length ? found : [defineRoom('default', { scene: config.startScene ?? Object.keys(scenes)[0], maxPlayers: config.net?.maxPlayers ?? 8 })];
+const physics = ${physics};
+const arg = (name) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; };
+const port = Number(process.env.PORT ?? arg('port') ?? config.net?.port ?? 8787);
+const host = process.env.HOST ?? arg('host') ?? '0.0.0.0';
+const server = await startRoomServer({
+  rooms, port, host, version: ${version}, tickRate: config.tickRate ?? 60,${config.net?.snapshotEvery ? ` snapshotEvery: ${config.net.snapshotEvery},` : ''}
+  staticDir: join(dirname(fileURLToPath(import.meta.url)), '..', 'client'),
+  createWorld: async (def, params) => {
+    const world = new World({ seed: 1, tickRate: config.tickRate ?? 60, scenes, ...(input ? { input } : {}) });
+    if (physics) world.setPhysics(await physics());
+    await world.start(def.scene, params);
+    return world;
+  },
+  onError: (err) => { console.error(err); process.exit(1); }, // world envenenado: o supervisor (Docker, systemd) reinicia
+});
+console.log(JSON.stringify({ msg: 'vibe server listening', port: server.port, host, rooms: server.hub.rooms().map((r) => r.id), version: ${version} }));
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { void server.close().then(() => process.exit(0)); });
+`;
 }
