@@ -132,7 +132,7 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
 function showError(err: Error): void {
   console.error(err);
   const box = document.createElement('pre');
-  box.textContent = `vibe-engine: o jogo parou.\n\n${err.message}`;
+  box.textContent = `vibe-engine: o jogo parou.\n\n${err instanceof Error ? err.message : String(err)}`;
   box.setAttribute('role', 'alert');
   box.style.cssText = 'position:fixed;inset:auto 12px 12px 12px;margin:0;padding:12px;background:#fff;color:#1a1a1a;border:1px solid #1a1a1a;font:12px ui-monospace,monospace;white-space:pre-wrap;z-index:9999';
   document.body.appendChild(box);

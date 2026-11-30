@@ -62,8 +62,8 @@ test('vibe check reports boundary-violation with file and line', async () => {
   assert.deepEqual(err.detail.problems.map((p: { code: string; source: string }) => [p.code, p.source]), [['boundary-violation', 'src/main.scene.ts:2']]);
 });
 
-test('the engine headless packages (core, 2d, 3d) never import browser or Node code', () => {
-  for (const pkg of ['core', '2d', '3d']) {
+test('the engine headless packages (core, 2d, 3d, net) never import browser or Node code', () => {
+  for (const pkg of ['core', '2d', '3d', 'net']) {
     const root = join(engine, 'packages', pkg);
     assert.deepEqual(checkBoundaries(root, walk(join(root, 'src'))), [], `packages/${pkg}`);
   }

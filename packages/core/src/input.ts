@@ -55,6 +55,11 @@ const neutral = (spec: ActionSpec): InputValue => (spec.type === 'button' ? fals
 const same = (a: InputValue, b: InputValue) => (Array.isArray(a) && Array.isArray(b) ? a[0] === b[0] && a[1] === b[1] : a === b);
 
 /** Estado de input do world. Uso interno: o jogo lê por `ctx.input`/`ctx.inputOf`. */
+export interface InputSamples {
+  current: Record<string, Record<string, InputValue>>;
+  previous: Record<string, Record<string, InputValue>>;
+}
+
 export class InputBuffer {
   /** Valores "ao vivo", escritos por dispositivos, testes e agentes. */
   private readonly live = new Map<string, Map<string, InputValue>>();
@@ -116,6 +121,21 @@ export class InputBuffer {
       const [player, action] = key.split('\u0000') as [string, string];
       this.live.get(player)?.set(action, false);
     }
+    this.taps.clear();
+  }
+
+  /** Amostras do tick atual e do anterior, por jogador (estado de rede: edges como `pressed` dependem das duas). */
+  samples(): InputSamples {
+    const dump = (m: Map<string, Map<string, InputValue>>) => Object.fromEntries([...m].map(([p, v]) => [p, Object.fromEntries([...v].map(([a, x]) => [a, Array.isArray(x) ? [x[0], x[1]] as [number, number] : x]))]));
+    return { current: dump(this.current), previous: dump(this.previous) };
+  }
+
+  /** Volta as amostras (reconciliação). Os valores "ao vivo" de cada jogador passam a ser a última amostra, menos os de `keepLive`. */
+  restoreSamples(s: InputSamples, keepLive: readonly string[] = []): void {
+    const load = (o: InputSamples['current']) => new Map(Object.entries(o).map(([p, v]) => [p, new Map(Object.entries(v).map(([a, x]) => [a, Array.isArray(x) ? [x[0], x[1]] as [number, number] : x]))]));
+    this.current = load(s.current);
+    this.previous = load(s.previous);
+    for (const [player, values] of this.current) if (!keepLive.includes(player)) this.live.set(player, new Map(values));
     this.taps.clear();
   }
 

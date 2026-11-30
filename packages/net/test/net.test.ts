@@ -1,0 +1,143 @@
+/** Multiplayer headless (#46): 1 servidor + 2 clientes em rede emulada, sem browser. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { World, defineComponent, defineInput, defineListener, defineScene, defineSystem, t } from '@vibe-engine/core';
+import { NetPlayerJoined, NetPlayerLeft, createClock, createLoopback, createNetClient, createNetServer, type LinkConditions, type NetClient } from '@vibe-engine/net';
+
+const controls = defineInput({ move: { type: 'axis' }, fire: { type: 'button' } });
+const Avatar = defineComponent('NetAvatar', { owner: t.string(), x: t.number(), shots: t.int(), score: t.int() });
+
+const arena = defineScene({
+  systems: [
+    defineSystem('arena.move', {
+      query: [Avatar],
+      update({ entities, inputOf }) {
+        for (const e of entities) {
+          const a = e.write(Avatar);
+          const input = inputOf(a.owner);
+          a.x += input.axis('move') * 3;
+          if (input.pressed('fire')) a.shots++;
+        }
+      },
+    }),
+  ],
+  listeners: [
+    defineListener('arena.players', (on) => {
+      on(NetPlayerJoined, ({ player }, { world }) => world.spawn(`avatar-${player}`, [Avatar({ owner: player })]));
+      on(NetPlayerLeft, ({ player }, { world }) => world.despawn(`avatar-${player}`));
+    }),
+  ],
+  setup() {},
+});
+
+const newWorld = async () => {
+  const w = new World({ seed: 3, input: controls, scenes: { arena } });
+  await w.start('arena');
+  return w;
+};
+
+interface Peer { world: World; client: NetClient; net: ReturnType<typeof createLoopback> }
+
+async function room(conditions: LinkConditions = { latencyMs: 50, jitterMs: 10 }) {
+  const clock = createClock();
+  const serverWorld = await newWorld();
+  const server = createNetServer(serverWorld, { version: '1.0.0' });
+  const hashes = new Map<number, string>();
+  const clients: Peer[] = [];
+  async function join(version = '1.0.0', seed: number = clients.length + 1): Promise<Peer> {
+    const net = createLoopback(clock, { ...conditions, seed });
+    server.connect(net.server);
+    const world = await newWorld();
+    const client = createNetClient(world, net.client, { version });
+    const c = { world, client, net };
+    clients.push(c);
+    return c;
+  }
+  function run(ticks: number) {
+    for (let i = 0; i < ticks; i++) {
+      clock.advance(1000 / 60);
+      server.tick();
+      hashes.set(serverWorld.frame, serverWorld.hash());
+      for (const c of clients) c.client.tick();
+    }
+  }
+  return { clock, server, serverWorld, hashes, join, run, clients };
+}
+
+const x = (w: World, id: string) => w.entity(id).read(Avatar).x;
+
+test('two clients at 100 ms RTT: both join, get an id and see each other', async () => {
+  const r = await room();
+  const a = await r.join();
+  const b = await r.join();
+  r.run(30);
+  assert.deepEqual(r.server.players, ['p1', 'p2']);
+  assert.equal(a.client.player, 'p1');
+  assert.equal(b.client.player, 'p2');
+  assert.ok(a.client.ready && b.client.ready);
+  for (const c of [a, b]) assert.ok(c.world.exists('avatar-p1') && c.world.exists('avatar-p2'), `${c.client.player} sees both avatars`);
+});
+
+test('prediction: my input moves me on the same tick, without waiting ~6 ticks for the server', async () => {
+  const r = await room();
+  const a = await r.join();
+  r.run(30);
+  const before = x(a.world, 'avatar-p1');
+  a.client.input.set('move', 1);
+  r.run(1);
+  assert.ok(x(a.world, 'avatar-p1') > before, 'moved locally right away');
+  assert.equal(x(r.serverWorld, 'avatar-p1'), before, 'the server has not seen it yet');
+});
+
+test('the server confirms; the other client sees it; everyone converges to the server state', async () => {
+  const r = await room();
+  const a = await r.join();
+  const b = await r.join();
+  r.run(30);
+  a.client.input.set('move', 1);
+  r.run(20);
+  a.client.input.press('fire');
+  r.run(20);
+  a.client.input.set('move', 0);
+  r.run(60); // inputs param, rede assenta
+  assert.ok(x(r.serverWorld, 'avatar-p1') > 0);
+  assert.equal(r.serverWorld.entity('avatar-p1').read(Avatar).shots, 1, 'the press was not lost on the way');
+  for (const c of [a, b]) {
+    const frame = c.world.frame;
+    const hash = c.world.hash();
+    r.run(20); // o servidor alcança o tick em que o cliente estava
+    assert.equal(hash, r.hashes.get(frame), `${c.client.player} at tick ${frame} matches the server`);
+  }
+  assert.ok(a.client.stats.resimTicks > 0 && a.client.stats.lead >= 2);
+});
+
+test('authority: a client that edits its own state is corrected by the next snapshot', async () => {
+  const r = await room();
+  const a = await r.join();
+  r.run(30);
+  a.world.entity('avatar-p1').write(Avatar).score = 999; // trapaça local
+  r.run(10);
+  assert.equal(r.serverWorld.entity('avatar-p1').read(Avatar).score, 0);
+  assert.equal(a.world.entity('avatar-p1').read(Avatar).score, 0, 'snapshot wins');
+});
+
+test('version mismatch is refused with an actionable message; leaving despawns the player', async () => {
+  const r = await room();
+  const a = await r.join();
+  const old = await r.join('0.9.0');
+  r.run(20);
+  assert.equal(old.client.rejected?.code, 'version-mismatch');
+  assert.match(old.client.rejected!.message, /reload/);
+  assert.deepEqual(r.server.players, ['p1']);
+  a.net.client.close();
+  r.run(5);
+  assert.equal(r.serverWorld.exists('avatar-p1'), false);
+});
+
+test('bandwidth and stats are observable (for agents and the network debug view)', async () => {
+  const r = await room();
+  const a = await r.join();
+  r.run(60);
+  assert.ok(a.net.stats.messages > 60 && a.net.stats.bytes > 0);
+  assert.ok(r.server.stats.snapshots >= 19);
+});

@@ -24,6 +24,13 @@ export interface ComponentDef<T = unknown> {
 
 const ID = /^[A-Z][A-Za-z0-9]*$/;
 
+/** Componentes por id, para reconstruir estado vindo da rede (o último definido vence: HMR e testes redefinem). */
+const registry = new Map<string, ComponentDef<any>>();
+
+export function componentById(id: string): ComponentDef<any> | undefined {
+  return registry.get(id);
+}
+
 export function defineComponent<S extends Fields>(id: string, fields: S, options: NetOptions = {}): ComponentDef<InferFields<S>> {
   if (!ID.test(id)) throw new Error(`defineComponent: id '${id}' must be PascalCase (ex.: 'Player', 'RigidBody2D')`);
   type T = InferFields<S>;
@@ -36,5 +43,6 @@ export function defineComponent<S extends Fields>(id: string, fields: S, options
   }) as unknown as ComponentDef<T>;
   // `name` de função é read-only; `id` é a propriedade pública.
   Object.defineProperty(def, 'id', { value: id, enumerable: true });
+  registry.set(id, def);
   return def;
 }

@@ -215,6 +215,16 @@ importers:
 
   packages/core: {}
 
+  packages/net:
+    dependencies:
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@vibe-engine/2d':
+        specifier: workspace:*
+        version: link:../2d
+
   packages/renderer-2d:
     dependencies:
       '@vibe-engine/2d':

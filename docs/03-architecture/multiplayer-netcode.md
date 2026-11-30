@@ -32,6 +32,18 @@
 - Outros jogadores são interpolados entre snapshots recebidos; networking não deve teletransportar sem política de correção.
 - Health, hits, score, inventory economic persistente e results são server-only-authoritative, nunca crédito concedido por cliente.
 
+## Implementado (2026-11-30, #46 parte 1)
+
+Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authoritative`:
+
+- **Estado de rede no core:** `world.netState()` (frame, cena, estados, entidades com componentes, amostras de input atual/anterior, hit-stop, pausa) e `world.restoreNetState(state, { keepLiveInput })`. O RNG não viaja: é derivado de seed + tick + system. Resources ainda não entram. `world.inject(event, payload)` emite um evento de fora no começo do próximo tick. `world.input.sampled(player)` dá a amostra do tick.
+- **Servidor:** `createNetServer(world, { snapshotEvery, maxPlayers, version })`. Recusa versão diferente (`version-mismatch`, com mensagem para recarregar) e sala cheia; injeta `NetPlayerJoined`/`NetPlayerLeft`; aplica input pelo tick do cliente (atrasado: o último valor vence e um botão apertado no meio vira `press`); o input passa pela validação do `defineInput` (valor fora da faixa é recortado). Snapshot completo com `ack` e `buffer` (ticks de input na fila).
+- **Cliente:** `createNetClient(world, link, { version, targetBuffer })`. Predição de mundo inteiro: aplica o próprio input no mesmo tick, guarda o histórico, e a cada snapshot restaura e re-simula os ticks que o servidor ainda não viu. Jogadores remotos seguem o último input conhecido. Ajusta o adiantamento pelo `buffer` (avança 2 ou espera 1 tick).
+- **Rede emulada:** `createLoopback(clock, { latencyMs, jitterMs, seed })` num relógio virtual, confiável e em ordem como WebSocket, com contagem de mensagens e bytes.
+- **Testes headless:** 1 servidor + 2 clientes a 100 ms de RTT com jitter. Cobrem entrada e ids, predição no mesmo tick, convergência de hash com o servidor, `press` que não se perde, autoridade (estado editado no cliente é corrigido), versão recusada, saída que despawna e, com Rapier 2D, andar, pular e cair terminando a menos de 1 px do servidor.
+
+Falta: transporte WebSocket (`ws` no servidor, autorizado) e o runtime web, suavização visual de correções, interpolação opcional de remotos, deltas, salas/lobby, reconexão, lag compensation de hitscan e o template multiplayer.
+
 ## Código ilustrativo
 
 ```ts

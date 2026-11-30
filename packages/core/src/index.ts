@@ -1,5 +1,5 @@
 export { World } from './world.ts';
-export type { EntityId, EntityRef, SystemContext, Observation } from './world.ts';
+export type { EntityId, EntityRef, SystemContext, Observation, NetState } from './world.ts';
 export { t } from './schema.ts';
 export type { Field, FieldOptions, Fields, Infer, InferFields, NetOptions } from './schema.ts';
 export { defineComponent } from './component.ts';
@@ -19,7 +19,7 @@ export { defineState } from './state.ts';
 export type { StateDef } from './state.ts';
 export type { SceneControl, StateControl } from './world.ts';
 export { defineInput } from './input.ts';
-export type { ActionSpec, InputChange, InputDef, InputMap, InputState, InputValue } from './input.ts';
+export type { ActionSpec, InputChange, InputDef, InputMap, InputSamples, InputState, InputValue } from './input.ts';
 export { LOCAL_PLAYER } from './world.ts';
 export type { PhysicsStep } from './world.ts';
 export { defineConfig } from './config.ts';

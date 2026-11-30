@@ -1,0 +1,107 @@
+/**
+ * Servidor autoritativo (RFC-004): um World headless roda a cena; cada jogador
+ * só manda input. Input chega marcado com o tick do cliente e é aplicado quando
+ * o servidor chega nesse tick. A cada `snapshotEvery` ticks, todos recebem o
+ * estado oficial. Não importa transporte: recebe `Link`s.
+ */
+import type { InputValue, World } from '@vibe-engine/core';
+import { PROTOCOL, type ClientMessage, type Link, type ServerMessage } from './protocol.ts';
+import { NetPlayerJoined, NetPlayerLeft } from './events.ts';
+
+export interface NetServerOptions {
+  /** Ticks entre snapshots. Padrão 3 (20/s a 60 Hz). */
+  snapshotEvery?: number;
+  maxPlayers?: number;
+  /** Versão do jogo: cliente diferente é recusado com erro claro. */
+  version?: string;
+}
+
+interface Connection {
+  link: Link;
+  player: string | null;
+  queue: Array<{ tick: number; values: Record<string, InputValue> }>;
+  ack: number;
+  latest: number;
+}
+
+export interface NetServer {
+  connect(link: Link): void;
+  /** Um tick: lê mensagens, aplica inputs do tick, roda a simulação, manda snapshot. */
+  tick(): void;
+  readonly players: string[];
+  readonly stats: { lateInputs: number; snapshots: number };
+}
+
+export function createNetServer(world: World, opts: NetServerOptions = {}): NetServer {
+  const every = opts.snapshotEvery ?? 3;
+  const conns: Connection[] = [];
+  const stats = { lateInputs: 0, snapshots: 0 };
+  let next = 1;
+  const send = (c: Connection, m: ServerMessage) => c.link.send(m);
+
+  function read(c: Connection) {
+    for (const raw of c.link.receive()) {
+      const m = raw as ClientMessage;
+      if (m.t === 'hello') {
+        if (c.player) continue;
+        if (m.protocol !== PROTOCOL || (opts.version && m.version !== opts.version)) {
+          send(c, { t: 'reject', code: 'version-mismatch', message: `server runs version ${opts.version ?? '?'} (protocol ${PROTOCOL}), client sent ${m.version} (protocol ${m.protocol}); reload the page to update` });
+          c.link.close();
+          continue;
+        }
+        if (conns.filter((x) => x.player).length >= (opts.maxPlayers ?? 8)) {
+          send(c, { t: 'reject', code: 'room-full', message: `room is full (${opts.maxPlayers ?? 8} players)` });
+          c.link.close();
+          continue;
+        }
+        c.player = `p${next++}`;
+        send(c, { t: 'welcome', player: c.player, tick: world.frame, tickRate: world.tickRate });
+        world.inject(NetPlayerJoined, { player: c.player });
+      } else if (m.t === 'input' && c.player && Number.isInteger(m.tick)) {
+        c.queue.push({ tick: m.tick, values: m.values });
+        c.latest = Math.max(c.latest, m.tick);
+      }
+    }
+  }
+
+  /** Inputs com tick ≤ agora: o último valor vence; botão apertado em algum deles vira `press` (não perde o tiro). */
+  function apply(c: Connection) {
+    const due = c.queue.filter((q) => q.tick <= world.frame).sort((a, b) => a.tick - b.tick);
+    if (!due.length) return;
+    c.queue = c.queue.filter((q) => q.tick > world.frame);
+    if (due.length > 1 || due[0]!.tick < world.frame) stats.lateInputs += due.filter((q) => q.tick < world.frame).length;
+    const last = due.at(-1)!.values;
+    for (const [action, value] of Object.entries(last)) {
+      try {
+        if (value === false && due.some((q) => q.values[action] === true)) world.input.press(action, c.player!);
+        else world.input.set(action, value, c.player!); // o buffer valida e recorta: cliente não manda valor impossível
+      } catch { /* ação desconhecida ou valor inválido: ignora a ação, não derruba a sala */ }
+    }
+    c.ack = Math.max(c.ack, due.at(-1)!.tick);
+  }
+
+  return {
+    connect(link) {
+      conns.push({ link, player: null, queue: [], ack: -1, latest: -1 });
+    },
+    tick() {
+      for (const c of [...conns]) {
+        if (c.link.closed) {
+          conns.splice(conns.indexOf(c), 1);
+          if (c.player) world.inject(NetPlayerLeft, { player: c.player });
+          continue;
+        }
+        read(c);
+      }
+      for (const c of conns) if (c.player) apply(c);
+      world.step(1);
+      if (world.frame % every === 0) {
+        const state = world.netState();
+        stats.snapshots++;
+        for (const c of conns) if (c.player) send(c, { t: 'snapshot', tick: world.frame, ack: c.ack, buffer: c.latest - world.frame, state });
+      }
+    },
+    get players() { return conns.filter((c) => c.player).map((c) => c.player!); },
+    stats,
+  };
+}

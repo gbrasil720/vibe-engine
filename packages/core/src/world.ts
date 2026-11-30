@@ -3,19 +3,19 @@
  * loop próprio. Loop em tempo real, sessões e pause de debug são do Runtime
  * Controller (Fase 2).
  */
-import type { ComponentDef, ComponentInit } from './component.ts';
+import { componentById, type ComponentDef, type ComponentInit } from './component.ts';
 import { orderSystems, TICK_STAGES, type Stage, type SystemDef } from './system.ts';
 import { fnv1a, systemRandom, type SeededRandom } from './random.ts';
 import { jsonProblem, type EventDef, type ListenerDef } from './event.ts';
 import { callSite, type SceneDef } from './scene.ts';
-import type { StateDef } from './state.ts';
+import { defineState, type StateDef } from './state.ts';
 import type { PrefabOutput } from './prefab.ts';
 import { assetRefs, type AssetKind } from './schema.ts';
 import { AudioPlayed, MusicChanged, type AudioControl } from './audio.ts';
 import { ResourceOp, resourceHandle, type ResourceDef } from './resource.ts';
 import { SaveCorrupted, SaveWritten, encodeSave, memorySaveStore, readSave, saveKey, type SaveStore, type SavesApi } from './save.ts';
 import { UiButton, UiClicked, UiFocused, uiScope, uiStep, type UiCommand, type UiDirection } from './ui.ts';
-import { InputBuffer, type InputChange, type InputDef, type InputState, type InputValue } from './input.ts';
+import { InputBuffer, type InputChange, type InputDef, type InputSamples, type InputState, type InputValue } from './input.ts';
 
 /** Jogador desta máquina enquanto não há rede (RFC-004). */
 export const LOCAL_PLAYER = 'local';
@@ -111,6 +111,21 @@ export interface EventRecord {
 /** Cadeia máxima evento → listener → evento (RFC-001 §7). Passar disso é quase sempre um loop. */
 const MAX_EVENT_DEPTH = 8;
 
+/**
+ * Estado de simulação completo para rede (RFC-004): o que o servidor manda e o
+ * cliente restaura para reconciliar. JSON puro. O RNG não entra: é derivado de
+ * seed + tick + system. Resources ainda não entram (#46).
+ */
+export interface NetState {
+  frame: number;
+  scene: string | null;
+  states: string[];
+  entities: Array<[EntityId, { hidden: boolean; scope: string | null; components: Record<string, unknown> }]>;
+  inputs: InputSamples;
+  frozenUntil: number;
+  paused: boolean;
+}
+
 export interface Observation {
   /** Número do tick de simulação (não é frame de render). */
   frame: number;
@@ -190,6 +205,8 @@ export class World {
   private frozenUntil = 0;
   private physics: PhysicsStep | null = null;
   private readonly states = new Map<string, StateDef>();
+  private readonly knownStates = new Map<string, StateDef>();
+  private readonly injected: Array<{ event: EventDef<any>; payload: unknown }> = [];
   readonly sceneControl: SceneControl;
   private readonly inputBuffer: InputBuffer | null;
   /** Escrita de input por dispositivos, testes e agentes. Amostrado no início de cada tick. */
@@ -199,6 +216,8 @@ export class World {
     schedule(changes: readonly InputChange[]): void;
     /** Mudanças gravadas por tick (sem ações `local`): é o que um replay reproduz. */
     recorded(): InputChange[];
+    /** Amostra do último tick de um jogador (o que a rede manda). */
+    sampled(player?: string): Record<string, InputValue>;
   };
   readonly stateControl: StateControl;
   /**
@@ -243,6 +262,7 @@ export class World {
       press: (action, player = LOCAL_PLAYER) => buffer().press(player, action),
       schedule: (changes) => buffer().schedule(changes),
       recorded: () => buffer().recorded(),
+      sampled: (player = LOCAL_PLAYER) => buffer().samples().current[player] ?? {},
     };
     const onSaveProblem = (save: string, slot: string, problem: string) => {
       if (this.emitter && this.stageEvents) this.emit(SaveCorrupted, { save, slot, problem });
@@ -531,6 +551,10 @@ export class World {
   private tickInner(): void {
     this.inputBuffer?.sample(this._frame); // uma amostra por tick, antes de qualquer stage (inclusive pausado)
     this.runUi(); // cliques e navegação de UI, também com o jogo pausado (menus)
+    if (this.injected.length) {
+      const due = this.injected.splice(0);
+      this.external('net', () => { for (const d of due) this.emit(d.event, d.payload); });
+    }
     const frozen = this._paused || this._frame < this.frozenUntil;
     for (const stage of TICK_STAGES) {
       if (frozen && stage !== 'update') continue;
@@ -627,7 +651,7 @@ export class World {
     this.stageEvents.push(record);
   }
 
-  private runListeners(stage: Stage | 'physics' | 'ui'): void {
+  private runListeners(stage: Stage | 'physics' | 'ui' | 'net'): void {
     const queue = this.stageEvents!;
     const randoms = new Map<string, SeededRandom>();
     // A fila cresce se listeners emitirem: eles são tratados na mesma passada.
@@ -691,7 +715,7 @@ export class World {
   }
 
   /** Passo fora dos stages (física, UI): pode emitir e fazer comandos; listeners rodam no fim. */
-  private external(id: string, run: () => void): void {
+  private external(id: 'ui' | 'net' | string, run: () => void): void {
     this.pending = [];
     this.stageEvents = [];
     try {
@@ -703,7 +727,7 @@ export class World {
       } finally {
         this.emitter = null;
       }
-      this.runListeners(id === 'ui' ? 'ui' : 'physics');
+      this.runListeners(id === 'ui' || id === 'net' ? id : 'physics');
       const commands = this.pending;
       this.pending = null;
       for (const c of commands) this.apply(c);
@@ -772,6 +796,54 @@ export class World {
     const { frame, scene, states, entities, hidden } = this.observe(); // eventos ficam fora: o hash é de estado
     const resources = Object.fromEntries([...this.resourcesLive].map(([id, r]) => [id, (r.def.serialize ?? r.def.inspect)(r.state)]));
     return fnv1a(JSON.stringify({ frame, scene, states, entities, hidden, resources })).toString(16).padStart(8, '0');
+  }
+
+  /**
+   * Evento vindo de fora da simulação (rede: jogador entrou/saiu). Emitido no
+   * começo do próximo tick, antes dos stages, como os cliques de UI.
+   */
+  inject<P>(event: EventDef<P>, payload: P): void {
+    const problem = jsonProblem(payload, 'payload');
+    if (problem) throw new Error(`world.inject('${event.id}'): ${problem}`);
+    this.injected.push({ event, payload: structuredClone(payload) });
+  }
+
+  /** Estado para rede (ver `NetState`). Fora de um tick. */
+  netState(): NetState {
+    if (this.inTick) throw new Error('world.netState() cannot run inside a tick');
+    const entities: NetState['entities'] = [...this.entities].map(([id, e]) => [id, { hidden: e.hidden, scope: e.scope ?? null, components: Object.fromEntries([...e.components].map(([name, { value }]) => [name, value])) }]);
+    return structuredClone({ frame: this._frame, scene: this.current?.id ?? null, states: [...this.states.keys()], entities, inputs: this.inputBuffer?.samples() ?? { current: {}, previous: {} }, frozenUntil: this.frozenUntil, paused: this._paused });
+  }
+
+  /**
+   * Volta o world para um `NetState` (reconciliação no cliente). Não roda
+   * hooks de estado nem setup: é cópia de estado. Eventos do tick restaurado em
+   * diante são descartados (a re-simulação emite de novo). `keepLiveInput`:
+   * jogadores cujo input "ao vivo" é deste processo (o local), não da amostra.
+   */
+  restoreNetState(s: NetState, opts: { keepLiveInput?: readonly string[] } = {}): void {
+    if (this.inTick) throw new Error('world.restoreNetState() cannot run inside a tick');
+    if (s.scene !== (this.current?.id ?? null)) throw new Error(`net: snapshot is for scene '${s.scene}', this world is in '${this.current?.id ?? null}'`);
+    const known = new Map<string, ComponentDef<any>>();
+    for (const e of this.entities.values()) for (const [name, { def }] of e.components) known.set(name, def);
+    this.entities.clear();
+    for (const [id, e] of s.entities) {
+      const components = new Map<string, { def: ComponentDef<any>; value: any }>();
+      for (const [name, value] of Object.entries(e.components)) {
+        const def = known.get(name) ?? componentById(name);
+        if (!def) throw new Error(`net: snapshot has component '${name}' on '${id}', which this build does not define (client and server on different versions?)`);
+        components.set(name, { def, value: structuredClone(value) });
+      }
+      this.entities.set(id, { components, hidden: e.hidden, scope: e.scope ?? undefined });
+    }
+    this.states.clear();
+    for (const id of s.states) this.states.set(id, this.knownStates.get(id) ?? defineState(id));
+    this.inputBuffer?.restoreSamples(s.inputs, opts.keepLiveInput ?? []);
+    this.frozenUntil = s.frozenUntil;
+    this._paused = s.paused;
+    this._frame = s.frame;
+    for (let i = this.eventLog.length - 1; i >= 0; i--) if (this.eventLog[i]!.frame >= s.frame) this.eventLog.splice(i, 1);
+    this.poison = null;
   }
 
   /** Resource da cena: cria no primeiro acesso (com `params`, se vier do setup). */
@@ -850,6 +922,7 @@ export class World {
       }
       case 'enter': {
         this.states.set(c.state.id, c.state);
+        this.knownStates.set(c.state.id, c.state);
         c.state.onEnter?.(this.listenerContext(systemRandom(this.seed, `state:${c.state.id}`, this._frame)));
         return;
       }

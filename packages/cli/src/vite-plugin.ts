@@ -96,8 +96,9 @@ export function vibePlugin(root: string, config: VibeConfig): Plugin {
     },
     // Mudou código do jogo: recarrega a página inteira (sessão nova, determinística) e avisa nos dois logs.
     handleHotUpdate({ file, server }) {
+      // Jogo ou engine (pacotes linkados): qualquer código muda → página nova. HMR parcial deixaria módulos misturados.
+      if (!/\.(ts|json)$/.test(file) || file.includes('/node_modules/.vite/')) return;
       const rel = relative(root, file);
-      if (rel.startsWith('..') || !/\.(ts|json)$/.test(rel)) return;
       console.log(`[${new Date().toLocaleTimeString()}] vibe dev: ${rel} changed → session restarted`);
       server.ws.send({ type: 'custom', event: 'vibe:reload', data: { file: rel } });
       server.ws.send({ type: 'full-reload' });
