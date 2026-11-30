@@ -42,6 +42,7 @@ startGame(world, {
   audio,
   renderer: {
     screenToWorld: (x, y) => renderer.screenToWorld(x, y), // mira pelo mouse (binding `pointer` do input)
+    beforeTick: (w) => renderer.beforeTick(w), // interpolação entre ticks
     render(w) {
       renderer.render(w);
       if (!w.exists('player') || !w.exists('level')) return; // troca de cena em andamento

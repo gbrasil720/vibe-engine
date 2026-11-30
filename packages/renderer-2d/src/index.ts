@@ -24,6 +24,8 @@ export interface Renderer2DOptions {
 export interface Renderer2D {
   /** `alpha` (0..1): fração do tick seguinte já decorrida; interpola posições entre ticks. */
   render(world: World, alpha?: number): void;
+  /** Chamar antes de cada `world.step(1)`: guarda as posições do tick anterior (a interpolação parte delas). */
+  beforeTick(world: World): void;
   /** Coordenadas da janela → mundo, pela câmera do último frame. */
   screenToWorld(clientX: number, clientY: number): { x: number; y: number };
   readonly canvas: HTMLCanvasElement;
@@ -71,8 +73,11 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
   let look = { x: 0, y: 0 };
   /** Posições no tick anterior e no atual, para interpolar (render a mais de 60 Hz fica liso). */
   let prevPos = new Map<string, { x: number; y: number; r: number }>();
-  let currPos = new Map<string, { x: number; y: number; r: number }>();
-  let seenFrame = -1;
+  const positions = (world: World) => {
+    const out = new Map<string, { x: number; y: number; r: number }>();
+    for (const e of world.query(Transform2D)) { const t = e.read(Transform2D); out.set(e.id, { x: t.x, y: t.y, r: t.rotation }); }
+    return out;
+  };
   let lastMs = performance.now();
   let lastEventFrame = -1;
   const shakes: Array<{ amount: number; until: number; seconds: number }> = [];
@@ -98,20 +103,17 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       const sy = ((clientY - rect.top) * opts.height) / rect.height;
       return { x: (sx - scene.position.x) / scene.scale.x, y: (sy - scene.position.y) / scene.scale.y };
     },
+    beforeTick(world) {
+      prevPos = positions(world);
+    },
     render(world, alpha = 1) {
       const now = performance.now();
       const dtFrame = Math.min(0.1, (now - lastMs) / 1000);
       lastMs = now;
       clock += dtFrame;
-      if (world.frame !== seenFrame) {
-        seenFrame = world.frame;
-        prevPos = currPos;
-        currPos = new Map();
-        for (const e of world.query(Transform2D)) { const t = e.read(Transform2D); currPos.set(e.id, { x: t.x, y: t.y, r: t.rotation }); }
-      }
       const at = (id: string, tr: typeof Transform2D.Type) => {
         const a = prevPos.get(id);
-        const b = currPos.get(id) ?? { x: tr.x, y: tr.y, r: tr.rotation };
+        const b = { x: tr.x, y: tr.y, r: tr.rotation };
         // Sem posição anterior ou com salto grande (teletransporte, respawn): sem interpolar.
         if (!a || Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 48) return b;
         return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, r: a.r + (b.r - a.r) * alpha };
