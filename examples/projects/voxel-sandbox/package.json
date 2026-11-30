@@ -1,0 +1,20 @@
+{
+  "name": "voxel-sandbox",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vibe dev",
+    "test": "vibe test",
+    "run:headless": "vibe run --headless",
+    "build": "vibe build web && vibe build server",
+    "server": "vibe server",
+    "preview": "vibe preview",
+    "mcp": "vibe mcp"
+  },
+  "dependencies": {
+    "@vibe-engine/engine": "^0.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.0"
+  }
+}

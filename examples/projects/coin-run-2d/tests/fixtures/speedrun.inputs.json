@@ -1,0 +1,21 @@
+{
+  "format": "vibe-inputs@1",
+  "scene": "level-1",
+  "seed": 1,
+  "tickRate": 60,
+  "recordedBy": "vibe dev (F9)",
+  "engineVersion": "0.1.0",
+  "events": [
+    { "frame": 30, "action": "move", "value": 1 },
+    { "frame": 118, "action": "jump", "value": 1 },
+    { "frame": 126, "action": "jump", "value": 0 },
+    { "frame": 260, "action": "jump", "value": 1 },
+    { "frame": 280, "action": "jump", "value": 0 },
+    { "frame": 410, "action": "jump", "value": 1 },
+    { "frame": 432, "action": "jump", "value": 0 },
+    { "frame": 600, "action": "jump", "value": 1 },
+    { "frame": 624, "action": "jump", "value": 0 },
+    { "frame": 812, "action": "move", "value": 0 }
+  ],
+  "checksum": "sha256:<preenchido pela engine>"
+}

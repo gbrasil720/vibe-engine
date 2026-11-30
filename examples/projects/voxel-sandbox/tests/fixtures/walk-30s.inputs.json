@@ -1,0 +1,13 @@
+{
+  "format": "vibe-inputs@1",
+  "scene": "world",
+  "params": { "slot": "perf" },
+  "seed": 1,
+  "tickRate": 20,
+  "events": [
+    { "frame": 5, "action": "move", "value": [0, 1] },
+    { "frame": 200, "action": "look", "value": [400, 0] },
+    { "frame": 201, "action": "look", "value": [0, 0] },
+    { "frame": 600, "action": "move", "value": [0, 0] }
+  ]
+}
