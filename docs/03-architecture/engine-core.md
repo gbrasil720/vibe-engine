@@ -302,6 +302,7 @@ interface Observation {
 
 - `new World({ tickRate })`, `spawn(id, components)`, `despawn`, `get`, `set`, `query(...components)` em ordem de spawn, `addSystem({ id, update(world, dt) })`, `emit(name, payload)`, `step(frames)`, `observe({ entityIds, sinceFrame })`.
 - Componentes são objetos simples indexados por nome, sem schema; sem stages, cenas, prefabs ou assets; log de eventos sem limite.
+- **Schema e componentes (#12, parte 1):** `t.*` completo (`number`, `int`, `boolean`, `string`, `enum`, `vec2`, `vec3`, `quat`, `color`, `entity`, `array`, `record`, `object`, `optional`) e `defineComponent(id, campos, opções)`, com tipo inferido, defaults copiados por instância, validação com caminho (`Player.speed: expected >= 0, got -1`) e opções `net`/`visibility` guardadas. Arquivos: `packages/core/src/schema.ts` e `component.ts`. O `World` ainda não usa componentes com schema: isso vem na parte 2.
 
 Esta RFC é o alvo da Fase 1. Ordem de implementação: #12 (ECS, schema, stages, scheduler), #54 (eventos e listeners), #13 (cenas e prefabs), #14 (input), #55 (resources), #56 (saves), #57 (descoberta por sufixo), #58 (UI), #15 (assets).
 
