@@ -68,6 +68,7 @@ await bootGame({
   images: ${url('png,jpg,jpeg,webp')},
   sounds: ${url('wav,ogg,mp3')},
   models: ${url('glb,gltf')},
+  fonts: ${url('woff2,ttf')},
   meta: assetMetas(import.meta.glob('/assets/**/*.meta.json', { eager: true, import: 'default' })),
 });
 ${config.net ? 'globalThis.__vibe.net = netClient; // agentes: __vibe.net.phase, __vibe.net.net.stats, __vibe.net.net.player\n' : ''}if (import.meta.hot) import.meta.hot.on('vibe:reload', (d) => console.info(\`[vibe] \${d.file} changed: session restarted (seed 1, tick 0)\`));

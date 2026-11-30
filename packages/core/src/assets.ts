@@ -44,12 +44,15 @@ export function assetUrls(files: Record<string, string>): Record<string, string>
  * folha de sprites: frames numerados da esquerda para a direita, de cima para baixo.
  */
 export interface SpriteSheetMeta {
-  frame: { width: number; height: number; spacing?: number; margin?: number };
+  frame?: { width: number; height: number; spacing?: number; margin?: number };
+  /** Bordas da skin 9-slice (UI), em pixels da imagem: um número para os 4 lados ou `[topo, direita, baixo, esquerda]`. */
+  slice?: number | [number, number, number, number];
   animations?: Record<string, { frames: number[]; fps?: number; loop?: boolean }>;
 }
 
 /** Quantos frames cabem na imagem com essa grade. */
 export function sheetFrameCount(meta: SpriteSheetMeta, imageWidth: number, imageHeight: number): number {
+  if (!meta.frame) return 1; // só `slice`: a imagem inteira
   const { width, height, spacing = 0, margin = 0 } = meta.frame;
   const cols = Math.floor((imageWidth - 2 * margin + spacing) / (width + spacing));
   const rows = Math.floor((imageHeight - 2 * margin + spacing) / (height + spacing));
@@ -57,7 +60,8 @@ export function sheetFrameCount(meta: SpriteSheetMeta, imageWidth: number, image
 }
 
 /** Retângulo do frame `index` na imagem. */
-export function sheetFrameRect(meta: SpriteSheetMeta, imageWidth: number, index: number): { x: number; y: number; width: number; height: number } {
+export function sheetFrameRect(meta: SpriteSheetMeta, imageWidth: number, index: number): { x: number; y: number; width: number; height: number } | null {
+  if (!meta.frame) return null;
   const { width, height, spacing = 0, margin = 0 } = meta.frame;
   const cols = Math.floor((imageWidth - 2 * margin + spacing) / (width + spacing));
   return { x: margin + (index % cols) * (width + spacing), y: margin + Math.floor(index / cols) * (height + spacing), width, height };
@@ -66,7 +70,13 @@ export function sheetFrameRect(meta: SpriteSheetMeta, imageWidth: number, index:
 /** Problema no meta (grade que não cabe, frame fora da folha, fps inválido) ou `null`. */
 export function sheetMetaProblem(meta: unknown, imageWidth: number, imageHeight: number): string | null {
   const m = meta as SpriteSheetMeta;
-  if (!m || typeof m !== 'object' || !m.frame) return "expected { frame: { width, height }, animations? }";
+  if (!m || typeof m !== 'object' || !(m.frame || m.slice !== undefined)) return 'expected { frame: { width, height }, animations? } or { slice }';
+  if (m.slice !== undefined) {
+    const s = typeof m.slice === 'number' ? [m.slice, m.slice, m.slice, m.slice] : m.slice;
+    if (!Array.isArray(s) || s.length !== 4 || !s.every((n) => Number.isInteger(n) && n >= 0)) return `slice: expected a non-negative integer or [top, right, bottom, left], got ${JSON.stringify(m.slice)}`;
+    if (s[0]! + s[2]! >= imageHeight || s[1]! + s[3]! >= imageWidth) return `slice ${JSON.stringify(m.slice)} leaves no middle in the ${imageWidth}x${imageHeight} image`;
+  }
+  if (!m.frame) return null;
   const { width, height } = m.frame;
   if (!(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0)) return `frame: width and height must be positive integers, got ${JSON.stringify(m.frame)}`;
   const count = sheetFrameCount(m, imageWidth, imageHeight);

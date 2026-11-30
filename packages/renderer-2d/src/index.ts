@@ -50,13 +50,13 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
     const base = textures.get(asset);
     if (!base) throw new Error(`renderer-2d: ${who} uses asset '${asset}', which was not given in assets`);
     const meta = opts.meta?.[asset];
-    if (!meta) return base;
+    if (!meta?.frame) return base;
     const key = `${asset}#${index}`;
     let tex = frames.get(key);
     if (!tex) {
       const count = sheetFrameCount(meta, base.width, base.height);
       if (index >= count) throw new Error(`renderer-2d: ${who} asks frame ${index} of '${asset}', which has ${count} frames`);
-      const r = sheetFrameRect(meta, base.width, index);
+      const r = sheetFrameRect(meta, base.width, index)!;
       tex = new Texture({ source: base.source, frame: new Rectangle(r.x, r.y, r.width, r.height) });
       frames.set(key, tex);
     }

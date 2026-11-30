@@ -82,6 +82,7 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 ### UI, and state vs. events
 
 - UI elements are entities (`UiAnchor`, `UiStack`, `UiText`, `UiButton`, `UiImage`, `UiFocus`); children are `panel/name` from a prefab with `children`. Handle clicks by id: `reads: [UiClicked]` and `switch (entity)`. In tests: `world.ui.click('menu/play')`, `world.ui.navigate('next')`, `world.ui.confirm()`, `world.ui.focused()`, then `step`.
+- UI look lives in `vibe.config.ts` → `ui: { font, color, styles }`: named styles with `hover`/`pressed`/`focused`/`disabled` variants. Buttons use `button` and texts use `text` automatically; apply others with `UiStyle({ use: 'panel title' })`. For 9-slice skins, set `skin: 'ui/button'` and put `{ "slice": 3 }` in `assets/ui/button.meta.json`. Fonts go in `assets/fonts/*.woff2|ttf`, referenced by id (`font: 'fonts/pixel'`). The style is visual only; test the state, not the look.
 - **Showing a value** (HUD, labels): derive it from state every tick (a system in `update`, or `bindText`). It can never go stale, whatever changed the state.
 - **Reacting to something that happened** (sound, shake, particles, a "+1" popup): emit an event and handle it in a listener.
 

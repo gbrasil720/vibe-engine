@@ -3,7 +3,8 @@
  * Só lê o estado; clique e teclado viram `world.ui.click/navigate/confirm`
  * (o mesmo caminho de testes e agentes). Botões são <button> de verdade.
  */
-import { UiAnchor, UiButton, UiFocus, UiFocused, UiImage, UiStack, UiText, sheetFrameRect, uiScope, uiVisible, type SpriteSheetMeta, type World } from '@vibe-engine/core';
+import { UiAnchor, UiButton, UiFocus, UiFocused, UiImage, UiStack, UiStyle, UiText, sheetFrameRect, uiScope, uiVisible, type SpriteSheetMeta, type UiTheme, type World } from '@vibe-engine/core';
+import { fontFamily, mergeTheme, themeCss } from './ui-theme.ts';
 
 export interface UiOverlay {
   render(world: World): void;
@@ -17,11 +18,34 @@ const CORNERS: Record<string, [string, string, string]> = {
   'bottom-left': ['left', 'bottom', ''], bottom: ['center', 'bottom', 'translateX(-50%)'], 'bottom-right': ['right', 'bottom', ''],
 };
 
-export function createUiOverlay(opts: { parent: HTMLElement; world: World; assets?: Record<string, string>; meta?: Record<string, SpriteSheetMeta>; font?: string }): UiOverlay {
+export interface UiOverlayOptions {
+  parent: HTMLElement;
+  world: World;
+  /** Imagens: id → URL (UiImage e skins). */
+  assets?: Record<string, string>;
+  meta?: Record<string, SpriteSheetMeta>;
+  /** Fontes: id → URL (`assets/fonts/*.woff2|ttf`). */
+  fonts?: Record<string, string>;
+  /** `ui` do `vibe.config.ts`. */
+  theme?: UiTheme;
+}
+
+export function createUiOverlay(opts: UiOverlayOptions): UiOverlay {
   const root = document.createElement('div');
-  root.style.cssText = `position:absolute;inset:0;pointer-events:none;font-family:${opts.font ?? 'ui-monospace, monospace'};color:#1a1a1a`;
+  root.className = 'vibe-ui';
+  root.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+  const sheet = document.createElement('style');
+  sheet.textContent = themeCss(opts.theme ?? {}, { images: opts.assets ?? {}, meta: opts.meta ?? {}, fonts: opts.fonts ?? {} });
+  root.appendChild(sheet);
   opts.parent.style.position ||= 'relative';
   opts.parent.appendChild(root);
+  for (const [id, url] of Object.entries(opts.fonts ?? {})) {
+    const face = new FontFace(fontFamily(id), `url(${url})`);
+    document.fonts.add(face);
+    face.load().catch((err: Error) => console.warn(`[vibe] font '${id}' failed to load: ${err.message}`));
+  }
+  const styles = new Set(Object.keys(mergeTheme(opts.theme).styles));
+  const warned = new Set<string>();
   const nodes = new Map<string, { el: HTMLElement; key: string }>();
   const sizes = new Map<string, { w: number; h: number }>();
   for (const [id, url] of Object.entries(opts.assets ?? {})) {
@@ -51,7 +75,6 @@ export function createUiOverlay(opts: { parent: HTMLElement; world: World; asset
       const el = document.createElement(key === 'button' ? 'button' : 'div');
       el.dataset.ui = id;
       if (key === 'button') {
-        el.style.cssText = 'pointer-events:auto;font:inherit;font-size:16px;padding:6px 18px;min-width:180px;background:#f4f4f2;color:#1a1a1a;border:1px solid #1a1a1a;cursor:pointer';
         el.addEventListener('click', (ev) => { ev.preventDefault(); if (world.exists(id)) opts.world.ui.click(id); });
         el.addEventListener('mousedown', (ev) => ev.stopPropagation()); // clique no menu não vira tiro
       }
@@ -72,6 +95,10 @@ export function createUiOverlay(opts: { parent: HTMLElement; world: World; asset
         const parent = parentId && ids.has(parentId) ? element(world, parentId).el : root;
         if (el.parentElement !== parent) parent.appendChild(el);
         el.style.display = uiVisible(world, e.id) ? '' : 'none';
+        const use = e.has(UiStyle) ? e.read(UiStyle).use.split(/\s+/).filter(Boolean) : [];
+        for (const name of use) if (!styles.has(name) && !warned.has(name)) { warned.add(name); console.warn(`[vibe] ${e.id}: style '${name}' is not in ui.styles of vibe.config.ts`); }
+        const className = [e.has(UiButton) ? 'button' : e.has(UiText) ? 'text' : '', ...use].filter(Boolean).map((n) => `vibe-s-${n}`).join(' ');
+        if (el.className !== className) el.className = className;
 
         if (e.has(UiAnchor) && parent === root) {
           const a = e.read(UiAnchor);
@@ -82,21 +109,18 @@ export function createUiOverlay(opts: { parent: HTMLElement; world: World; asset
         }
         if (e.has(UiStack)) {
           const s = e.read(UiStack);
-          Object.assign(el.style, { display: el.style.display === 'none' ? 'none' : 'flex', flexDirection: s.direction, gap: `${s.gap}px`, padding: `${s.padding}px`, alignItems: { center: 'center', start: 'flex-start', end: 'flex-end' }[s.align], background: s.background });
+          Object.assign(el.style, { display: el.style.display === 'none' ? 'none' : 'flex', flexDirection: s.direction, gap: `${s.gap}px`, alignItems: { center: 'center', start: 'flex-start', end: 'flex-end', stretch: 'stretch' }[s.align], background: s.background, padding: s.padding ? `${s.padding}px` : '' });
         }
         if (e.has(UiText) && !e.has(UiButton)) {
           const t = e.read(UiText);
           if (el.textContent !== t.text) el.textContent = t.text;
-          Object.assign(el.style, { fontSize: `${t.size}px`, color: t.color, whiteSpace: 'pre' });
+          Object.assign(el.style, { fontSize: t.size ? `${t.size}px` : '', color: t.color ?? '', whiteSpace: 'pre' });
         }
         if (e.has(UiButton)) {
           const b = e.read(UiButton);
           if (el.textContent !== b.label) el.textContent = b.label;
           (el as HTMLButtonElement).disabled = b.disabled;
-          const focused = e.has(UiFocused);
-          el.style.background = focused ? '#1a1a1a' : '#f4f4f2';
-          el.style.color = focused ? '#f4f4f2' : '#1a1a1a';
-          el.style.opacity = b.disabled ? '0.4' : '1';
+          el.toggleAttribute('data-focused', e.has(UiFocused));
         }
         if (e.has(UiImage)) {
           const img = e.read(UiImage);

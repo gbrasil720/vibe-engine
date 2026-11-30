@@ -48,6 +48,12 @@ test('sprite sheet meta: frame count and rects from the grid (spacing, margin); 
   assert.match(sheetMetaProblem({ frame: { width: 18, height: 18 }, animations: { coin: { frames: [999] } } }, 360, 162)!, /frame 999 is outside the sheet \(0..179\)/);
   assert.match(sheetMetaProblem({ frame: { width: 400, height: 18 } }, 360, 162)!, /does not fit/);
   assert.match(sheetMetaProblem({}, 1, 1)!, /expected \{ frame/);
+  // 9-slice de UI: só `slice`, ou junto com a grade.
+  assert.equal(sheetMetaProblem({ slice: 4 }, 16, 16), null);
+  assert.equal(sheetMetaProblem({ slice: [2, 3, 2, 3] }, 16, 16), null);
+  assert.match(sheetMetaProblem({ slice: 8 }, 16, 16)!, /leaves no middle/);
+  assert.match(sheetMetaProblem({ slice: [1, 2] }, 16, 16)!, /slice: expected/);
+  assert.equal(sheetFrameRect({ slice: 4 }, 16, 0), null);
   assert.deepEqual(Object.keys(assetMetas({ './assets/sprites/tiles.meta.json': meta })), ['sprites/tiles']);
 });
 

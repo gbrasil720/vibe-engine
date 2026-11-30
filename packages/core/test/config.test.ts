@@ -12,3 +12,13 @@ test('defineConfig validates keys, dimension, tickRate, startScene, input and gr
   assert.throws(() => defineConfig({ dimension: '2d', input: './keys.ts' }), /\*\.input\.ts/);
   assert.throws(() => defineConfig({ dimension: '2d', physics: { gravity: [0, 1, 2] } }), /physics\.gravity: expected \[x, y\]/);
 });
+
+test('ui theme: known keys and props, states one level deep', () => {
+  const ok = defineConfig({ dimension: '2d', ui: { font: 'fonts/pixel', color: '#fff', styles: { button: { size: 18, skin: 'ui/button', skinScale: 3, hover: { scale: 1.04 }, pressed: { scale: 0.96 } }, 'big-title': { size: 40, enter: 'pop' } } } });
+  assert.equal(ok.ui!.styles!.button!.size, 18);
+  assert.throws(() => defineConfig({ dimension: '2d', ui: { colour: '#fff' } as never }), /ui: unknown key 'colour'/);
+  assert.throws(() => defineConfig({ dimension: '2d', ui: { styles: { button: { sise: 3 } as never } } }), /ui: styles.button: unknown property 'sise'/);
+  assert.throws(() => defineConfig({ dimension: '2d', ui: { styles: { button: { hover: { hover: {} } } as never } } }), /styles.button.hover: unknown property 'hover'/);
+  assert.throws(() => defineConfig({ dimension: '2d', ui: { styles: { button: { enter: 'spin' } as never } } }), /styles.button.enter: invalid value "spin"/);
+  assert.throws(() => defineConfig({ dimension: '2d', ui: { styles: { Title: {} } } }), /kebab-case/);
+});

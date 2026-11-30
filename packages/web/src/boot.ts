@@ -18,6 +18,8 @@ export interface BootOptions {
   images: Record<string, string>;
   sounds: Record<string, string>;
   models: Record<string, string>;
+  /** Fontes (`assets/**\/*.woff2|ttf`), para o tema da UI. */
+  fonts?: Record<string, string>;
   meta: Record<string, SpriteSheetMeta>;
   physics?: (config: VibeConfig) => Promise<PhysicsStep>;
   renderer: (opts: { parent: HTMLElement; width: number; height: number; background?: string; pixelPerfect: boolean; images: Record<string, string>; models: Record<string, string>; meta: Record<string, SpriteSheetMeta> }) => Promise<WebRenderer>;
@@ -31,7 +33,7 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
   const { config } = o;
   const parent = o.parent ?? document.getElementById('game')!;
   const kinds = (urls: Record<string, string>, kind: AssetKind) => Object.keys(urls).map((id) => [id, kind] as const);
-  const assets = Object.fromEntries([...kinds(o.images, 'image'), ...kinds(o.sounds, 'audio'), ...kinds(o.models, 'model')]);
+  const assets = Object.fromEntries([...kinds(o.images, 'image'), ...kinds(o.sounds, 'audio'), ...kinds(o.models, 'model'), ...kinds(o.fonts ?? {}, 'font')]);
   const saves = await indexedDbSaveStore(config.name ?? 'vibe-game');
   const world = new World({ seed: o.seed ?? 1, assets, saves, tickRate: config.tickRate ?? 60, ...(o.input ? { input: o.input } : {}), scenes: o.scenes });
   if (config.physics !== false && o.physics) world.setPhysics(await o.physics(config));
@@ -43,7 +45,7 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
   const renderer = await o.renderer({ parent, width, height, ...(background ? { background } : {}), pixelPerfect: config.render?.scale === 'integer', images: o.images, models: o.models, meta: o.meta });
   const audio = createAudioPlayer({ assets: o.sounds, ...(config.audio?.volumes ? { volumes: config.audio.volumes } : {}) });
   await audio.load();
-  const ui = createUiOverlay({ parent, world, assets: o.images, meta: o.meta });
+  const ui = createUiOverlay({ parent, world, assets: o.images, meta: o.meta, fonts: o.fonts ?? {}, ...(config.ui ? { theme: config.ui } : {}) });
   const step = o.connect ? await o.connect(world) : undefined;
   const game = startGame(world, {
     expose: true,

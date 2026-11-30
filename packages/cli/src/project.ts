@@ -29,6 +29,8 @@ export interface AssetEntry {
   /** Folha de sprites (`.meta.json` ao lado): quantos frames e quais animações. */
   frames?: number;
   animations?: string[];
+  /** Skin 9-slice de UI (`slice` no `.meta.json`). */
+  slice?: number | [number, number, number, number];
 }
 
 export interface Project {
@@ -219,8 +221,9 @@ export function scanAssets(root: string): AssetEntry[] {
       try { meta = JSON.parse(readFileSync(metaPath, 'utf8')); } catch (err) { throw new CliError('asset-invalid', `${metaFile}: invalid JSON: ${(err as Error).message}`, { source: metaFile }); }
       const problem = entry.width ? sheetMetaProblem(meta, entry.width, entry.height!) : null;
       if (problem) throw new CliError('asset-invalid', `${metaFile}: ${problem}`, { source: metaFile, expected: '{ "frame": { "width", "height", "spacing"?, "margin"? }, "animations"?: { name: { "frames", "fps"?, "loop"? } } }' });
-      if (entry.width) entry.frames = sheetFrameCount(meta, entry.width, entry.height!);
-      entry.animations = Object.keys(meta.animations ?? {});
+      if (entry.width && meta.frame) entry.frames = sheetFrameCount(meta, entry.width, entry.height!);
+      if (meta.slice !== undefined) entry.slice = meta.slice;
+      if (meta.frame) entry.animations = Object.keys(meta.animations ?? {});
     }
     out.push(entry);
   }
@@ -235,6 +238,8 @@ function formatProblem(kind: AssetKind, rel: string, data: Buffer): string | nul
   if (ext === 'png' && !data.subarray(0, 8).equals(PNG)) return 'not a PNG (bad signature)';
   if ((ext === 'jpg' || ext === 'jpeg') && !(data[0] === 0xff && data[1] === 0xd8)) return 'not a JPEG (bad signature)';
   if (ext === 'webp' && !(data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP')) return 'not a WebP (bad signature)';
+  if (ext === 'woff2' && data.toString('ascii', 0, 4) !== 'wOF2') return "not a WOFF2 font (missing 'wOF2' magic)";
+  if (ext === 'ttf' && !(data.length >= 4 && data.readUInt32BE(0) === 0x00010000 || ['true', 'OTTO'].includes(data.toString('ascii', 0, 4)))) return 'not a TrueType/OpenType font (bad signature)';
   if (ext === 'glb') {
     if (data.length < 12 || data.toString('ascii', 0, 4) !== 'glTF') return "not a GLB (missing 'glTF' magic)";
     if (data.readUInt32LE(4) !== 2) return `GLB version ${data.readUInt32LE(4)}, expected 2`;

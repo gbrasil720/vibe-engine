@@ -175,3 +175,15 @@ test('map show prints the map with a ruler; map check lists maps; a broken map p
   assert.match(bad.json.error.message, /row 0 col 2: 'e' \(enemy\) needs 'ground' below it/);
   assert.equal(bad.json.error.source, 'src/arena.map.ts:3');
 });
+
+test('vibe check validates the UI theme: skins need a 9-slice meta, font ids must exist', async () => {
+  const r = await vibeIn('fixtures/ui-theme', 'check', '--json');
+  assert.equal(r.json.error.code, 'check-failed');
+  const messages = r.json.error.detail.problems.map((p: { message: string }) => p.message);
+  assert.equal(messages.length, 2, messages.join('\n'));
+  assert.match(messages[0], /ui.styles.panel.skin: 'ui\/panel' must be an image .* "slice"/);
+  assert.match(messages[1], /ui.styles.title.font: 'fonts\/missing' is not a font/);
+  const assets = await vibeIn('fixtures/ui-theme', 'assets', '--json');
+  assert.deepEqual(assets.json.assets.find((a: { id: string }) => a.id === 'ui/button').slice, 1);
+  assert.equal(assets.json.assets.find((a: { id: string }) => a.id === 'fonts/pixel').kind, 'font');
+});

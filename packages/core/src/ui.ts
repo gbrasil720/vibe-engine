@@ -23,14 +23,19 @@ export const UiStack = defineComponent('UiStack', {
   direction: t.enum(['column', 'row'] as const, { default: 'column' }),
   gap: t.number({ default: 8, min: 0, unit: 'px' }),
   padding: t.number({ min: 0, unit: 'px' }),
-  align: t.enum(['center', 'start', 'end'] as const, { default: 'center' }),
+  align: t.enum(['center', 'start', 'end', 'stretch'] as const, { default: 'center', doc: 'stretch: filhos com a largura do painel' }),
   background: t.string({ doc: "cor CSS do fundo ('' = transparente)" }),
 }, { net: 'local' });
 
 export const UiText = defineComponent('UiText', {
   text: t.string(),
-  size: t.number({ default: 16, min: 1, unit: 'px' }),
-  color: t.color({ default: '#1a1a1a' }),
+  size: t.number({ min: 0, unit: 'px', doc: '0 = do tema' }),
+  color: t.optional(t.color(), { doc: 'null = do tema' }),
+}, { net: 'local' });
+
+/** Estilos do tema (`vibe.config.ts` → `ui.styles`) que o elemento usa, separados por espaço: `'panel'`, `'button primary'`. */
+export const UiStyle = defineComponent('UiStyle', {
+  use: t.string({ doc: "nomes em ui.styles, separados por espaço" }),
 }, { net: 'local' });
 
 export const UiButton = defineComponent('UiButton', {

@@ -1,3 +1,5 @@
+import { uiThemeProblem, type UiTheme } from './ui-theme.ts';
+
 /**
  * `vibe.config.ts` (RFC-001 §2): um por projeto, lido pela CLI. Cenas,
  * componentes e eventos vêm da descoberta por sufixo, não daqui.
@@ -22,11 +24,13 @@ export interface VibeConfig {
    * browser vira cliente (predição + reconciliação). `vibe serve` roda o servidor.
    */
   net?: { port?: number; url?: string; snapshotEvery?: number; maxPlayers?: number };
+  /** Tema da UI: fonte, cor e estilos nomeados com estados (`ui.styles.button`, `UiStyle({ use })`). */
+  ui?: UiTheme;
   /** Capabilities do agente (ainda não aplicadas pela CLI). */
   agent?: { capabilities?: string[] };
 }
 
-const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'audio', 'net', 'agent'];
+const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'audio', 'net', 'ui', 'agent'];
 
 export function defineConfig(config: VibeConfig): VibeConfig {
   const fail = (msg: string): never => { throw new Error(`defineConfig: ${msg}`); };
@@ -39,5 +43,7 @@ export function defineConfig(config: VibeConfig): VibeConfig {
   const g = config.physics ? config.physics.gravity : undefined;
   if (g !== undefined && (!Array.isArray(g) || g.length !== (config.dimension === '2d' ? 2 : 3) || !g.every(Number.isFinite))) fail(`physics.gravity: expected [${config.dimension === '2d' ? 'x, y' : 'x, y, z'}], got ${JSON.stringify(g)}`);
   if (config.net !== undefined && (typeof config.net !== 'object' || (config.net.port !== undefined && !Number.isInteger(config.net.port)))) fail(`net: expected { port?, url?, snapshotEvery?, maxPlayers? }, got ${JSON.stringify(config.net)}`);
+  const ui = config.ui === undefined ? null : uiThemeProblem(config.ui);
+  if (ui) fail(`ui: ${ui}`);
   return config;
 }

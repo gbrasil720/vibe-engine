@@ -9,6 +9,8 @@ import { actionsFromKeys, pointerAim } from './keyboard.ts';
 export { actionsFromKeys, pointerAim } from './keyboard.ts';
 export { createAudioPlayer } from './audio.ts';
 export { createUiOverlay } from './ui.ts';
+export type { UiOverlayOptions } from './ui.ts';
+export { themeCss, mergeTheme, DEFAULT_THEME } from './ui-theme.ts';
 export { indexedDbSaveStore } from './save-store.ts';
 export { bootGame, type BootOptions } from './boot.ts';
 export type { UiOverlay } from './ui.ts';
