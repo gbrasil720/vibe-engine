@@ -4,6 +4,7 @@
  */
 import type { ComponentDef } from './component.ts';
 import type { SystemContext } from './world.ts';
+import type { EventDef } from './event.ts';
 
 export type Stage = 'fixedUpdate' | 'postPhysics' | 'update' | 'render';
 export const TICK_STAGES = ['fixedUpdate', 'postPhysics', 'update'] as const;
@@ -13,6 +14,8 @@ export interface SystemSpec {
   stage?: Stage;
   query?: ComponentDef<any>[];
   optional?: ComponentDef<any>[];
+  /** Eventos que este system lê com `events.read`. */
+  reads?: EventDef<any>[];
   after?: string[];
   before?: string[];
   every?: { ticks: number } | { seconds: number };
@@ -21,7 +24,7 @@ export interface SystemSpec {
   update(ctx: SystemContext): void;
 }
 
-export interface SystemDef extends Readonly<Required<Pick<SystemSpec, 'stage' | 'query' | 'optional' | 'after' | 'before'>>> {
+export interface SystemDef extends Readonly<Required<Pick<SystemSpec, 'stage' | 'query' | 'optional' | 'reads' | 'after' | 'before'>>> {
   readonly id: string;
   readonly every: SystemSpec['every'] | undefined;
   readonly net: NonNullable<SystemSpec['net']>;
@@ -41,6 +44,7 @@ export function defineSystem(id: string, spec: SystemSpec): SystemDef {
     stage,
     query: spec.query ?? [],
     optional: spec.optional ?? [],
+    reads: spec.reads ?? [],
     after: spec.after ?? [],
     before: spec.before ?? [],
     every: spec.every,

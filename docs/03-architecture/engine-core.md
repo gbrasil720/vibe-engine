@@ -313,14 +313,22 @@ interface Observation {
   - `pause()`/`resume()`;
   - `ctx.time` (`tick`, `dt`, `elapsed`, `sinceLastRun`) e `ctx.random` com seed por sessão + system + tick;
   - `observe({ entityIds, components })` e `hash()` (FNV-1a do JSON canônico).
+- **Eventos e listeners (#54):**
+  - `defineEvent<P>(id)`; `reads: [...]` no system e `events.read(E)`, que devolve os payloads desde a execução anterior daquele system (cursor próprio, funciona com `every`);
+  - `emit` valida que o payload é JSON puro;
+  - `defineListener(id, on => ...)` com `world.addListeners([...])`: roda no fim do stage, antes dos comandos estruturais, em ordem fixa. Eventos emitidos por listeners são tratados na mesma passada, e cadeia acima de 8 é erro;
+  - `observe({ sinceFrame })` traz `events` com `frame`, `name`, `payload`, `by` (quem emitiu) e `heardBy` (quem ouviu);
+  - janela de retenção (`eventRetentionTicks`, padrão 600), mas evento ainda não lido por algum system nunca sai;
+  - o hash continua só de estado: eventos não entram.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
-- `ctx` ainda não tem `events`/`emit` (#54), `input`/`inputOf` (#14), `resource` (#55), `scene` (#13), `local`, `metrics` nem `app`.
+- `ctx` ainda não tem `input`/`inputOf` (#14), `resource` (#55), `scene` (#13), `local`, `metrics` nem `app`.
 - O stage `render` é aceito na definição, mas não roda: não há renderer (#18).
 - Também não há passo de física entre os stages (#18), nem `world.ensure`.
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
-- `Observation` ainda não tem `events` nem `resources`. Tem `hidden` (lista de ids ocultos).
+- `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).
+- Eventos emitidos pela engine (física, input, UI) ainda não existem; hoje só systems e listeners emitem. O `world.addListeners` vira `listeners:` da cena na #13.
 
 ## 17. Ficou para depois
 

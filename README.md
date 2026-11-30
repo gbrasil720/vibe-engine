@@ -515,7 +515,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 - [x] [#12](https://github.com/sergiobanhos/vibe-engine/issues/12) ECS: components with `t.*` schema, systems with stages, fixed-tick scheduler
 - [ ] [#85](https://github.com/sergiobanhos/vibe-engine/issues/85) World poisoned after an exception in a system
 - [ ] [#64](https://github.com/sergiobanhos/vibe-engine/issues/64) Colocated behavior on components (sugar over systems)
-- [ ] [#54](https://github.com/sergiobanhos/vibe-engine/issues/54) Typed events and listeners
+- [x] [#54](https://github.com/sergiobanhos/vibe-engine/issues/54) Typed events and listeners
 - [ ] [#13](https://github.com/sergiobanhos/vibe-engine/issues/13) TypeScript scenes and prefabs with stable ids
 - [ ] [#14](https://github.com/sergiobanhos/vibe-engine/issues/14) Abstract input actions (keyboard and programmatic injection)
 - [ ] [#55](https://github.com/sergiobanhos/vibe-engine/issues/55) Resources with ops and inspect

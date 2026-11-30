@@ -8,3 +8,6 @@ export { defineSystem } from './system.ts';
 export type { Stage, SystemDef, SystemSpec } from './system.ts';
 export { createRandom } from './random.ts';
 export type { SeededRandom } from './random.ts';
+export { defineEvent, defineListener } from './event.ts';
+export type { EventDef, ListenerDef, ListenerHandler } from './event.ts';
+export type { ListenerContext, EventRecord } from './world.ts';
