@@ -340,13 +340,18 @@ interface Observation {
   - componentes `Transform2D` (px, rad, y para baixo), `RigidBody2D` (`dynamic`/`kinematic`/`fixed`, `velocity` em px/s, `lockRotation`, `ccd`), `Collider2D` (`box`/`circle`/`capsule`, `trigger`, atrito...) e a tag `Grounded`, posta e tirada pela física;
   - eventos `physics.trigger-enter/exit` e `physics.collision-enter/exit` (com `normal`), mais `pairWith(world, hit, Componente)`;
   - `await createPhysics2D({ gravity, pixelsPerMeter })`, com Rapier deterministic 0.21: sincroniza em ordem de spawn, detecta teletransporte (escrever `Transform2D`), recria o corpo se a forma ou o tipo mudar, ordena os contatos de forma estável. Mesmo seed + input = mesmo hash (testado).
+- **Render e browser 2D (#18, parte B):**
+  - `Sprite` (`asset` ou retângulo `color`, `anchor`, `flipX`, `alpha`, `layer`) e `Camera2D` (`follow`, `zoom`, `offset`, `bounds`) ficam em `@vibe-engine/2d`, sem Pixi: systems escrevem neles no headless;
+  - `@vibe-engine/renderer-2d`: `createRenderer2D({ parent, width, height, assets, pixelPerfect })` com Pixi 8.23. Só lê o world;
+  - `@vibe-engine/web`: `startGame(world, { renderer, keyboard, expose })`, com loop de tick fixo por acumulador (no máximo 5 ticks por frame), teclado → ações pelos bindings do `defineInput` (`actionsFromKeys`, testado) e erro visível na página quando o world envenena;
+  - demo em `packages/web/demo` (`pnpm --filter @vibe-engine/web demo`), verificada no Chrome: andar, pegar moeda e pular pelo teclado.
   - Limite atual: um `Collider2D` por entidade (os exemplos usam dois no slime; ajustar no template, #19).
 - **World envenenado (#85):** exceção em system, listener ou troca de cena marca o world (`world.poisoned`); o `step` seguinte falha com `world-poisoned: ...` em vez de seguir com estado pela metade. `observe` continua funcionando, e `start` de uma cena limpa o estado.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
 - `ctx` ainda não tem `resource` (#55), `local`, `metrics` nem `app`.
-- O stage `render` é aceito na definição, mas não roda: o renderer vem na parte B da #18.
+- O stage `render` é aceito na definição, mas ainda não roda: o runtime de browser só chama o renderer. Sem interpolação entre ticks.
 - Não há `world.ensure`.
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
 - `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).

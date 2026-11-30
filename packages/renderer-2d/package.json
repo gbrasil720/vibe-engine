@@ -1,0 +1,13 @@
+{
+  "name": "@vibe-engine/renderer-2d",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@vibe-engine/2d": "workspace:*",
+    "@vibe-engine/core": "workspace:*",
+    "pixi.js": "8.23.0"
+  }
+}

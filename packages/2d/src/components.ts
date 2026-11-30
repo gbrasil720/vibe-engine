@@ -61,3 +61,29 @@ export function pairWith(world: World, hit: ContactPayload, component: Component
   if (b.has(component)) return [b, a];
   return null;
 }
+
+/**
+ * Visual de uma entidade 2D. Fica no pacote 2d (sem Pixi) porque systems de
+ * gameplay escrevem nele (`flipX`, `animation`) e precisam rodar headless.
+ * Sem `asset`, o renderer desenha um retângulo `color` de `width`×`height`.
+ */
+export const Sprite = defineComponent('Sprite', {
+  asset: t.string({ doc: "id lógico do asset (ex.: 'sprites/slime'); vazio = retângulo de cor" }),
+  color: t.color({ default: '#5a5a5a' }),
+  width: t.number({ default: 16, min: 0, unit: 'px' }),
+  height: t.number({ default: 16, min: 0, unit: 'px' }),
+  anchor: t.vec2({ default: { x: 0.5, y: 0.5 } }),
+  flipX: t.boolean(),
+  alpha: t.number({ default: 1, min: 0, max: 1 }),
+  layer: t.int({ doc: 'maior desenha por cima' }),
+  animation: t.string({ doc: 'nome da animação no .meta.json do sprite (#60)' }),
+});
+
+/** Câmera 2D. A primeira entidade com Camera2D é a câmera ativa. */
+export const Camera2D = defineComponent('Camera2D', {
+  follow: t.entity({ doc: 'entidade seguida (o centro da tela vai até o Transform2D dela)' }),
+  zoom: t.number({ default: 1, min: 0.01 }),
+  offset: t.vec2(),
+  /** Limites do mundo [x, y, largura, altura] em px; largura 0 = sem limite. */
+  bounds: t.object({ x: t.number(), y: t.number(), width: t.number({ min: 0 }), height: t.number({ min: 0 }) }),
+});

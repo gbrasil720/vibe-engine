@@ -279,6 +279,11 @@ export class World {
     return this._frame;
   }
 
+  /** Mapa de ações (para dispositivos ligarem teclas/botões às ações). */
+  get inputMap(): InputDef | null {
+    return this.inputBuffer?.def ?? null;
+  }
+
   /** Erro que travou o world (exceção em system/listener/cena). `observe` continua funcionando para diagnóstico. */
   get poisoned(): Error | null {
     return this.poison?.error ?? null;

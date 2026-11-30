@@ -193,6 +193,34 @@ importers:
 
   packages/core: {}
 
+  packages/renderer-2d:
+    dependencies:
+      '@vibe-engine/2d':
+        specifier: workspace:*
+        version: link:../2d
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../core
+      pixi.js:
+        specifier: 8.23.0
+        version: 8.23.0
+
+  packages/web:
+    dependencies:
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@vibe-engine/2d':
+        specifier: workspace:*
+        version: link:../2d
+      '@vibe-engine/renderer-2d':
+        specifier: workspace:*
+        version: link:../renderer-2d
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@26.6.11)
+
   spikes/2d:
     dependencies:
       '@dimforge/rapier2d-deterministic-compat':
