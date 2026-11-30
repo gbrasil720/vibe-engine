@@ -176,3 +176,19 @@ test('hidden is part of the state; ids and definitions are validated', () => {
   assert.throws(() => defineSystem('Bad', { update() {} }), /domain\.name/);
   assert.throws(() => defineSystem('a.b', { update: async () => {} }), /must be synchronous/);
 });
+
+test('an exception poisons the world: later steps fail, observe still works, starting a scene clears it', async () => {
+  const { defineScene } = await import('@vibe-engine/core');
+  let explode = true;
+  const w = new World({ scenes: { arena: defineScene({ systems: [defineSystem('test.flaky', { update: ({ time }) => { if (explode && time.tick === 1) throw new Error('boom'); } })] }) } });
+  await w.start('arena');
+  w.step(1);
+  assert.throws(() => w.step(1), /system 'test\.flaky' \(fixedUpdate, tick 1\) failed: boom/);
+  assert.match(w.poisoned?.message ?? '', /boom/);
+  assert.throws(() => w.step(1), /world-poisoned: an error at tick 1 .* Cause: .*boom/);
+  assert.equal(w.observe().frame, 1);
+  explode = false;
+  await w.start('arena');
+  assert.equal(w.poisoned, null);
+  w.step(3);
+});

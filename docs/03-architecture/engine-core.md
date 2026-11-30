@@ -328,6 +328,7 @@ interface Observation {
   - `defineState(id, { onEnter, onExit })`, `ctx.state.enter/exit/active`: aplicados no fim do stage. `spawn(id, comps, { scope: Estado })` some quando o estado sai, e `when: [Estado]` no system faz ele só rodar com o estado ativo;
   - snapshot e hash passam a incluir `scene` e `states`;
   - erros de cena citam a cena e o arquivo; id duplicado aponta a linha do `spawn` (`(at test/scene.test.ts:96)`).
+- **World envenenado (#85):** exceção em system, listener ou troca de cena marca o world (`world.poisoned`); o `step` seguinte falha com `world-poisoned: ...` em vez de seguir com estado pela metade. `observe` continua funcionando, e `start` de uma cena limpa o estado.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**

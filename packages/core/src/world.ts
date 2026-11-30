@@ -142,6 +142,7 @@ export class World {
   private nextScene: { id: string; params: unknown; atFrame: number } | null = null;
   private loading: Promise<void> | null = null;
   private loadError: Error | null = null;
+  private poison: { error: Error; frame: number } | null = null;
   private readonly states = new Map<string, StateDef>();
   readonly sceneControl: SceneControl;
   readonly stateControl: StateControl;
@@ -212,6 +213,7 @@ export class World {
     this._paused = false;
     this.nextScene = null;
     this.loadError = null;
+    this.poison = null; // recomeçar a cena limpa o estado envenenado
     this.current = { id, def, params };
     const where = `scene '${id}'${def.source ? ` (${def.source})` : ''}`;
     try {
@@ -237,6 +239,11 @@ export class World {
 
   get frame(): number {
     return this._frame;
+  }
+
+  /** Erro que travou o world (exceção em system/listener/cena). `observe` continua funcionando para diagnóstico. */
+  get poisoned(): Error | null {
+    return this.poison?.error ?? null;
   }
 
   get paused(): boolean {
@@ -332,17 +339,28 @@ export class World {
   step(frames = 1): number {
     if (!Number.isInteger(frames) || frames < 0) throw new RangeError(`frames must be a non-negative integer, got ${frames}`);
     for (let i = 0; i < frames; i++) {
+      if (this.poison) throw new Error(`world-poisoned: an error at tick ${this.poison.frame} left the state inconsistent; start the scene again. Cause: ${this.poison.error.message}`, { cause: this.poison.error });
       if (this.loadError) throw this.loadError;
       if (this.loading) throw new Error(`scene '${this.current?.id}' is still loading; await world.ready() before stepping`);
-      for (const stage of TICK_STAGES) {
-        if (this._paused && stage !== 'update') continue;
-        this.runStage(stage);
+      try {
+        this.tick();
+      } catch (err) {
+        // Estado pode ter ficado pela metade (systems anteriores já escreveram): não deixar seguir.
+        this.poison = { error: err as Error, frame: this._frame };
+        throw err;
       }
-      this._frame++;
-      // Troca de cena: fim do tick, nunca no meio de um stage.
-      if (this.nextScene && this.nextScene.atFrame < this._frame) this.load(this.nextScene.id, this.nextScene.params);
     }
     return this._frame;
+  }
+
+  private tick(): void {
+    for (const stage of TICK_STAGES) {
+      if (this._paused && stage !== 'update') continue;
+      this.runStage(stage);
+    }
+    this._frame++;
+    // Troca de cena: fim do tick, nunca no meio de um stage.
+    if (this.nextScene && this.nextScene.atFrame < this._frame) this.load(this.nextScene.id, this.nextScene.params);
   }
 
   private runStage(stage: Stage): void {
