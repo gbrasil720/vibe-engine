@@ -13,6 +13,7 @@ export const Player = defineComponent('Player', {
   bufferTicks: t.int({ default: 6, min: 0, doc: 'apertar o pulo até N ticks antes de pousar ainda pula' }),
   // Estado
   coyote: t.int({ min: 0 }),
+  airTicks: t.int({ min: 0, doc: 'ticks no ar (para o squash ao pousar)' }),
   buffer: t.int({ min: 0 }),
   coins: t.int({ min: 0 }),
   lives: t.int({ default: 3, min: 0 }),

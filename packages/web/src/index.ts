@@ -12,7 +12,8 @@ export type { AudioPlayer } from './audio.ts';
 import type { AudioPlayer } from './audio.ts';
 
 export interface WebRenderer {
-  render(world: World): void;
+  /** `alpha`: fração do próximo tick já decorrida (0..1), para interpolar. */
+  render(world: World, alpha?: number): void;
   /** Coordenadas da janela (`clientX/Y`) → mundo. Necessário para bindings `pointer`. */
   screenToWorld?(clientX: number, clientY: number): { x: number; y: number };
 }
@@ -90,7 +91,7 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
         world.step(1);
         acc -= world.dt;
       }
-      opts.renderer?.render(world);
+      opts.renderer?.render(world, acc / world.dt);
       opts.audio?.update(world);
     } catch (err) {
       running = false;

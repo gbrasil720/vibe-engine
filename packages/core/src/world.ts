@@ -57,6 +57,7 @@ export interface ListenerContext {
   state: StateControl;
   emit<P>(event: EventDef<P>, payload: P): void;
   audio: AudioControl;
+  hitStop(ticks: number): void;
   time: { tick: number; dt: number; elapsed: number };
   random: SeededRandom;
 }
@@ -83,6 +84,8 @@ export interface SystemContext {
   inputOf(playerId: string): InputState;
   /** Som e música: viram eventos `audio.played` / `audio.music` (testáveis headless). */
   audio: AudioControl;
+  /** Congela fixedUpdate, física e postPhysics pelos próximos N ticks (impacto). `update` continua. */
+  hitStop(ticks: number): void;
   time: { tick: number; dt: number; elapsed: number; sinceLastRun: number };
   random: SeededRandom;
 }
@@ -166,6 +169,8 @@ export class World {
   private loadError: Error | null = null;
   private poison: { error: Error; frame: number } | null = null;
   private sceneMusic: string | null | undefined = undefined;
+  /** Tick até o qual (exclusive) a simulação fica congelada por hit-stop. */
+  private frozenUntil = 0;
   private physics: PhysicsStep | null = null;
   private readonly states = new Map<string, StateDef>();
   readonly sceneControl: SceneControl;
@@ -262,6 +267,7 @@ export class World {
     this.nextScene = null;
     this.loadError = null;
     this.poison = null; // recomeçar a cena limpa o estado envenenado
+    this.frozenUntil = 0;
     this.current = { id, def, params };
     if (def.music) this.checkAudio(def.music, `scene '${id}' music`);
     this.sceneMusic = def.music;
@@ -423,8 +429,9 @@ export class World {
 
   private tick(): void {
     this.inputBuffer?.sample(this._frame); // uma amostra por tick, antes de qualquer stage (inclusive pausado)
+    const frozen = this._paused || this._frame < this.frozenUntil;
     for (const stage of TICK_STAGES) {
-      if (this._paused && stage !== 'update') continue;
+      if (frozen && stage !== 'update') continue;
       this.runStage(stage);
       if (stage === 'fixedUpdate' && this.physics) this.runPhysics(this.physics);
     }
@@ -463,6 +470,7 @@ export class World {
           },
           emit: (event, payload) => this.emit(event, payload),
           audio: this.audioControl,
+          hitStop: (n) => this.requestHitStop(n),
           scene: this.sceneControl,
           state: this.stateControl,
           get input() { return world.inputState(LOCAL_PLAYER); },
@@ -549,6 +557,7 @@ export class World {
       state: this.stateControl,
       emit: (event, payload) => this.emit(event, payload),
       audio: this.audioControl,
+      hitStop: (n) => this.requestHitStop(n),
       time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt },
       random,
     };
@@ -639,6 +648,17 @@ export class World {
       this.emit(MusicChanged, { track, volume: o.volume ?? 1, fade: o.fade ?? 1 });
     },
   };
+
+  private requestHitStop(ticks: number): void {
+    if (!Number.isInteger(ticks) || ticks < 0 || ticks > 60) throw new Error(`hitStop(${ticks}): expected an integer tick count in [0, 60]`);
+    // Começa no próximo tick; pedidos no mesmo período não somam, vale o mais longo.
+    this.frozenUntil = Math.max(this.frozenUntil, this._frame + 1 + ticks);
+  }
+
+  /** Ticks de hit-stop que ainda faltam (para HUD, testes e ferramentas). */
+  get hitStopLeft(): number {
+    return Math.max(0, this.frozenUntil - this._frame);
+  }
 
   private checkAudio(id: string, what: string): void {
     if (!this.assets) return;

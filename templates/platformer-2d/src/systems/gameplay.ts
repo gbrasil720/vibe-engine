@@ -9,5 +9,6 @@ import { EnemyPatrol } from './enemy-patrol.system.ts';
 import { Contacts } from './contacts.system.ts';
 import { PlayerDamage } from './player-damage.system.ts';
 import { BulletLifetime, GunControl } from './gun.system.ts';
+import { PlayerJuice } from './player-juice.system.ts';
 
-export const gameplay = [PlayerController, GunControl, BulletLifetime, EnemyPatrol, Contacts, PlayerDamage];
+export const gameplay = [PlayerController, PlayerJuice, GunControl, BulletLifetime, EnemyPatrol, Contacts, PlayerDamage];

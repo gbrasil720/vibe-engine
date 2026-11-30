@@ -130,6 +130,16 @@ export const Camera2D = defineComponent('Camera2D', {
   offset: t.vec2(),
   /** Meia-largura e meia-altura (px) da área em que o alvo anda sem a câmera mexer. 0 = segue colado. */
   deadzone: t.vec2(),
+  /** Segundos para a câmera percorrer ~63% da distância até o alvo. 0 = instantâneo. */
+  smoothing: t.number({ min: 0, unit: 's' }),
+  /** Quanto olhar à frente (px) na direção em que o alvo se move (precisa de RigidBody2D no alvo). */
+  lookahead: t.vec2(),
   /** Limites do mundo [x, y, largura, altura] em px; largura 0 = sem limite. */
   bounds: t.object({ x: t.number(), y: t.number(), width: t.number({ min: 0 }), height: t.number({ min: 0 }) }),
 });
+
+/**
+ * Tremer a tela: `emit(CameraShake, { amount: 4, seconds: 0.2 })`. É visual (o
+ * renderer anima a partir do evento) e o evento fica no log, então dá para testar.
+ */
+export const CameraShake = defineEvent<{ amount: number; seconds: number }>('camera.shake');

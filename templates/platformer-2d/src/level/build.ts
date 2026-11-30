@@ -117,5 +117,5 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
   ]);
   spawn('gun', [Transform2D(spawnAt), Sprite({ asset: 'sprites/pistol', layer: 4, anchor: { x: 0.25, y: 0.5 } }), Gun({ owner: 'player' })]);
   spawn('level', [Level({ number: level, width: width * TILE, height: map.length * TILE, coinsTotal: coins })]);
-  spawn('camera', [Camera2D({ follow: 'player', zoom: 3, deadzone: { x: 16, y: 24 }, bounds: { x: 0, y: 0, width: width * TILE, height: map.length * TILE } })]);
+  spawn('camera', [Camera2D({ follow: 'player', zoom: 3, deadzone: { x: 12, y: 24 }, smoothing: 0.12, lookahead: { x: 28, y: 0 }, bounds: { x: 0, y: 0, width: width * TILE, height: map.length * TILE } })]);
 }

@@ -192,3 +192,26 @@ test('an exception poisons the world: later steps fail, observe still works, sta
   assert.equal(w.poisoned, null);
   w.step(3);
 });
+
+test('hitStop freezes fixedUpdate and postPhysics for N ticks (update keeps running); replay-safe', async () => {
+  const { defineSystem, World: W, defineComponent: dc, t: tt } = await import('@vibe-engine/core');
+  const Counter = dc('HitStopCounter', { fixed: tt.int(), late: tt.int(), ui: tt.int() });
+  const run = () => {
+    const w = new W();
+    w.addSystems([
+      defineSystem('test.fixed', { query: [Counter], update: ({ entities, time, hitStop }) => { for (const e of entities) { e.write(Counter).fixed++; if (time.tick === 2) hitStop(3); } } }),
+      defineSystem('test.late', { stage: 'postPhysics', query: [Counter], update: ({ entities }) => { for (const e of entities) e.write(Counter).late++; } }),
+      defineSystem('test.ui', { stage: 'update', query: [Counter], update: ({ entities }) => { for (const e of entities) e.write(Counter).ui++; } }),
+    ]);
+    w.spawn('c', [Counter()]);
+    w.step(4);
+    const during = w.hitStopLeft;
+    w.step(6);
+    return { w, during };
+  };
+  const { w, during } = run();
+  assert.ok(during > 0, 'still frozen at tick 4');
+  assert.deepEqual(w.entity('c').read(Counter), { fixed: 7, late: 7, ui: 10 }, 'ticks 3, 4, 5 frozen');
+  assert.equal(run().w.hash(), w.hash());
+  assert.throws(() => { const x = new W(); x.addSystems([defineSystem('test.bad', { update: ({ hitStop }) => hitStop(-1) })]); x.step(1); }, /hitStop\(-1\)/);
+});

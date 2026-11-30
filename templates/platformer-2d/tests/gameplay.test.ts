@@ -266,6 +266,35 @@ test('audio: scene music starts; game events play their sounds (checked headless
   assert.deepEqual(sounds, ['music:audio/music-theme', 'audio/jump', 'audio/shoot']);
 });
 
+test('juice: jump stretches, landing squashes, both settle back to scale 1', async () => {
+  const w = await open();
+  w.step(30);
+  w.input.set('jump', true);
+  w.step(2);
+  assert.ok(pos(w, 'player').scaleY > 1.1, 'stretched on jump');
+  w.input.set('jump', false);
+  let landed = false;
+  for (let i = 0; i < 90 && !landed; i++) { w.step(1); landed = events(w, 'player.landed').length > 0; }
+  assert.ok(landed, 'landed');
+  assert.ok(pos(w, 'player').scaleY < 0.95, 'squashed on landing');
+  w.step(30);
+  assert.deepEqual([pos(w, 'player').scaleX, pos(w, 'player').scaleY], [1, 1]);
+});
+
+test('juice: stomping shakes the camera and freezes the action for a few ticks (hit-stop)', async () => {
+  const w = await open();
+  w.step(30);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x, e.y - 40);
+  let t = 0;
+  while (w.exists('enemy-1') && t++ < 40) w.step(1);
+  assert.ok(w.hitStopLeft > 0, 'hit-stop active right after the stomp');
+  assert.ok(events(w, 'camera.shake').some((x) => (x.payload as { amount: number }).amount >= 2), 'shake');
+  const enemyX = Object.keys(w.observe().entities).includes('enemy-2') ? pos(w, 'enemy-2').x : null;
+  w.step(1);
+  if (enemyX !== null) assert.equal(pos(w, 'enemy-2').x, enemyX, 'the world is frozen during hit-stop');
+});
+
 test('same seed and inputs give equal snapshots (replay of a recording)', async () => {
   const play = async (w: World) => {
     w.input.set('move', 1);

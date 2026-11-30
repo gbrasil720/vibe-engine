@@ -375,11 +375,17 @@ interface Observation {
   - `ctx.audio.play(id, { volume, pitch, bus })` e `ctx.audio.music(id | null, { volume, fade })` em systems e listeners viram eventos `audio.played` / `audio.music` (testáveis headless, entram no replay e na contagem do `vibe run`). `defineScene({ music })` emite a troca no primeiro tick da cena. Id validado contra o catálogo (tipo `audio`), com sugestão por distância de edição (também nos diagnósticos de asset);
   - `createAudioPlayer({ assets, volumes })` em `@vibe-engine/web`: Web Audio, buses `sfx`/`music`/`ui` + `master`, crossfade de música, desbloqueio do autoplay no primeiro clique ou tecla (`startGame({ audio })`);
   - o template tem sons e música gerados por `scripts/gen-platformer-audio.ts` (síntese estilo sfxr, determinística) e um listener `audio.sfx` que mapeia eventos de gameplay para sons.
+- **Juice (#100):**
+  - `ctx.hitStop(ticks)` (systems e listeners): congela `fixedUpdate`, física e `postPhysics` pelos próximos N ticks; `update` continua. É simulação, então o replay reproduz. `world.hitStopLeft`;
+  - `CameraShake` (`camera.shake`, `{ amount, seconds }`) em `@vibe-engine/2d`: o renderer anima a partir do evento (visual, não toca o estado; o evento fica no log);
+  - `Camera2D.smoothing` (segundos) e `Camera2D.lookahead` (px na direção da velocidade do alvo);
+  - interpolação entre ticks: `render(world, alpha)` desenha entre a posição do tick anterior e a do atual (`startGame` passa `alpha`); saltos grandes (teletransporte) não interpolam;
+  - template: squash & stretch no pulo e no pouso (`player.juice`, escala no Transform2D) e um listener `juice.feedback` que mapeia eventos para shake e hit-stop.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
 - `ctx` ainda não tem `resource` (#55), `local`, `metrics` nem `app`.
-- O stage `render` é aceito na definição, mas ainda não roda: o runtime de browser só chama o renderer. Sem interpolação entre ticks.
+- O stage `render` é aceito na definição, mas ainda não roda: o runtime de browser só chama o renderer (que já interpola posições entre ticks).
 - Não há `world.ensure`.
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
 - `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).
