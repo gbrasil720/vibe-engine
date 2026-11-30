@@ -226,20 +226,22 @@ $ pnpm preview    → serve dist/client em http://localhost:4173
 | `vibe saves list \| show \| reset` | inspecionar saves locais de dev |
 | `vibe add <kit>` | (futuro) adiciona game kit: inventário, diálogo... |
 
-## 10. Decisões propostas (precisam de ADR antes de implementar)
+## 10. Decisões e onde cada uma é fechada
 
-| Tema | Proposta | Observação |
+| Tema | Proposta | Status |
 |---|---|---|
-| Assets | pasta `assets/` + `.meta.json` com ID lógico; detalhes em `engine-feature-map.md` §2 | |
-| Pacote público | `@vibe-engine/engine` com subpaths (`/2d`, `/3d`, `/ui`, `/net`, `/save`, `/test`, `/audio`, `/workers`, `/math`, `/config`) | `vibe-engine` no npm já pertence a outro projeto (verificado em 2026-11-30). Org `@vibe-engine` registrada no npm em 2026-11-30; `create-vibe-engine` aparecia livre (publicar quando houver scaffolder). |
-| CLI | binário `vibe`, instalado com o pacote | `vibe` no npm é outro pacote; aqui é só o nome do binário local. |
-| Scaffolder | `create-vibe-engine` → `npm create vibe-engine` | Mesmo padrão de Vite/Next. |
-| Convenção de arquivos | sufixos (tabela da seção 3) | Descoberta automática + glob para agentes. |
-| Listeners | `defineListener`, executados no fim do stage, ordem fixa | Determinístico, aparece no trace. |
-| Resources | `defineResource` com `inspect` e `queries` MCP | Para dados que não cabem como entidades. |
-| Save | `defineSave` com schema `t.*`, `version` + `migrations`, storage por ambiente (IndexedDB / memória / arquivo / Cloud futuro), slots, `storage: 'chunked'` | Save corrompido → defaults + diagnóstico, nunca crash. |
-| UI | entidades com componentes `Ui*`, ids estáveis, foco/teclado/gamepad nativos, `bind` a componentes | Testes e agentes clicam por id, não por pixel. |
-| Workers | `defineWorker` + pool; resultado só pode afetar visual ou entrar por comando determinístico | Para malha, pathfinding pesado, geração. |
+| Pacote público, CLI, scaffolder | `@vibe-engine/engine` (subpaths `/2d`, `/3d`, `/ui`, `/net`, `/save`, `/test`, `/audio`, `/workers`, `/math`, `/config`), binário `vibe`, `npm create vibe-engine` | **ACEITO**: ADR-0008 |
+| Renderer e física | Pixi (2D), Babylon (3D), Rapier deterministic | **ACEITO**: ADR-0006 |
+| Licença | MIT OR Apache-2.0 | **ACEITO**: ADR-0007 |
+| Convenção de arquivos | sufixos (tabela da seção 3) + descoberta automática | Decidir na **RFC-001** (#2); implementar em #57 |
+| Component, system, stages | `defineComponent` com schema `t.*`; `defineSystem` com `stage`/`after`/`every` | Decidir na **RFC-001** (#2); implementar em #12 |
+| Eventos e listeners | `defineEvent`, `defineListener` no fim do stage, ordem fixa | Decidir na **RFC-001** (#2); implementar em #54 |
+| Resources | `defineResource` com `ops`, `inspect`, `queries` MCP | Decidir na **RFC-001** (#2); implementar em #55 |
+| Save | `defineSave` com schema, `version` + `migrations`, storage por ambiente, slots | Decidir na **RFC-001** (#2); implementar em #56 |
+| UI | entidades `Ui*`, ids estáveis, foco/teclado/gamepad, `bind` | Decidir na **RFC-001** (#2); implementar em #58 |
+| Assets | `assets/` + `.meta.json` com ID lógico | Decidir na **RFC-001** (#2); implementar em #15 |
+| Workers | `defineWorker` + pool; resultado só visual ou por comando determinístico | P1: decidir quando entrar (Fase 5) |
+| Shader custom, rede, compressão de assets | ver `engine-feature-map.md` | **ADR pendente**, antes da fase que usar |
 
 ## 11. "Dá para fazer qualquer jogo?"
 
