@@ -82,3 +82,11 @@ Resultados reproduzíveis exigem seed, fixed timestep, ordem estável de queries
 4. IDs estáveis e validadores de referência; erros apontam arquivo/entidade/sistema.
 5. Simulação controlada produz mesmo snapshot sob mesmas condições (dentro do contrato documentado).
 6. Sem editor de cena, inspector mutável ou Electron necessários para qualquer teste.
+
+## Implementado até agora (2026-11-30)
+
+`@vibe-engine/core` (`packages/core/src/world.ts`) contém um `World` headless mínimo, prova do gate da Fase 0 (#8):
+
+- `new World({ tickRate })`, `spawn(id, components)`, `despawn`, `get`, `set`, `query(...components)` em ordem de spawn, `addSystem({ id, update(world, dt) })`, `emit(name, payload)`, `step(frames)`, `observe({ entityIds, sinceFrame })`.
+- O World só avança via `step()`; pause/resume ficam no Runtime Controller (Fase 2).
+- Componentes são objetos simples indexados por nome (string), sem schema. Não há scheduler por stages, scenes, prefabs nem assets ainda. Isso difere dos snippets acima (`defineSystem`, `scene()`, `c.*`) e será definido na RFC-001 detalhada (#2).
