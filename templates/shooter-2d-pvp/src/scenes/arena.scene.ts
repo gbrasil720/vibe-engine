@@ -1,0 +1,16 @@
+import { defineScene } from '@vibe-engine/core';
+import map from '../maps/arena.map.ts';
+import { buildArena } from '../level/build.ts';
+import { FighterController } from '../systems/fighter-controller.system.ts';
+import { BulletLifetime, GunControl } from '../systems/gun.system.ts';
+import { Combat, Respawn } from '../systems/combat.system.ts';
+import { LocalView } from '../systems/view.system.ts';
+import { Players } from '../listeners/players.listener.ts';
+import { Effects } from '../listeners/effects.listener.ts';
+
+export default defineScene({
+  systems: [FighterController, GunControl, BulletLifetime, Combat, Respawn, LocalView],
+  listeners: [Players, Effects],
+  music: 'audio/music-theme',
+  setup: (ctx) => buildArena(ctx, map),
+});

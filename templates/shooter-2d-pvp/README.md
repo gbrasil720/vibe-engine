@@ -1,0 +1,14 @@
+# shooter-2d-pvp
+
+Template multiplayer da vibe-engine: arena 2D de plataforma com tiro, até 4 jogadores online. O servidor é autoritativo, o cliente prediz e reconcilia, e o game feel vem do platformer (coyote time, jump buffer, recoil, knockback, shake, hit-stop, partículas e sons).
+
+```sh
+pnpm dev     # vibe dev: browser + servidor do jogo; abra em duas abas para jogar contra você mesmo
+pnpm test    # 1 servidor + 2 clientes em rede emulada (100 ms de RTT), sem browser
+pnpm serve   # só o servidor (produção: vibe serve --host 0.0.0.0)
+pnpm build   # cliente estático em dist/
+```
+
+Controles: A/D ou ←/→ para andar, espaço/W para pular, mouse para mirar, clique ou J para atirar.
+
+Arte: [Pixel Platformer](https://kenney.nl/assets/pixel-platformer), da Kenney, CC0 (`assets/KENNEY-LICENSE.txt`). Sons gerados por código, CC0.

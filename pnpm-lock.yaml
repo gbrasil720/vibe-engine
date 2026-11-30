@@ -220,7 +220,13 @@ importers:
       '@vibe-engine/core':
         specifier: workspace:*
         version: link:../core
+      ws:
+        specifier: 8.23.1
+        version: 8.23.1
     devDependencies:
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
       '@vibe-engine/2d':
         specifier: workspace:*
         version: link:../2d
@@ -314,6 +320,28 @@ importers:
       '@vibe-engine/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@vibe-engine/renderer-2d':
+        specifier: workspace:*
+        version: link:../../packages/renderer-2d
+      '@vibe-engine/web':
+        specifier: workspace:*
+        version: link:../../packages/web
+    devDependencies:
+      '@vibe-engine/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+
+  templates/shooter-2d-pvp:
+    dependencies:
+      '@vibe-engine/2d':
+        specifier: workspace:*
+        version: link:../../packages/2d
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@vibe-engine/net':
+        specifier: workspace:*
+        version: link:../../packages/net
       '@vibe-engine/renderer-2d':
         specifier: workspace:*
         version: link:../../packages/renderer-2d
@@ -454,6 +482,9 @@ packages:
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -791,6 +822,18 @@ packages:
       yaml:
         optional: true
 
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
 snapshots:
 
   '@babylonjs/core@9.38.0': {}
@@ -863,6 +906,10 @@ snapshots:
   '@types/node@26.6.11':
     dependencies:
       undici-types: 8.9.0
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 26.6.11
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -1099,3 +1146,5 @@ snapshots:
       '@types/node': 26.6.11
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
+
+  ws@8.23.1: {}

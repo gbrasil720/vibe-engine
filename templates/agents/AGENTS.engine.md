@@ -116,7 +116,8 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | see a level with coordinates / validate all levels | `vibe map show <id>`, `vibe map check` |
 | open in the browser (localhost; editing `src/` restarts the session) | `vibe dev [--port 5173]` |
 | build a static site (runs from any folder or static host) | `vibe build [--out dist]` |
-| start a new game from a template | `vibe create <name> --template platformer-2d\|arena-3d` |
+| start a new game from a template | `vibe create <name> --template platformer-2d\|arena-3d\|shooter-2d-pvp` |
+| run the multiplayer server (projects with `net` in the config) | `vibe serve [--port] [--host]` |
 
 Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).
 

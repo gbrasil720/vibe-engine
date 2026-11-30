@@ -16,7 +16,7 @@ export const UiAnchor = defineComponent('UiAnchor', {
   corner: t.enum(['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'] as const, { default: 'top-left' }),
   margin: t.number({ default: 8, unit: 'px' }),
   offset: t.vec2(),
-});
+}, { net: 'local' });
 
 /** Layout dos filhos (`painel/filho`), na ordem de spawn. */
 export const UiStack = defineComponent('UiStack', {
@@ -25,18 +25,18 @@ export const UiStack = defineComponent('UiStack', {
   padding: t.number({ min: 0, unit: 'px' }),
   align: t.enum(['center', 'start', 'end'] as const, { default: 'center' }),
   background: t.string({ doc: "cor CSS do fundo ('' = transparente)" }),
-});
+}, { net: 'local' });
 
 export const UiText = defineComponent('UiText', {
   text: t.string(),
   size: t.number({ default: 16, min: 1, unit: 'px' }),
   color: t.color({ default: '#1a1a1a' }),
-});
+}, { net: 'local' });
 
 export const UiButton = defineComponent('UiButton', {
   label: t.string(),
   disabled: t.boolean(),
-});
+}, { net: 'local' });
 
 export const UiImage = defineComponent('UiImage', {
   asset: t.asset('image'),
@@ -44,15 +44,15 @@ export const UiImage = defineComponent('UiImage', {
   frame: t.int({ min: 0 }),
   width: t.number({ min: 0, unit: 'px', doc: '0 = tamanho da imagem' }),
   height: t.number({ min: 0, unit: 'px' }),
-});
+}, { net: 'local' });
 
 /** Painel que prende o foco: enquanto visível, teclado/gamepad navegam só nos botões dele. */
 export const UiFocus = defineComponent('UiFocus', {
   trap: t.boolean({ default: true }),
-});
+}, { net: 'local' });
 
 /** Tag no botão com foco (posta e tirada pela engine). */
-export const UiFocused = defineComponent('UiFocused', {});
+export const UiFocused = defineComponent('UiFocused', {}, { net: 'local' });
 
 export const UiClicked = defineEvent<{ entity: string }>('ui.clicked');
 

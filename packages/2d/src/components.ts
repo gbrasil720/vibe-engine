@@ -136,7 +136,7 @@ export const Camera2D = defineComponent('Camera2D', {
   lookahead: t.vec2(),
   /** Limites do mundo [x, y, largura, altura] em px; largura 0 = sem limite. */
   bounds: t.object({ x: t.number(), y: t.number(), width: t.number({ min: 0 }), height: t.number({ min: 0 }) }),
-});
+}, { net: 'local' });
 
 /**
  * Tremer a tela: `emit(CameraShake, { amount: 4, seconds: 0.2 })`. É visual (o

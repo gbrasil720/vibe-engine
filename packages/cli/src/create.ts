@@ -18,7 +18,7 @@ export const create = defineCommand<{ dir: string; template: string; files: numb
   name: 'create',
   summary: 'Create a new game from a template (2D platformer or 3D arena), ready for pnpm install && pnpm dev',
   positionals: [{ name: 'name', doc: 'folder and project name, kebab-case' }],
-  flags: { template: { type: 'string', default: 'platformer-2d', doc: 'template: platformer-2d | arena-3d' } },
+  flags: { template: { type: 'string', default: 'platformer-2d', doc: 'template: platformer-2d | arena-3d | shooter-2d-pvp' } },
   output: { dir: 'created folder', template: 'template used', files: 'files copied', next: 'commands to run next' },
   errors: { 'name-invalid': 'missing or not kebab-case name', 'template-not-found': 'no template with that name', 'dir-exists': 'the folder already exists and is not empty' },
   async run({ flags, positionals, io }) {

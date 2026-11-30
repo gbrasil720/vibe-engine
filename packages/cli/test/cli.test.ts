@@ -119,7 +119,7 @@ test('info lists what discovery found: scene id = file name, components with sch
 test('help --tree --json describes every command from the registry, with its closed error codes', async () => {
   const tree = await vibe('help', '--tree', '--json');
   assert.equal(tree.code, 0);
-  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['create', 'run', 'dev', 'build', 'info', 'assets', 'check', 'map', 'help']);
+  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['create', 'run', 'dev', 'serve', 'build', 'info', 'assets', 'check', 'map', 'help']);
   const run = tree.json.commands.find((c: { name: string }) => c.name === 'run');
   assert.equal(run.flags.frames.type, 'number');
   assert.equal(run.flags.json.type, 'boolean');

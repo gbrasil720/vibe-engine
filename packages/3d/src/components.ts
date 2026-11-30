@@ -76,7 +76,7 @@ export const Camera3D = defineComponent('Camera3D', {
   lookOffset: t.vec3({ default: { x: 0, y: 1, z: 0 }, doc: 'ponto olhado, relativo ao alvo' }),
   fov: t.number({ default: 60, min: 1, max: 170, unit: 'graus' }),
   smoothing: t.number({ default: 0.1, min: 0, unit: 's' }),
-});
+}, { net: 'local' });
 
 export const Light3D = defineComponent('Light3D', {
   kind: t.enum(['directional', 'ambient', 'point'] as const, { default: 'directional' }),

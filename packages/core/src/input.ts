@@ -139,6 +139,19 @@ export class InputBuffer {
     this.taps.clear();
   }
 
+  /** Valores "ao vivo" e toques pendentes de um jogador (o cliente de rede guarda antes de reconciliar e devolve depois). */
+  liveOf(player: string): { values: Record<string, InputValue>; taps: string[] } {
+    const values = Object.fromEntries([...(this.live.get(player) ?? new Map())].map(([a, v]) => [a, Array.isArray(v) ? [v[0], v[1]] as [number, number] : v]));
+    const taps = [...this.taps].filter((k) => k.startsWith(`${player}\u0000`)).map((k) => k.slice(player.length + 1));
+    return { values, taps };
+  }
+
+  setLive(player: string, s: { values: Record<string, InputValue>; taps: string[] }): void {
+    this.live.set(player, new Map(Object.entries(s.values)));
+    for (const k of [...this.taps]) if (k.startsWith(`${player}\u0000`)) this.taps.delete(k);
+    for (const a of s.taps) this.taps.add(`${player}\u0000${a}`);
+  }
+
   recorded(): InputChange[] {
     return this.log.map((c) => ({ ...c, value: Array.isArray(c.value) ? [c.value[0], c.value[1]] : c.value }));
   }

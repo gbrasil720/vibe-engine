@@ -8,3 +8,4 @@ export { NetPlayerJoined, NetPlayerLeft } from './events.ts';
 export { createNetServer, type NetServer, type NetServerOptions } from './server.ts';
 export { createNetClient, type NetClient, type NetClientOptions } from './client.ts';
 export { createClock, createLoopback, type NetClock, type LinkConditions } from './loopback.ts';
+export { connectWebSocket } from './websocket.ts';

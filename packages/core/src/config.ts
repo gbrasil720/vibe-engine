@@ -17,11 +17,16 @@ export interface VibeConfig {
   physics?: false | { gravity?: [number, number] | [number, number, number]; pixelsPerMeter?: number };
   /** Volume inicial por bus (0..1), no browser. */
   audio?: { volumes?: Partial<Record<'master' | 'music' | 'sfx' | 'ui', number>> };
+  /**
+   * Multiplayer (RFC-004): com isto, `vibe dev` sobe o servidor do jogo junto e o
+   * browser vira cliente (predição + reconciliação). `vibe serve` roda o servidor.
+   */
+  net?: { port?: number; url?: string; snapshotEvery?: number; maxPlayers?: number };
   /** Capabilities do agente (ainda não aplicadas pela CLI). */
   agent?: { capabilities?: string[] };
 }
 
-const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'audio', 'agent'];
+const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'audio', 'net', 'agent'];
 
 export function defineConfig(config: VibeConfig): VibeConfig {
   const fail = (msg: string): never => { throw new Error(`defineConfig: ${msg}`); };
@@ -33,5 +38,6 @@ export function defineConfig(config: VibeConfig): VibeConfig {
   if (config.input !== undefined && !String(config.input).endsWith('.input.ts')) fail(`input: expected a path to a *.input.ts file, got ${JSON.stringify(config.input)}`);
   const g = config.physics ? config.physics.gravity : undefined;
   if (g !== undefined && (!Array.isArray(g) || g.length !== (config.dimension === '2d' ? 2 : 3) || !g.every(Number.isFinite))) fail(`physics.gravity: expected [${config.dimension === '2d' ? 'x, y' : 'x, y, z'}], got ${JSON.stringify(g)}`);
+  if (config.net !== undefined && (typeof config.net !== 'object' || (config.net.port !== undefined && !Number.isInteger(config.net.port)))) fail(`net: expected { port?, url?, snapshotEvery?, maxPlayers? }, got ${JSON.stringify(config.net)}`);
   return config;
 }

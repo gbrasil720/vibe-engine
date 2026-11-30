@@ -141,3 +141,22 @@ test('bandwidth and stats are observable (for agents and the network debug view)
   assert.ok(a.net.stats.messages > 60 && a.net.stats.bytes > 0);
   assert.ok(r.server.stats.snapshots >= 19);
 });
+
+test('regression: releasing or tapping a key on a tick where a snapshot arrives is not lost (no stuck fire, no missed jump)', async () => {
+  // Antes, a reconciliação trocava o input ao vivo pelo último enviado: soltar o tiro nesse tick deixava atirando pra sempre.
+  for (let offset = 0; offset < 6; offset++) {
+    const r = await room({ latencyMs: 50 });
+    const a = await r.join();
+    r.run(30 + offset);
+    a.client.input.set('move', 1);
+    r.run(10);
+    a.client.input.set('move', 0); // soltar
+    r.run(60);
+    const x1 = x(r.serverWorld, 'avatar-p1');
+    r.run(30);
+    assert.equal(x(r.serverWorld, 'avatar-p1'), x1, `offset ${offset}: stopped moving after release`);
+    for (let i = 0; i < 6; i++) { a.client.input.press('fire'); r.run(1 + (i % 3)); r.run(7); } // toques rápidos em ticks variados
+    r.run(30);
+    assert.equal(r.serverWorld.entity('avatar-p1').read(Avatar).shots, 6, `offset ${offset}: every tap reached the server`);
+  }
+});

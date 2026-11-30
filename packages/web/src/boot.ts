@@ -23,6 +23,8 @@ export interface BootOptions {
   renderer: (opts: { parent: HTMLElement; width: number; height: number; background?: string; pixelPerfect: boolean; images: Record<string, string>; models: Record<string, string>; meta: Record<string, SpriteSheetMeta> }) => Promise<WebRenderer>;
   parent?: HTMLElement;
   seed?: number;
+  /** Multiplayer: conecta e devolve o passo do relógio fixo (`client.tick`). Sem isto, o jogo roda local. */
+  connect?: (world: World) => Promise<() => void>;
 }
 
 export async function bootGame(o: BootOptions): Promise<{ world: World; game: RunningGame }> {
@@ -42,8 +44,10 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
   const audio = createAudioPlayer({ assets: o.sounds, ...(config.audio?.volumes ? { volumes: config.audio.volumes } : {}) });
   await audio.load();
   const ui = createUiOverlay({ parent, world, assets: o.images, meta: o.meta });
+  const step = o.connect ? await o.connect(world) : undefined;
   const game = startGame(world, {
     expose: true,
+    ...(step ? { step } : {}),
     audio,
     renderer: {
       ...(renderer.screenToWorld ? { screenToWorld: (x: number, y: number) => renderer.screenToWorld!(x, y) } : {}),

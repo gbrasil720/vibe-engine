@@ -4,11 +4,16 @@
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.server.ts"
+  },
   "dependencies": {
-    "@vibe-engine/core": "workspace:*"
+    "@vibe-engine/core": "workspace:*",
+    "ws": "8.23.1"
   },
   "devDependencies": {
+    "@types/ws": "8.18.2",
     "@vibe-engine/2d": "workspace:*"
   }
 }

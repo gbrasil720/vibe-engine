@@ -31,7 +31,11 @@ export interface RunningGame {
 /** Ticks no máximo por frame: depois de uma aba em segundo plano, não tenta "recuperar" segundos de uma vez. */
 const MAX_CATCH_UP = 5;
 
-export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: AudioPlayer; keyboard?: boolean; onError?: (err: Error) => void; expose?: boolean } = {}): RunningGame {
+export function startGame(world: World, opts: {
+  renderer?: WebRenderer; audio?: AudioPlayer; keyboard?: boolean; onError?: (err: Error) => void; expose?: boolean;
+  /** Um tick do relógio fixo. Padrão `world.step(1)`; o cliente de rede passa `() => client.tick()`. */
+  step?: () => void;
+} = {}): RunningGame {
   const keys = new Set<string>();
   const last = new Map<string, string>();
   const downAt = new Map<string, number>(); // tick em que cada botão foi apertado
@@ -43,8 +47,8 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
       if (last.get(action) === key) continue;
       last.set(action, key);
       // Toque mais rápido que um tick (clique, tecla batida): vira `press`, que garante um tick apertado.
-      if (value === false && downAt.get(action) === world.frame) world.input.press(action);
-      else world.input.set(action, value as InputValue);
+      if (value === false && downAt.get(action) === world.frame) world.input.press(action, world.localPlayer);
+      else world.input.set(action, value as InputValue, world.localPlayer);
       if (value === true) downAt.set(action, world.frame);
     }
   };
@@ -64,13 +68,14 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
     if (!pointer || !opts.renderer?.screenToWorld) return;
     const target = opts.renderer.screenToWorld(pointer.x, pointer.y);
     for (const { action, from } of aims) {
-      const at = world.exists(from) ? world.observe({ entityIds: [from] }).entities[from]?.Transform2D as { x: number; y: number } | undefined : undefined;
+      const id = from.replaceAll('{local}', world.localPlayer); // `pointer: { from: 'avatar-{local}' }` em multiplayer
+      const at = world.exists(id) ? world.observe({ entityIds: [id] }).entities[id]?.Transform2D as { x: number; y: number } | undefined : undefined;
       if (!at) continue;
       const value = pointerAim(at, target);
       const key = JSON.stringify(value);
       if (last.get(action) === key) continue;
       last.set(action, key);
-      world.input.set(action, value);
+      world.input.set(action, value, world.localPlayer);
     }
   };
   if (opts.keyboard !== false) {
@@ -98,7 +103,7 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
       syncPointer();
       while (acc >= world.dt) {
         opts.renderer?.beforeTick?.(world);
-        world.step(1);
+        if (opts.step) opts.step(); else world.step(1);
         acc -= world.dt;
       }
       opts.renderer?.render(world, acc / world.dt);

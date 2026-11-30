@@ -1,0 +1,23 @@
+{
+  "name": "@vibe-engine/template-shooter-2d-pvp",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vibe dev",
+    "serve": "vibe serve",
+    "build": "vibe build",
+    "test": "node --test \"tests/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@vibe-engine/2d": "workspace:*",
+    "@vibe-engine/core": "workspace:*",
+    "@vibe-engine/net": "workspace:*",
+    "@vibe-engine/renderer-2d": "workspace:*",
+    "@vibe-engine/web": "workspace:*"
+  },
+  "devDependencies": {
+    "@vibe-engine/cli": "workspace:*"
+  }
+}

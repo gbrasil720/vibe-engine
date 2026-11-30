@@ -1,0 +1,84 @@
+{
+  "frame": {
+    "width": 24,
+    "height": 24
+  },
+  "animations": {
+    "green-idle": {
+      "frames": [
+        0
+      ],
+      "fps": 1
+    },
+    "green-walk": {
+      "frames": [
+        0,
+        1
+      ],
+      "fps": 8
+    },
+    "green-jump": {
+      "frames": [
+        1
+      ],
+      "fps": 1
+    },
+    "blue-idle": {
+      "frames": [
+        2
+      ],
+      "fps": 1
+    },
+    "blue-walk": {
+      "frames": [
+        2,
+        3
+      ],
+      "fps": 8
+    },
+    "blue-jump": {
+      "frames": [
+        3
+      ],
+      "fps": 1
+    },
+    "pink-idle": {
+      "frames": [
+        4
+      ],
+      "fps": 1
+    },
+    "pink-walk": {
+      "frames": [
+        4,
+        5
+      ],
+      "fps": 8
+    },
+    "pink-jump": {
+      "frames": [
+        5
+      ],
+      "fps": 1
+    },
+    "yellow-idle": {
+      "frames": [
+        6
+      ],
+      "fps": 1
+    },
+    "yellow-walk": {
+      "frames": [
+        6,
+        7
+      ],
+      "fps": 8
+    },
+    "yellow-jump": {
+      "frames": [
+        7
+      ],
+      "fps": 1
+    }
+  }
+}

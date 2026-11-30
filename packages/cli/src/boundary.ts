@@ -23,7 +23,7 @@ export interface BoundaryProblem {
 }
 
 const BROWSER_PACKAGES = [/^@vibe-engine\/(web|renderer-2d|renderer-3d)(\/|$)/, /^pixi\.js(\/|$)/, /^@babylonjs\//];
-const NODE_MODULES = [/^node:/, /^@vibe-engine\/cli(\/|$)/];
+const NODE_MODULES = [/^node:/, /^@vibe-engine\/cli(\/|$)/, /^@vibe-engine\/net\/node$/, /^ws$/];
 const BROWSER_GLOBALS = /(?<![\w.$'"`])(document|window|localStorage|sessionStorage|requestAnimationFrame|navigator|HTMLElement)\s*[.(]/;
 
 export function roleOf(file: string): Role {

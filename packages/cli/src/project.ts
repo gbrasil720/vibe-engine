@@ -103,6 +103,14 @@ export async function loadProject(root: string): Promise<Project> {
   return project;
 }
 
+/** Versão do jogo para a rede: hash do config e de `src/` (cliente e servidor do mesmo código batem; código diferente é recusado). */
+export function projectVersion(root: string): string {
+  const h = createHash('sha256');
+  h.update(readFileSync(join(root, CONFIG_FILE)));
+  for (const f of existsSync(join(root, 'src')) ? walk(join(root, 'src')) : []) h.update(relative(root, f)).update(readFileSync(f));
+  return h.digest('hex').slice(0, 12);
+}
+
 /** Monta o World do projeto: tickRate, input, cenas e o adapter de física da dimensão. */
 export async function createWorld(project: Project, seed: number, opts: { saves?: SaveStore } = {}): Promise<World> {
   const { config, root } = project;

@@ -4,10 +4,14 @@
  * descoberta por sufixo (as mesmas regras do `vibe run`). Se o projeto tiver o
  * próprio `index.html`, ele manda.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import type { Plugin } from 'vite';
 import type { VibeConfig } from '@vibe-engine/core';
+import { projectVersion } from './project.ts';
+
+export const DEFAULT_NET_PORT = 8787;
 
 const ENTRY = '/@vibe/entry.ts';
 const RESOLVED = '\0vibe-entry.ts';
@@ -25,6 +29,21 @@ export function entryCode(config: VibeConfig, root: string): string {
   const renderer = three
     ? `import { createRenderer3D } from '@vibe-engine/renderer-3d';\nconst renderer = (o) => createRenderer3D({ parent: o.parent, width: o.width, height: o.height, assets: o.models, ...(o.background ? { background: o.background } : {}) });`
     : `import { createRenderer2D } from '@vibe-engine/renderer-2d';\nconst renderer = (o) => createRenderer2D({ parent: o.parent, width: o.width, height: o.height, assets: o.images, meta: o.meta, pixelPerfect: o.pixelPerfect, ...(o.background ? { background: o.background } : {}) });`;
+  const net = config.net ? `import { connectWebSocket, createNetClient } from '@vibe-engine/net';
+const NET = { url: ${JSON.stringify(config.net.url ?? null)}, port: ${config.net.port ?? DEFAULT_NET_PORT}, version: ${JSON.stringify(projectVersion(root))} };
+let netClient;
+// Multiplayer: o browser é cliente (predição + reconciliação); o servidor é o \`vibe serve\` (o vibe dev sobe junto).
+async function connect(world) {
+  const url = NET.url ?? \`\${location.protocol === 'https:' ? 'wss' : 'ws'}://\${location.hostname}:\${NET.port}\`;
+  let last;
+  for (let i = 0; i < 25; i++) { // o servidor pode estar reiniciando junto com a página
+    try {
+      netClient = createNetClient(world, await connectWebSocket(url, { timeoutMs: 1000 }), { version: NET.version });
+      return () => { netClient.tick(); if (netClient.rejected) throw new Error(netClient.rejected.message); };
+    } catch (err) { last = err; await new Promise((r) => setTimeout(r, 200)); }
+  }
+  throw last;
+}` : '';
   const url = (ext: string) => `assetUrls(import.meta.glob('/assets/**/*.{${ext}}', { eager: true, query: '?url', import: 'default' }))`;
   return `// Gerado pelo vibe dev/build a partir do vibe.config.ts e de src/ (não editar: não existe em disco).
 import config from '/vibe.config.ts';
@@ -33,15 +52,16 @@ import { bootGame } from '@vibe-engine/web';
 ${input ? `import input from '${input}';` : 'const input = undefined;'}
 ${physics}
 ${renderer}
+${net}
 const scenes = Object.fromEntries(Object.entries(import.meta.glob('/src/**/*.scene.ts', { eager: true, import: 'default' })).map(([f, d]) => [f.split('/').pop().slice(0, -'.scene.ts'.length), d]));
 await bootGame({
-  config, input, scenes, renderer, ${config.physics === false ? '' : 'physics, '}
+  config, input, scenes, renderer, ${config.physics === false ? '' : 'physics, '}${config.net ? 'connect, ' : ''}
   images: ${url('png,jpg,jpeg,webp')},
   sounds: ${url('wav,ogg,mp3')},
   models: ${url('glb,gltf')},
   meta: assetMetas(import.meta.glob('/assets/**/*.meta.json', { eager: true, import: 'default' })),
 });
-if (import.meta.hot) import.meta.hot.on('vibe:reload', (d) => console.info(\`[vibe] \${d.file} changed: session restarted (seed 1, tick 0)\`));
+${config.net ? 'globalThis.__vibe.net = netClient; // agentes: __vibe.net.stats, __vibe.net.player\n' : ''}if (import.meta.hot) import.meta.hot.on('vibe:reload', (d) => console.info(\`[vibe] \${d.file} changed: session restarted (seed 1, tick 0)\`));
 `;
 }
 
@@ -69,12 +89,17 @@ export function htmlCode(config: VibeConfig): string {
 }
 
 /** `config` é lido pela CLI (Node) antes de subir o Vite. */
-export function vibePlugin(root: string, config: VibeConfig): Plugin {
+export function vibePlugin(root: string, config: VibeConfig, hooks: { onCodeChange?: (file: string) => void } = {}): Plugin {
   const own = hasOwnHtml(root);
   const html = join(root, 'index.html');
   return {
     name: 'vibe-engine',
-    config: () => (own ? {} : { build: { rollupOptions: { input: html } } }),
+    config: () => ({
+      ...(own ? {} : { build: { rollupOptions: { input: html } } }),
+      // A entrada é virtual: o Vite não acha Pixi/Babylon/Rapier antes de rodar e recarregaria a página no meio
+      // (no multiplayer, isso derruba a conexão). Os pacotes da engine viram entradas do scan de dependências.
+      optimizeDeps: { entries: [...engineEntries(root, config), 'src/**/*.ts'] },
+    }),
     resolveId(id) {
       if (id === ENTRY) return RESOLVED;
       if (!own && id === html) return html;
@@ -100,9 +125,17 @@ export function vibePlugin(root: string, config: VibeConfig): Plugin {
       if (!/\.(ts|json)$/.test(file) || file.includes('/node_modules/.vite/')) return;
       const rel = relative(root, file);
       console.log(`[${new Date().toLocaleTimeString()}] vibe dev: ${rel} changed → session restarted`);
+      hooks.onCodeChange?.(rel);
       server.ws.send({ type: 'custom', event: 'vibe:reload', data: { file: rel } });
       server.ws.send({ type: 'full-reload' });
       return [];
     },
   };
+}
+
+/** Arquivos de entrada dos pacotes que a entrada gerada importa (para o scan de dependências do Vite). */
+function engineEntries(root: string, config: VibeConfig): string[] {
+  const require = createRequire(join(root, 'vibe.config.ts'));
+  const pkgs = ['@vibe-engine/core', '@vibe-engine/web', ...(config.dimension === '3d' ? ['@vibe-engine/3d', '@vibe-engine/renderer-3d'] : ['@vibe-engine/2d', '@vibe-engine/renderer-2d']), ...(config.net ? ['@vibe-engine/net'] : [])];
+  return pkgs.flatMap((p) => { try { return [realpathSync(require.resolve(p))]; } catch { return []; } });
 }

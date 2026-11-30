@@ -42,7 +42,14 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
 - **Rede emulada:** `createLoopback(clock, { latencyMs, jitterMs, seed })` num relógio virtual, confiável e em ordem como WebSocket, com contagem de mensagens e bytes.
 - **Testes headless:** 1 servidor + 2 clientes a 100 ms de RTT com jitter. Cobrem entrada e ids, predição no mesmo tick, convergência de hash com o servidor, `press` que não se perde, autoridade (estado editado no cliente é corrigido), versão recusada, saída que despawna e, com Rapier 2D, andar, pular e cair terminando a menos de 1 px do servidor.
 
-Falta: transporte WebSocket (`ws` no servidor, autorizado) e o runtime web, suavização visual de correções, interpolação opcional de remotos, deltas, salas/lobby, reconexão, lag compensation de hitscan e o template multiplayer.
+**Parte 2 (browser):**
+- **Transporte:** `connectWebSocket(url)` (WebSocket nativo, browser e Node) e `@vibe-engine/net/node` → `startGameServer(world, opts)` (`ws`, mensagens até 16 KiB, tick fixo com acumulador).
+- **CLI:** `net: { port, url, snapshotEvery, maxPlayers }` no config. `vibe serve` sobe a sala com a versão = hash do config e de `src/` (código diferente é recusado). `vibe dev` roda o `vibe serve` como processo filho, reinicia junto com a página a cada mudança, e a entrada gerada conecta (com nova tentativa enquanto o servidor sobe) e troca o passo do loop por `client.tick()`.
+- **Core:** `world.localPlayer` / `ctx.localPlayer` (o cliente vira `p1`, `p2`...). Componentes `net: 'local'` (câmera e UI) ficam fora do `netState` e o `restoreNetState` não mexe neles. O input do browser vai para o `localPlayer`; `pointer: { from: 'fighter-{local}' }`.
+- **Reconciliação sem perder input:** o input ao vivo e os toques pendentes são guardados antes de re-simular e devolvidos depois. Antes, soltar o tiro no tick de um snapshot deixava atirando pra sempre, e um pulo podia sumir. Há teste de regressão.
+- **Template `shooter-2d-pvp`:** arena com até 4 jogadores, testes de 1 servidor + 2 clientes. Verificado no Chrome com duas abas.
+
+Falta: suavização visual das correções; sons de eventos remotos que só chegam pelo snapshot (hoje o player de áudio pula frames já tocados); interpolação opcional de remotos; deltas; salas/lobby; reconexão; lag compensation; deploy do servidor.
 
 ## Código ilustrativo
 

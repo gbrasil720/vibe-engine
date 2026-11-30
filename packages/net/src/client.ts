@@ -47,6 +47,7 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
 
   const reconcile = (snap: NonNullable<typeof latest>) => {
     const now = world.frame;
+    const live = world.input.live(player!); // teclas apertadas desde o último tick: não podem se perder na re-simulação
     world.restoreNetState(snap.state, { keepLiveInput: [player!] });
     for (const t of [...history.keys()]) if (t < snap.tick - 1) history.delete(t); // o servidor já tem esses
     for (let t = snap.tick; t < now; t++) {
@@ -54,7 +55,7 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
       world.step(1);
       stats.resimTicks++;
     }
-    for (const [action, value] of Object.entries(history.get(now - 1) ?? {})) world.input.set(action, value, player!);
+    world.input.restoreLive(live, player!);
   };
 
   return {
@@ -62,7 +63,7 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
       if (rejected) return;
       for (const raw of link.receive()) {
         const m = raw as ServerMessage;
-        if (m.t === 'welcome') player = m.player;
+        if (m.t === 'welcome') { player = m.player; world.localPlayer = m.player; }
         else if (m.t === 'reject') rejected = { code: m.code, message: m.message };
         else if (m.t === 'snapshot' && (!latest || m.tick > latest.tick)) { latest = m; stats.snapshots++; }
       }

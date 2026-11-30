@@ -83,8 +83,10 @@ export interface SystemContext {
   emit<P>(event: EventDef<P>, payload: P): void;
   scene: SceneControl;
   state: StateControl;
-  /** Input do jogador local. */
+  /** Input do jogador local (`world.localPlayer`). */
   input: InputState;
+  /** Id do jogador deste processo: `'local'` em single-player; no cliente de rede, o id que o servidor deu (ex.: `'p2'`); no servidor, `'local'` (ninguém). */
+  localPlayer: string;
   /** Input de um jogador específico (systems que rodam para vários jogadores). */
   inputOf(playerId: string): InputState;
   /** Som e música: viram eventos `audio.played` / `audio.music` (testáveis headless). */
@@ -110,6 +112,9 @@ export interface EventRecord {
 
 /** Cadeia máxima evento → listener → evento (RFC-001 §7). Passar disso é quase sempre um loop. */
 const MAX_EVENT_DEPTH = 8;
+
+/** Entidade com algum componente `net: 'local'` (câmera, UI) não vai para a rede e não é sobrescrita por ela. */
+const isLocal = (e: EntityData) => [...e.components.values()].some((c) => c.def.options.net === 'local');
 
 /**
  * Estado de simulação completo para rede (RFC-004): o que o servidor manda e o
@@ -165,6 +170,8 @@ const ENTITY_ID = /^\S+$/;
 
 export class World {
   readonly tickRate: number;
+  /** Jogador deste processo (ver `SystemContext.localPlayer`). O cliente de rede troca ao entrar. */
+  localPlayer: string = LOCAL_PLAYER;
   readonly dt: number;
   readonly seed: number;
   private _frame = 0;
@@ -218,6 +225,9 @@ export class World {
     recorded(): InputChange[];
     /** Amostra do último tick de um jogador (o que a rede manda). */
     sampled(player?: string): Record<string, InputValue>;
+    /** Input "ao vivo" (teclado/agente, ainda não amostrado) e toques pendentes; `restoreLive` devolve. */
+    live(player?: string): { values: Record<string, InputValue>; taps: string[] };
+    restoreLive(state: { values: Record<string, InputValue>; taps: string[] }, player?: string): void;
   };
   readonly stateControl: StateControl;
   /**
@@ -263,6 +273,8 @@ export class World {
       schedule: (changes) => buffer().schedule(changes),
       recorded: () => buffer().recorded(),
       sampled: (player = LOCAL_PLAYER) => buffer().samples().current[player] ?? {},
+      live: (player = LOCAL_PLAYER) => buffer().liveOf(player),
+      restoreLive: (state, player = LOCAL_PLAYER) => buffer().setLive(player, state),
     };
     const onSaveProblem = (save: string, slot: string, problem: string) => {
       if (this.emitter && this.stageEvents) this.emit(SaveCorrupted, { save, slot, problem });
@@ -601,7 +613,8 @@ export class World {
           saves: this.saves,
           scene: this.sceneControl,
           state: this.stateControl,
-          get input() { return world.inputState(LOCAL_PLAYER); },
+          get input() { return world.inputState(world.localPlayer); },
+          get localPlayer() { return world.localPlayer; },
           inputOf: (playerId) => this.inputState(playerId),
           time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt, sinceLastRun: (this._frame - last) * this.dt },
           random: systemRandom(this.seed, system.id, this._frame),
@@ -811,7 +824,7 @@ export class World {
   /** Estado para rede (ver `NetState`). Fora de um tick. */
   netState(): NetState {
     if (this.inTick) throw new Error('world.netState() cannot run inside a tick');
-    const entities: NetState['entities'] = [...this.entities].map(([id, e]) => [id, { hidden: e.hidden, scope: e.scope ?? null, components: Object.fromEntries([...e.components].map(([name, { value }]) => [name, value])) }]);
+    const entities: NetState['entities'] = [...this.entities].filter(([, e]) => !isLocal(e)).map(([id, e]) => [id, { hidden: e.hidden, scope: e.scope ?? null, components: Object.fromEntries([...e.components].map(([name, { value }]) => [name, value])) }]);
     return structuredClone({ frame: this._frame, scene: this.current?.id ?? null, states: [...this.states.keys()], entities, inputs: this.inputBuffer?.samples() ?? { current: {}, previous: {} }, frozenUntil: this.frozenUntil, paused: this._paused });
   }
 
@@ -826,7 +839,9 @@ export class World {
     if (s.scene !== (this.current?.id ?? null)) throw new Error(`net: snapshot is for scene '${s.scene}', this world is in '${this.current?.id ?? null}'`);
     const known = new Map<string, ComponentDef<any>>();
     for (const e of this.entities.values()) for (const [name, { def }] of e.components) known.set(name, def);
+    const keep = [...this.entities].filter(([, e]) => isLocal(e)); // câmera, UI: deste cliente, não do servidor
     this.entities.clear();
+    for (const [id, e] of keep) this.entities.set(id, e);
     for (const [id, e] of s.entities) {
       const components = new Map<string, { def: ComponentDef<any>; value: any }>();
       for (const [name, value] of Object.entries(e.components)) {
