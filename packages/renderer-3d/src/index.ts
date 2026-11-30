@@ -27,6 +27,7 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader.js'
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import '@babylonjs/loaders/glTF/index.js';
 import '@babylonjs/core/Meshes/thinInstanceMesh.js';
+import '@babylonjs/core/Culling/ray.js'; // side effect: scene.createPickingRay (screenToWorld)
 import type { World } from '@vibe-engine/core';
 import { Animator, BlockGrid, Camera3D, Light3D, Mesh, Model, Transform3D } from '@vibe-engine/3d';
 import { camera3Step, type Cam3 } from './camera.ts';
@@ -61,6 +62,10 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
   opts.parent.appendChild(canvas);
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
   const scene = new Scene(engine);
+  // O jogo não usa o picking do Babylon (input vem do runtime): sem raycast a cada movimento do mouse.
+  scene.skipPointerMovePicking = true;
+  scene.skipPointerDownPicking = true;
+  scene.skipPointerUpPicking = true;
   const bg = hex(opts.background ?? '#cfe9f6');
   scene.clearColor = new Color4(bg.r, bg.g, bg.b, 1);
   const camera = new UniversalCamera('camera', new Vector3(0, 5, -10), scene);
