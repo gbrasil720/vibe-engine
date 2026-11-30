@@ -5,6 +5,7 @@
 import type { ComponentDef } from './component.ts';
 import type { SystemContext } from './world.ts';
 import type { EventDef } from './event.ts';
+import type { StateDef } from './state.ts';
 
 export type Stage = 'fixedUpdate' | 'postPhysics' | 'update' | 'render';
 export const TICK_STAGES = ['fixedUpdate', 'postPhysics', 'update'] as const;
@@ -18,13 +19,15 @@ export interface SystemSpec {
   reads?: EventDef<any>[];
   after?: string[];
   before?: string[];
+  /** Só roda quando todos estes estados estão ativos. */
+  when?: StateDef[];
   every?: { ticks: number } | { seconds: number };
   /** Reservado para a RFC-004 (rede). */
   net?: 'shared' | 'server' | 'client' | 'predicted';
   update(ctx: SystemContext): void;
 }
 
-export interface SystemDef extends Readonly<Required<Pick<SystemSpec, 'stage' | 'query' | 'optional' | 'reads' | 'after' | 'before'>>> {
+export interface SystemDef extends Readonly<Required<Pick<SystemSpec, 'stage' | 'query' | 'optional' | 'reads' | 'after' | 'before' | 'when'>>> {
   readonly id: string;
   readonly every: SystemSpec['every'] | undefined;
   readonly net: NonNullable<SystemSpec['net']>;
@@ -45,6 +48,7 @@ export function defineSystem(id: string, spec: SystemSpec): SystemDef {
     query: spec.query ?? [],
     optional: spec.optional ?? [],
     reads: spec.reads ?? [],
+    when: spec.when ?? [],
     after: spec.after ?? [],
     before: spec.before ?? [],
     every: spec.every,

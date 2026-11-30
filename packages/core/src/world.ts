@@ -7,6 +7,27 @@ import type { ComponentDef, ComponentInit } from './component.ts';
 import { orderSystems, TICK_STAGES, type Stage, type SystemDef } from './system.ts';
 import { fnv1a, systemRandom, type SeededRandom } from './random.ts';
 import { jsonProblem, type EventDef, type ListenerDef } from './event.ts';
+import { callSite, type SceneDef } from './scene.ts';
+import type { StateDef } from './state.ts';
+import type { PrefabOutput } from './prefab.ts';
+
+type Delay = { seconds: number } | { ticks: number };
+
+export interface SceneControl {
+  readonly id: string | null;
+  readonly next: string | null;
+  readonly params: unknown;
+  /** Troca de cena no fim do tick (ou depois de `delay`, contado em ticks de simulação). */
+  go(id: string, opts?: { params?: unknown; delay?: Delay }): void;
+  restart(opts?: { delay?: Delay }): void;
+}
+
+export interface StateControl {
+  /** Aplicados no fim do stage, como spawn/despawn. */
+  enter(state: StateDef): void;
+  exit(state: StateDef): void;
+  active(state: StateDef): boolean;
+}
 
 export type EntityId = string;
 
@@ -26,6 +47,8 @@ export interface EntityRef {
 
 export interface ListenerContext {
   world: World;
+  scene: SceneControl;
+  state: StateControl;
   emit<P>(event: EventDef<P>, payload: P): void;
   time: { tick: number; dt: number; elapsed: number };
   random: SeededRandom;
@@ -36,6 +59,8 @@ export interface SystemContext {
   entities: EntityRef[];
   events: { read<P>(event: EventDef<P>): readonly P[] };
   emit<P>(event: EventDef<P>, payload: P): void;
+  scene: SceneControl;
+  state: StateControl;
   time: { tick: number; dt: number; elapsed: number; sinceLastRun: number };
   random: SeededRandom;
 }
@@ -57,6 +82,9 @@ export interface Observation {
   /** Número do tick de simulação (não é frame de render). */
   frame: number;
   simTimeMs: number;
+  scene: string | null;
+  /** Estados ativos, em ordem de entrada. */
+  states: string[];
   entities: Record<EntityId, Record<string, unknown>>;
   hidden: EntityId[];
   /** Eventos na janela de retenção, a partir de `sinceFrame`. */
@@ -72,10 +100,13 @@ interface LoggedEvent extends EventRecord {
 interface EntityData {
   components: Map<string, { def: ComponentDef<any>; value: any }>;
   hidden: boolean;
+  scope: string | undefined;
 }
 
 type Command =
-  | { kind: 'spawn'; id: EntityId; components: ComponentInit<any>[]; hidden: boolean }
+  | { kind: 'spawn'; id: EntityId; components: ComponentInit<any>[]; hidden: boolean; scope: string | undefined }
+  | { kind: 'enter'; state: StateDef }
+  | { kind: 'exit'; state: StateDef }
   | { kind: 'despawn'; id: EntityId }
   | { kind: 'add'; id: EntityId; init: ComponentInit<any> }
   | { kind: 'remove'; id: EntityId; component: string };
@@ -106,8 +137,16 @@ export class World {
   private pending: Command[] | null = null;
   /** Componentes escritos pelo system em execução, para validar depois dele. */
   private written: Array<{ id: EntityId; def: ComponentDef<any> }> | null = null;
+  private readonly scenes: Readonly<Record<string, SceneDef>>;
+  private current: { id: string; def: SceneDef; params: unknown } | null = null;
+  private nextScene: { id: string; params: unknown; atFrame: number } | null = null;
+  private loading: Promise<void> | null = null;
+  private loadError: Error | null = null;
+  private readonly states = new Map<string, StateDef>();
+  readonly sceneControl: SceneControl;
+  readonly stateControl: StateControl;
 
-  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number } = {}) {
+  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number; scenes?: Record<string, SceneDef> } = {}) {
     this.tickRate = opts.tickRate ?? 60;
     if (!Number.isInteger(this.tickRate) || this.tickRate <= 0) throw new RangeError(`tickRate must be a positive integer, got ${this.tickRate}`);
     this.seed = opts.seed ?? 1;
@@ -115,6 +154,85 @@ export class World {
     this.dt = 1 / this.tickRate;
     this.eventRetentionTicks = opts.eventRetentionTicks ?? 600;
     if (!Number.isInteger(this.eventRetentionTicks) || this.eventRetentionTicks < 1) throw new RangeError(`eventRetentionTicks must be a positive integer, got ${this.eventRetentionTicks}`);
+    this.scenes = opts.scenes ?? {};
+    for (const id of Object.keys(this.scenes)) if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) throw new Error(`scene id '${id}' must be kebab-case (the file name without .scene.ts)`);
+    const world = this;
+    this.sceneControl = {
+      get id() { return world.current?.id ?? null; },
+      get next() { return world.current?.def.next ?? null; },
+      get params() { return world.current?.params; },
+      go: (id, o = {}) => world.requestScene(id, o.params, o.delay),
+      restart: (o = {}) => {
+        if (!world.current) throw new Error('scene.restart(): no scene is running');
+        world.requestScene(world.current.id, world.current.params, o.delay);
+      },
+    };
+    this.stateControl = {
+      enter: (state) => { if (!world.states.has(state.id)) world.command({ kind: 'enter', state }); },
+      exit: (state) => { if (world.states.has(state.id)) world.command({ kind: 'exit', state }); },
+      active: (state) => world.states.has(state.id),
+    };
+  }
+
+  // ---------- cenas ----------
+
+  /** Carrega a cena e roda o `setup` (que pode ser async) antes do primeiro tick dela. */
+  async start(sceneId: string, params?: unknown): Promise<void> {
+    if (this.loading) throw new Error(`start('${sceneId}'): another scene is still loading; await world.ready() first`);
+    this.load(sceneId, params);
+    await this.ready();
+  }
+
+  /** Resolve quando nenhuma cena estiver carregando. */
+  async ready(): Promise<void> {
+    while (this.loading) await this.loading;
+    if (this.loadError) throw this.loadError;
+  }
+
+  private requestScene(id: string, params: unknown, delay: Delay | undefined): void {
+    if (!(id in this.scenes)) throw new Error(`scene '${id}' does not exist (known: ${Object.keys(this.scenes).join(', ') || 'none'})`);
+    if (this.nextScene) throw new Error(`scene change to '${id}' requested, but a change to '${this.nextScene.id}' is already pending`);
+    const ticks = !delay ? 0 : 'ticks' in delay ? delay.ticks : Math.round(delay.seconds * this.tickRate);
+    if (!Number.isInteger(ticks) || ticks < 0) throw new Error(`scene delay must be a non-negative number of ticks, got ${ticks}`);
+    this.nextScene = { id, params: structuredClone(params), atFrame: this._frame + ticks };
+  }
+
+  private load(id: string, params: unknown): void {
+    const def = this.scenes[id];
+    if (!def) throw new Error(`scene '${id}' does not exist (known: ${Object.keys(this.scenes).join(', ') || 'none'})`);
+    // Trocar de cena destrói entidades, estados, systems e listeners da cena anterior.
+    this.entities.clear();
+    this.states.clear();
+    this.systems = [];
+    this.listeners = [];
+    this.handlers = new Map();
+    this.schedule = new Map();
+    this.lastRun.clear();
+    this.cursors.clear();
+    this._paused = false;
+    this.nextScene = null;
+    this.loadError = null;
+    this.current = { id, def, params };
+    const where = `scene '${id}'${def.source ? ` (${def.source})` : ''}`;
+    try {
+      this.addSystems([...def.systems]);
+      this.addListeners([...def.listeners]);
+    } catch (err) {
+      throw new Error(`${where}: ${(err as Error).message}`, { cause: err });
+    }
+    const result = def.setup?.({
+      world: this,
+      spawn: (eid, comps, o) => this.spawn(eid, comps, o),
+      params,
+      random: systemRandom(this.seed, `scene:${id}`, this._frame),
+    });
+    if (result instanceof Promise) {
+      // Falha fica guardada: ready() e o próximo step() a relançam, em vez de seguir com a cena pela metade.
+      this.loading = result.then(
+        () => { this.loading = null; },
+        (err: Error) => { this.loading = null; this.loadError = new Error(`${where}: setup failed: ${err.message}`, { cause: err }); },
+      );
+    }
   }
 
   get frame(): number {
@@ -138,6 +256,8 @@ export class World {
     const next = [...this.systems, ...systems];
     this.schedule = orderSystems(next); // valida tudo antes de aceitar
     this.systems = next;
+    // System novo não lê eventos anteriores à sua chegada.
+    for (const s of systems) this.cursors.set(s.id, this.seq);
   }
 
   /** Listeners rodam no fim do stage, nesta ordem (lista), e na ordem dos `on(...)` de cada um. */
@@ -165,18 +285,22 @@ export class World {
 
   // ---------- entidades ----------
 
-  spawn(id: EntityId, components: ComponentInit<any>[], opts: { hidden?: boolean } = {}): void {
-    if (!ENTITY_ID.test(id)) throw new Error(`entity id must be a non-empty string without spaces, got '${id}'`);
-    if (this.entities.has(id) || this.pending?.some((c) => c.kind === 'spawn' && c.id === id)) throw new Error(`entity '${id}' already exists`);
+  /** `components` pode ser a saída de um prefab: os filhos dele viram `id/nome`. */
+  spawn(id: EntityId, components: ComponentInit<any>[] | PrefabOutput, opts: { hidden?: boolean; scope?: StateDef } = {}): void {
+    const fail = (msg: string) => { const at = callSite(); throw new Error(`${msg}${at ? ` (at ${at})` : ''}`); };
+    if (!ENTITY_ID.test(id)) fail(`entity id must be a non-empty string without spaces, got '${id}'`);
+    if (this.entities.has(id) || this.pending?.some((c) => c.kind === 'spawn' && c.id === id)) fail(`entity '${id}' already exists`);
     const slash = id.lastIndexOf('/');
     const parent = id.slice(0, slash);
-    if (slash > 0 && !this.entities.has(parent) && !this.pending?.some((c) => c.kind === 'spawn' && c.id === parent)) throw new Error(`entity '${id}': parent '${parent}' does not exist`);
+    if (slash > 0 && !this.entities.has(parent) && !this.pending?.some((c) => c.kind === 'spawn' && c.id === parent)) fail(`entity '${id}': parent '${parent}' does not exist`);
     const seen = new Set<string>();
     for (const init of components) {
-      if (seen.has(init.component.id)) throw new Error(`entity '${id}': component ${init.component.id} given twice`);
+      if (seen.has(init.component.id)) fail(`entity '${id}': component ${init.component.id} given twice`);
       seen.add(init.component.id);
     }
-    this.command({ kind: 'spawn', id, components, hidden: opts.hidden ?? false });
+    this.command({ kind: 'spawn', id, components: [...components], hidden: opts.hidden ?? false, scope: opts.scope?.id });
+    const children = (components as PrefabOutput).children;
+    for (const [name, comps] of Object.entries(children ?? {})) this.spawn(`${id}/${name}`, comps, opts.scope ? { scope: opts.scope } : {});
   }
 
   despawn(id: EntityId): void {
@@ -208,11 +332,15 @@ export class World {
   step(frames = 1): number {
     if (!Number.isInteger(frames) || frames < 0) throw new RangeError(`frames must be a non-negative integer, got ${frames}`);
     for (let i = 0; i < frames; i++) {
+      if (this.loadError) throw this.loadError;
+      if (this.loading) throw new Error(`scene '${this.current?.id}' is still loading; await world.ready() before stepping`);
       for (const stage of TICK_STAGES) {
         if (this._paused && stage !== 'update') continue;
         this.runStage(stage);
       }
       this._frame++;
+      // Troca de cena: fim do tick, nunca no meio de um stage.
+      if (this.nextScene && this.nextScene.atFrame < this._frame) this.load(this.nextScene.id, this.nextScene.params);
     }
     return this._frame;
   }
@@ -223,6 +351,7 @@ export class World {
     try {
       for (const system of this.schedule.get(stage) ?? []) {
         if (!this.due(system)) continue;
+        if (system.when.some((s) => !this.states.has(s.id))) continue;
         const last = this.lastRun.get(system.id) ?? -1;
         // events.read entrega o que foi emitido entre a execução anterior e o início desta.
         const from = this.cursors.get(system.id) ?? 0;
@@ -238,6 +367,8 @@ export class World {
             },
           },
           emit: (event, payload) => this.emit(event, payload),
+          scene: this.sceneControl,
+          state: this.stateControl,
           time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt, sinceLastRun: (this._frame - last) * this.dt },
           random: systemRandom(this.seed, system.id, this._frame),
         };
@@ -297,12 +428,7 @@ export class World {
         if (!random) randoms.set(listener, (random = systemRandom(this.seed, listener, this._frame)));
         this.emitter = { by: listener, depth: ev.depth + 1, chain: ev.chain };
         try {
-          handler(structuredClone(ev.payload), {
-            world: this,
-            emit: (event, payload) => this.emit(event, payload),
-            time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt },
-            random,
-          });
+          handler(structuredClone(ev.payload), this.listenerContext(random));
         } catch (err) {
           throw new Error(`listener '${listener}' on '${ev.name}' (${stage}, tick ${this._frame}) failed: ${(err as Error).message}`, { cause: err });
         } finally {
@@ -311,6 +437,17 @@ export class World {
         ev.heardBy.push(listener);
       }
     }
+  }
+
+  private listenerContext(random: SeededRandom): ListenerContext {
+    return {
+      world: this,
+      scene: this.sceneControl,
+      state: this.stateControl,
+      emit: (event, payload) => this.emit(event, payload),
+      time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt },
+      random,
+    };
   }
 
   /** Descarta eventos fora da janela, mas nunca um que algum system ainda não leu. */
@@ -346,7 +483,7 @@ export class World {
     }
     const since = opts.sinceFrame ?? 0;
     const events = this.eventLog.filter((e) => e.frame >= since).map(({ frame, name, payload, by, heardBy }) => ({ frame, name, payload, by, heardBy }));
-    return structuredClone({ frame: this._frame, simTimeMs: (this._frame * 1000) / this.tickRate, entities, hidden, events });
+    return structuredClone({ frame: this._frame, simTimeMs: (this._frame * 1000) / this.tickRate, scene: this.current?.id ?? null, states: [...this.states.keys()], entities, hidden, events });
   }
 
   /**
@@ -354,8 +491,8 @@ export class World {
    * de spawn, componentes em ordem de inclusão, campos na ordem do schema.
    */
   hash(): string {
-    const { frame, entities, hidden } = this.observe(); // eventos ficam fora: o hash é de estado
-    return fnv1a(JSON.stringify({ frame, entities, hidden })).toString(16).padStart(8, '0');
+    const { frame, scene, states, entities, hidden } = this.observe(); // eventos ficam fora: o hash é de estado
+    return fnv1a(JSON.stringify({ frame, scene, states, entities, hidden })).toString(16).padStart(8, '0');
   }
 
   // ---------- interno ----------
@@ -369,7 +506,18 @@ export class World {
     switch (c.kind) {
       case 'spawn': {
         const components = new Map(c.components.map((init) => [init.component.id, { def: init.component, value: structuredClone(init.value) }]));
-        this.entities.set(c.id, { components, hidden: c.hidden });
+        this.entities.set(c.id, { components, hidden: c.hidden, scope: c.scope });
+        return;
+      }
+      case 'enter': {
+        this.states.set(c.state.id, c.state);
+        c.state.onEnter?.(this.listenerContext(systemRandom(this.seed, `state:${c.state.id}`, this._frame)));
+        return;
+      }
+      case 'exit': {
+        this.states.delete(c.state.id);
+        for (const [id, e] of [...this.entities]) if (e.scope === c.state.id && this.entities.has(id)) this.apply({ kind: 'despawn', id });
+        c.state.onExit?.(this.listenerContext(systemRandom(this.seed, `state:${c.state.id}`, this._frame)));
         return;
       }
       case 'despawn': {

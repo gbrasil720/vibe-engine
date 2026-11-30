@@ -320,15 +320,24 @@ interface Observation {
   - `observe({ sinceFrame })` traz `events` com `frame`, `name`, `payload`, `by` (quem emitiu) e `heardBy` (quem ouviu);
   - janela de retenção (`eventRetentionTicks`, padrão 600), mas evento ainda não lido por algum system nunca sai;
   - o hash continua só de estado: eventos não entram.
+- **Cenas, prefabs e estados (#13):**
+  - `definePrefab(id, params => componentes | { components, children })` devolve um array de componentes (dá para compor com `...`), com os filhos e a origem (`prefab: { id, params }`) anexados. Os filhos viram `pai/nome` no spawn;
+  - `defineScene({ systems, listeners, next, setup })` e `new World({ scenes: { 'level-1': ... } })`. Enquanto a descoberta por sufixo (#57) não existe, o id vem da chave;
+  - `await world.start(id, params)` roda o `setup`, que pode ser async, antes do primeiro tick;
+  - `ctx.scene` (`id`, `next`, `params`, `go(id, { params, delay })`, `restart({ delay })`): a troca acontece no fim do tick e destrói entidades, estados, systems e listeners da cena anterior. Duas trocas no mesmo tick é erro. Se o `setup` da nova cena for async, `step` exige `await world.ready()`, e uma falha nele trava o world em vez de seguir com a cena pela metade;
+  - `defineState(id, { onEnter, onExit })`, `ctx.state.enter/exit/active`: aplicados no fim do stage. `spawn(id, comps, { scope: Estado })` some quando o estado sai, e `when: [Estado]` no system faz ele só rodar com o estado ativo;
+  - snapshot e hash passam a incluir `scene` e `states`;
+  - erros de cena citam a cena e o arquivo; id duplicado aponta a linha do `spawn` (`(at test/scene.test.ts:96)`).
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
-- `ctx` ainda não tem `input`/`inputOf` (#14), `resource` (#55), `scene` (#13), `local`, `metrics` nem `app`.
+- `ctx` ainda não tem `input`/`inputOf` (#14), `resource` (#55), `local`, `metrics` nem `app`.
 - O stage `render` é aceito na definição, mas não roda: não há renderer (#18).
 - Também não há passo de física entre os stages (#18), nem `world.ensure`.
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
 - `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).
-- Eventos emitidos pela engine (física, input, UI) ainda não existem; hoje só systems e listeners emitem. O `world.addListeners` vira `listeners:` da cena na #13.
+- Eventos emitidos pela engine (física, input, UI) ainda não existem; hoje só systems e listeners emitem. Os hooks `onEnter`/`onExit` de estado não podem emitir.
+- Cena ainda não tem `preload` de assets (#15) nem `resources` (#55).
 
 ## 17. Ficou para depois
 
