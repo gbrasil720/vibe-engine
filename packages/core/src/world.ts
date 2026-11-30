@@ -58,6 +58,15 @@ export interface ListenerContext {
   random: SeededRandom;
 }
 
+/**
+ * Passo de física plugável (RFC-001 §13): roda entre fixedUpdate e postPhysics,
+ * só no tick fixo, e pode emitir eventos (contatos) e fazer comandos estruturais.
+ */
+export interface PhysicsStep {
+  readonly id: string;
+  step(ctx: { world: World; dt: number; emit<P>(event: EventDef<P>, payload: P): void }): void;
+}
+
 export interface SystemContext {
   world: World;
   entities: EntityRef[];
@@ -151,6 +160,7 @@ export class World {
   private loading: Promise<void> | null = null;
   private loadError: Error | null = null;
   private poison: { error: Error; frame: number } | null = null;
+  private physics: PhysicsStep | null = null;
   private readonly states = new Map<string, StateDef>();
   readonly sceneControl: SceneControl;
   private readonly inputBuffer: InputBuffer | null;
@@ -287,6 +297,12 @@ export class World {
     this._paused = false;
   }
 
+  /** Liga o adapter de física. Um por world. */
+  setPhysics(physics: PhysicsStep): void {
+    if (this.physics) throw new Error(`physics already set ('${this.physics.id}')`);
+    this.physics = physics;
+  }
+
   addSystems(systems: SystemDef[]): void {
     const next = [...this.systems, ...systems];
     this.schedule = orderSystems(next); // valida tudo antes de aceitar
@@ -386,6 +402,7 @@ export class World {
     for (const stage of TICK_STAGES) {
       if (this._paused && stage !== 'update') continue;
       this.runStage(stage);
+      if (stage === 'fixedUpdate' && this.physics) this.runPhysics(this.physics);
     }
     this._frame++;
     // Troca de cena: fim do tick, nunca no meio de um stage.
@@ -467,7 +484,7 @@ export class World {
     this.stageEvents.push(record);
   }
 
-  private runListeners(stage: Stage): void {
+  private runListeners(stage: Stage | 'physics'): void {
     const queue = this.stageEvents!;
     const randoms = new Map<string, SeededRandom>();
     // A fila cresce se listeners emitirem: eles são tratados na mesma passada.
@@ -513,6 +530,30 @@ export class World {
     let drop = 0;
     while (drop < this.eventLog.length && this.eventLog[drop]!.frame < oldestFrame && this.eventLog[drop]!.seq <= unread) drop++;
     if (drop > 0) this.eventLog.splice(0, drop);
+  }
+
+  /** Física como um "stage" próprio: eventos de contato passam pelos listeners e comandos são aplicados no fim. */
+  private runPhysics(physics: PhysicsStep): void {
+    this.pending = [];
+    this.stageEvents = [];
+    try {
+      this.emitter = { by: physics.id, depth: 0, chain: [] };
+      try {
+        physics.step({ world: this, dt: this.dt, emit: (event, payload) => this.emit(event, payload) });
+      } catch (err) {
+        throw new Error(`physics '${physics.id}' (tick ${this._frame}) failed: ${(err as Error).message}`, { cause: err });
+      } finally {
+        this.emitter = null;
+      }
+      this.runListeners('physics');
+      const commands = this.pending;
+      this.pending = null;
+      for (const c of commands) this.apply(c);
+    } finally {
+      this.pending = null;
+      this.stageEvents = null;
+      this.emitter = null;
+    }
   }
 
   private due(system: SystemDef): boolean {
