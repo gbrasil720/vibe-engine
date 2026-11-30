@@ -191,3 +191,34 @@ test('tilemapFromGrid: autotile by neighbors, fixed frames by name, collision la
   assert.deepEqual(solidRuns(tm), [{ cx: 2, cy: 0, length: 2 }, { cx: 0, cy: 1, length: 3 }, { cx: 0, cy: 2, length: 3 }]);
   assert.throws(() => tilemapFromGrid(m, { tileset: 'x', tileWidth: 18, layers: { d: { match: ['grass', 'plank'], tiles: { grass: 1 } } } }), /no tile for '=' \(plank\) at row 0 col 2/);
 });
+
+test('solidOutline: only solid/empty borders, straight runs merged, corners shared (like a composite collider)', async () => {
+  const { solidOutline } = await import('@vibe-engine/2d');
+  const grid = (rows: string[]) => ({ tileset: '', tileWidth: 16, tileHeight: 16, width: rows[0]!.length, height: rows.length, layers: [{ name: 'g', tiles: rows.join('').split('').map((c) => (c === '#' ? 1 : -1)), collides: true, z: 0 }], version: 0 });
+  const block = solidOutline(grid(['##', '##']));
+  assert.equal(block.segments.length, 4, 'a 2×2 block is 4 edges, no inner seams');
+  assert.equal(block.vertices.length, 4, 'corners are shared');
+  const l = solidOutline(grid(['#..', '#..', '###']));
+  assert.equal(l.segments.length, 6, 'an L shape is 6 edges');
+  assert.equal(solidOutline(grid(['...'])).segments.length, 0);
+});
+
+test('tilemap: sliding down a tall wall while pushing into it never snags on the seams between rows', async () => {
+  const { Tilemap } = await import('@vibe-engine/2d');
+  const rows = 14;
+  const tiles: number[] = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < 6; x++) tiles.push(x === 0 || y === rows - 1 ? 1 : -1); // parede à esquerda, chão embaixo
+  const w = new World({ input: controls });
+  w.setPhysics(await createPhysics2D({ gravity: { x: 0, y: 900 } }));
+  w.spawn('level', [Transform2D({ x: 0, y: 0 }), Tilemap({ tileset: '', tileWidth: 16, tileHeight: 16, width: 6, height: rows, layers: [{ name: 'g', tiles, collides: true, z: 0 }], version: 0 })]);
+  w.spawn('box', [Transform2D({ x: 23, y: 20 }), RigidBody2D({ lockRotation: true }), Collider2D.box({ width: 14, height: 18, friction: 0 })]);
+  let prevVy = 0;
+  for (let i = 0; i < 25; i++) {
+    w.entity('box').write(RigidBody2D).velocity.x = -120; // empurrando contra a parede
+    w.step(1);
+    const vy = w.entity('box').read(RigidBody2D).velocity.y;
+    assert.ok(vy >= prevVy - 0.5, `tick ${i}: falling speed dropped from ${prevVy.toFixed(1)} to ${vy.toFixed(1)} (snagged on a seam)`);
+    prevVy = vy;
+  }
+  assert.ok(w.entity('box').read(Transform2D).y > 85, 'kept falling along the wall (~78 px in 25 ticks)');
+});

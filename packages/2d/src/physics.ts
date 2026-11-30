@@ -4,7 +4,19 @@
  */
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import type { PhysicsStep, World } from '@vibe-engine/core';
-import { Collider2D, CollisionEnter, CollisionExit, Grounded, RigidBody2D, Tilemap, Transform2D, TriggerEnter, TriggerExit, solidRuns } from './components.ts';
+import { Collider2D, CollisionEnter, CollisionExit, Grounded, RigidBody2D, Tilemap, Transform2D, TriggerEnter, TriggerExit, solidOutline, solidRuns } from './components.ts';
+
+/**
+ * Grupos de colisão (membros << 16 | filtro). Corpos sólidos batem no contorno do tilemap;
+ * triggers enxergam o preenchimento; um não vê o "outro" lado do tilemap.
+ */
+const SOLID = 1, TRIGGER = 2, TILE_FILL = 4, TILE_EDGE = 8;
+const GROUPS = {
+  solid: (SOLID << 16) | (SOLID | TRIGGER | TILE_EDGE),
+  trigger: (TRIGGER << 16) | (SOLID | TRIGGER | TILE_FILL),
+  tileFill: (TILE_FILL << 16) | TRIGGER,
+  tileEdge: (TILE_EDGE << 16) | SOLID,
+};
 
 export interface Physics2DOptions {
   /** px/s². Padrão: 980 para baixo (y cresce para baixo). */
@@ -72,7 +84,8 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
       .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setDensity(col.density).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS)
       // Sensores também detectam corpos fixos/cinemáticos (moeda parada × plataforma móvel).
-      .setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.DEFAULT | RAPIER.ActiveCollisionTypes.KINEMATIC_FIXED | RAPIER.ActiveCollisionTypes.KINEMATIC_KINEMATIC);
+      .setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.DEFAULT | RAPIER.ActiveCollisionTypes.KINEMATIC_FIXED | RAPIER.ActiveCollisionTypes.KINEMATIC_KINEMATIC)
+      .setCollisionGroups(col.trigger ? GROUPS.trigger : GROUPS.solid);
     const collider = rapier.createCollider(shape, body);
     owner.set(collider.handle, id);
     tracked.set(id, { body, collider, colliderKey: JSON.stringify(col), bodyKey: JSON.stringify([type, rb?.gravityScale, rb?.lockRotation, rb?.ccd]), written: { x: tr.x, y: tr.y, rotation: tr.rotation } });
@@ -119,13 +132,22 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
         if (maps.get(e.id)?.key === key) continue;
         removeMap(e.id);
         const body = rapier.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(tr.x / ppm, tr.y / ppm));
+        // Corpos colidem com o contorno (sem emendas entre tiles: nada de enroscar em parede ou borda).
+        const outline = solidOutline(tm);
+        if (outline.segments.length) {
+          const verts = new Float32Array(outline.vertices.flatMap((p) => [(p.x * tm.tileWidth) / ppm, (p.y * tm.tileHeight) / ppm]));
+          const desc = RAPIER.ColliderDesc.polyline(verts, new Uint32Array(outline.segments.flat()), RAPIER.PolylineFlags.ORIENTED)
+            .setFriction(0.5).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+            .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(GROUPS.tileEdge);
+          owner.set(rapier.createCollider(desc, body).handle, e.id);
+        }
+        // Triggers (balas, sensores) enxergam o preenchimento em caixas: segmento não tem espessura e bala rápida passaria entre ticks.
         for (const run of solidRuns(tm)) {
           const w = (run.length * tm.tileWidth) / 2;
           const h = tm.tileHeight / 2;
           const desc = RAPIER.ColliderDesc.cuboid(w / ppm, h / ppm)
             .setTranslation((run.cx * tm.tileWidth + w) / ppm, (run.cy * tm.tileHeight + h) / ppm)
-            .setFriction(0.5).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
-            .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+            .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(GROUPS.tileFill);
           owner.set(rapier.createCollider(desc, body).handle, e.id);
         }
         maps.set(e.id, { body, key });

@@ -123,6 +123,53 @@ export function solidRuns(map: typeof Tilemap.Type): Array<{ cx: number; cy: num
   return runs;
 }
 
+/**
+ * Contorno das áreas sólidas do tilemap (como o Composite Collider da Unity, modo Outlines):
+ * só as bordas entre sólido e vazio, com trechos retos unidos e vértices compartilhados
+ * nos cantos. Em unidades de tile. Cada segmento vai de `a` para `b` com o vazio à direita
+ * da direção no referencial do Rapier, como pede a polyline orientada.
+ */
+export function solidOutline(map: typeof Tilemap.Type): { vertices: Array<{ x: number; y: number }>; segments: Array<[number, number]> } {
+  const solid = map.layers.filter((l) => l.collides);
+  const at = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < map.width && cy < map.height && solid.some((l) => (l.tiles[cy * map.width + cx] ?? -1) >= 0);
+  const vertices: Array<{ x: number; y: number }> = [];
+  const index = new Map<string, number>();
+  const v = (x: number, y: number) => {
+    const k = `${x},${y}`;
+    if (!index.has(k)) { index.set(k, vertices.length); vertices.push({ x, y }); }
+    return index.get(k)!;
+  };
+  const segments: Array<[number, number]> = [];
+  // Horizontais: linha y entre a célula de cima (y-1) e a de baixo (y). Trechos seguidos com o mesmo lado sólido viram um.
+  for (let y = 0; y <= map.height; y++) {
+    let start = -1;
+    let side = 0;
+    for (let x = 0; x <= map.width; x++) {
+      const s = x < map.width ? (at(x, y) && !at(x, y - 1) ? 1 : at(x, y - 1) && !at(x, y) ? -1 : 0) : 0;
+      if (s !== side) {
+        if (side === 1) segments.push([v(start, y), v(x, y)]); // sólido embaixo: vai para +x
+        if (side === -1) segments.push([v(x, y), v(start, y)]); // sólido em cima: vai para -x
+        start = x;
+        side = s;
+      }
+    }
+  }
+  for (let x = 0; x <= map.width; x++) {
+    let start = -1;
+    let side = 0;
+    for (let y = 0; y <= map.height; y++) {
+      const s = y < map.height ? (at(x, y) && !at(x - 1, y) ? 1 : at(x - 1, y) && !at(x, y) ? -1 : 0) : 0;
+      if (s !== side) {
+        if (side === 1) segments.push([v(x, y), v(x, start)]); // sólido à direita: vai para -y
+        if (side === -1) segments.push([v(x, start), v(x, y)]); // sólido à esquerda: vai para +y
+        start = y;
+        side = s;
+      }
+    }
+  }
+  return { vertices, segments };
+}
+
 /** Câmera 2D. A primeira entidade com Camera2D é a câmera ativa. */
 export const Camera2D = defineComponent('Camera2D', {
   follow: t.entity({ doc: 'entidade seguida (o centro da tela vai até o Transform2D dela)' }),
