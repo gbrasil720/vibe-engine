@@ -510,7 +510,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 ### Next tasks (Phase 1)
 
 **Core**
-- [ ] [#12](https://github.com/sergiobanhos/vibe-engine/issues/12) ECS: components with `t.*` schema, systems with stages, fixed-tick scheduler
+- [x] [#12](https://github.com/sergiobanhos/vibe-engine/issues/12) ECS: components with `t.*` schema, systems with stages, fixed-tick scheduler
 - [ ] [#64](https://github.com/sergiobanhos/vibe-engine/issues/64) Colocated behavior on components (sugar over systems)
 - [ ] [#54](https://github.com/sergiobanhos/vibe-engine/issues/54) Typed events and listeners
 - [ ] [#13](https://github.com/sergiobanhos/vibe-engine/issues/13) TypeScript scenes and prefabs with stable ids
