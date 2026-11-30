@@ -224,6 +224,9 @@ importers:
       '@vibe-engine/2d':
         specifier: workspace:*
         version: link:../2d
+      '@vibe-engine/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@vibe-engine/renderer-2d':
         specifier: workspace:*
         version: link:../renderer-2d

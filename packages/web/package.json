@@ -4,14 +4,19 @@
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "demo": "vite demo" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "demo": "vite demo"
+  },
   "dependencies": {
     "@vibe-engine/core": "workspace:*"
   },
   "devDependencies": {
     "@vibe-engine/2d": "workspace:*",
     "@vibe-engine/renderer-2d": "workspace:*",
-    "vite": "8.4.0"
+    "vite": "8.4.0",
+    "@vibe-engine/cli": "workspace:*"
   }
 }
