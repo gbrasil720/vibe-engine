@@ -529,6 +529,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 
 **2D**
 - [x] [#18](https://github.com/sergiobanhos/vibe-engine/issues/18) renderer-2d and physics-2d adapters
+- [x] [#111](https://github.com/sergiobanhos/vibe-engine/issues/111) Text maps (`defineMap`, 2D now, 3D layers) and `vibe map`
 - [x] [#60](https://github.com/sergiobanhos/vibe-engine/issues/60) Tilemap, 2D camera, animated spritesheet
 - [x] [#19](https://github.com/sergiobanhos/vibe-engine/issues/19) 2D template
 - [x] [#20](https://github.com/sergiobanhos/vibe-engine/issues/20) 2D headless smoke test
