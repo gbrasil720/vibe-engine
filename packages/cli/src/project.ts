@@ -3,17 +3,30 @@
  * `src/`. Cenas, componentes, eventos, saves e resources são registrados sem
  * lista manual; systems, listeners e prefabs só existem se uma cena importar.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { World, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig } from '@vibe-engine/core';
+import { World, assetIdOf, assetKindOf, type AssetKind, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig } from '@vibe-engine/core';
 import { CliError } from './registry.ts';
 import { withSource } from './source.ts';
 
 export const CONFIG_FILE = 'vibe.config.ts';
 
 interface Found<T> { id: string; file: string; def: T }
+
+export interface AssetEntry {
+  id: string;
+  kind: AssetKind;
+  file: string;
+  bytes: number;
+  /** sha256 do conteúdo, 12 primeiros hex (o build usa para o nome com hash). */
+  hash: string;
+  /** Imagens: dimensões lidas do arquivo. */
+  width?: number;
+  height?: number;
+}
 
 export interface Project {
   root: string;
@@ -24,6 +37,7 @@ export interface Project {
   events: Found<{ id: string }>[];
   saves: Found<{ id: string }>[];
   resources: Found<{ id: string }>[];
+  assets: AssetEntry[];
 }
 
 /** Sufixos descobertos automaticamente. */
@@ -34,7 +48,8 @@ export const PROJECT_ERRORS: Record<string, string> = {
   'config-invalid': `${CONFIG_FILE} failed to load, has no default export or is invalid`,
   'module-failed': 'a discovered file (*.scene.ts, *.component.ts...) threw while loading',
   'scene-invalid': 'a *.scene.ts does not `export default defineScene(...)`',
-  'duplicate-id': 'two files define the same scene, component, event, save or resource id',
+  'duplicate-id': 'two files define the same scene, component, event, save, resource or asset id',
+  'asset-invalid': 'a file under assets/ has a bad name or is not a valid PNG/JPEG/WebP/GLB/glTF',
 };
 
 export async function loadProject(root: string): Promise<Project> {
@@ -52,7 +67,7 @@ export async function loadProject(root: string): Promise<Project> {
     input = { file: relative(root, file), def };
   }
 
-  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [] };
+  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [], assets: scanAssets(root) };
   const files = existsSync(join(root, 'src')) ? walk(join(root, 'src')) : [];
   for (const file of files) {
     const kind = AUTO.find((k) => file.endsWith(`.${k}.ts`));
@@ -81,7 +96,8 @@ export async function loadProject(root: string): Promise<Project> {
 /** Monta o World do projeto: tickRate, input, cenas e o adapter de física da dimensão. */
 export async function createWorld(project: Project, seed: number): Promise<World> {
   const { config, root } = project;
-  const world = new World({ seed, tickRate: config.tickRate ?? 60, ...(project.input ? { input: project.input.def } : {}), scenes: Object.fromEntries(project.scenes.map((s) => [s.id, s.def])) });
+  const assets = Object.fromEntries(project.assets.map((a) => [a.id, a.kind]));
+  const world = new World({ seed, assets, tickRate: config.tickRate ?? 60, ...(project.input ? { input: project.input.def } : {}), scenes: Object.fromEntries(project.scenes.map((s) => [s.id, s.def])) });
   if (config.physics !== false) world.setPhysics(await physicsFor(config, root));
   return world;
 }
@@ -141,4 +157,55 @@ export async function openScene(root: string, opts: { scene?: string; seed?: num
   if (!scene) throw new CliError('scene-not-found', 'the project has no scenes', { hint: 'add a src/<id>.scene.ts' });
   await world.start(scene);
   return world;
+}
+
+/** Catálogo de `assets/`: id = caminho sem extensão, formato conferido pela assinatura do arquivo. */
+export function scanAssets(root: string): AssetEntry[] {
+  const dir = join(root, 'assets');
+  if (!existsSync(dir)) return [];
+  const out: AssetEntry[] = [];
+  const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((e) => (e.name.startsWith('.') ? [] : e.isDirectory() ? files(join(d, e.name)) : [join(d, e.name)]));
+  for (const path of files(dir)) {
+    const rel = relative(dir, path);
+    const kind = assetKindOf(rel);
+    if (!kind) continue;
+    const file = relative(root, path);
+    let id: string;
+    try {
+      id = assetIdOf(rel);
+    } catch (err) {
+      throw new CliError('asset-invalid', (err as Error).message, { source: file, hint: 'rename the file' });
+    }
+    const data = readFileSync(path);
+    const problem = formatProblem(kind, rel, data);
+    if (problem) throw new CliError('asset-invalid', `${file}: ${problem}`, { source: file, expected: `a valid ${rel.split('.').pop()} file` });
+    const other = out.find((a) => a.id === id);
+    if (other) throw new CliError('duplicate-id', `asset id '${id}' comes from two files`, { detail: { kind: 'asset', id, files: [other.file, file] }, source: file, hint: 'keep one of them; the id ignores the extension' });
+    out.push({ id, kind, file, bytes: data.length, hash: createHash('sha256').update(data).digest('hex').slice(0, 12), ...imageSize(rel, data) });
+  }
+  return out;
+}
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Confere a assinatura dos formatos que a engine carrega; outros tipos passam. */
+function formatProblem(kind: AssetKind, rel: string, data: Buffer): string | null {
+  const ext = rel.split('.').pop()!.toLowerCase();
+  if (ext === 'png' && !data.subarray(0, 8).equals(PNG)) return 'not a PNG (bad signature)';
+  if ((ext === 'jpg' || ext === 'jpeg') && !(data[0] === 0xff && data[1] === 0xd8)) return 'not a JPEG (bad signature)';
+  if (ext === 'webp' && !(data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP')) return 'not a WebP (bad signature)';
+  if (ext === 'glb') {
+    if (data.length < 12 || data.toString('ascii', 0, 4) !== 'glTF') return "not a GLB (missing 'glTF' magic)";
+    if (data.readUInt32LE(4) !== 2) return `GLB version ${data.readUInt32LE(4)}, expected 2`;
+    if (data.readUInt32LE(8) !== data.length) return `GLB header says ${data.readUInt32LE(8)} bytes, file has ${data.length} (truncated?)`;
+  }
+  if (ext === 'gltf' || kind === 'data' && ext === 'json' || kind === 'tilemap') {
+    try { JSON.parse(data.toString('utf8')); } catch (err) { return `invalid JSON: ${(err as Error).message}`; }
+  }
+  return null;
+}
+
+function imageSize(rel: string, data: Buffer): { width?: number; height?: number } {
+  return rel.toLowerCase().endsWith('.png') ? { width: data.readUInt32BE(16), height: data.readUInt32BE(20) } : {};
 }

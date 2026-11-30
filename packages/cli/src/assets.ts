@@ -1,0 +1,55 @@
+/** `vibe assets` e `vibe check`. */
+import { CliError, defineCommand } from './registry.ts';
+import { PROJECT_ERRORS, createWorld, loadProject, type AssetEntry } from './project.ts';
+import { withSource } from './source.ts';
+
+export const assets = defineCommand<{ assets: AssetEntry[] }>({
+  name: 'assets',
+  summary: 'List the assets under assets/: id (path without extension), kind, file, size, hash, image size',
+  flags: { kind: { type: 'string', doc: 'only this kind: image, model, audio, font, data, tilemap' } },
+  output: { assets: 'id, kind, file, bytes, hash, width/height for images' },
+  errors: { ...PROJECT_ERRORS },
+  async run({ flags, io }) {
+    const p = await loadProject(io.cwd);
+    return { assets: flags.kind ? p.assets.filter((a) => a.kind === flags.kind) : p.assets };
+  },
+  human({ assets }) {
+    if (assets.length === 0) return 'no assets (put files under assets/)';
+    return assets.map((a) => `${a.id.padEnd(28)} ${a.kind.padEnd(7)} ${String(a.bytes).padStart(7)} B${a.width ? `  ${a.width}x${a.height}` : ''}  ${a.hash}`).join('\n');
+  },
+});
+
+interface Problem { code: string; message: string; scene?: string; source?: string }
+
+export const check = defineCommand<{ ok: true; scenes: number; assets: number }>({
+  name: 'check',
+  summary: 'Load the project and every scene (setup + first tick) and report every problem: discovery, assets, ids, setup errors',
+  flags: {},
+  output: { ok: 'true when there are no problems', scenes: 'scenes checked', assets: 'assets in the catalog' },
+  errors: { ...PROJECT_ERRORS, 'check-failed': 'one or more scenes failed; detail.problems lists each with scene and source' },
+  async run({ io }) {
+    const project = await loadProject(io.cwd); // problema de projeto: um erro só, com o código dele
+    const problems: Problem[] = [];
+    for (const scene of project.scenes) {
+      try {
+        const world = await createWorld(project, 1);
+        await world.start(scene.id);
+        world.step(1);
+      } catch (err) {
+        const e = err as Error;
+        problems.push({ code: e instanceof CliError ? e.code : 'scene-failed', message: e.message, scene: scene.id, ...withSource(e, io.cwd) });
+      }
+    }
+    if (problems.length) {
+      throw new CliError('check-failed', `${problems.length} problem${problems.length > 1 ? 's' : ''} in ${project.scenes.length} scenes`, {
+        detail: { problems },
+        source: problems[0]!.source ?? '',
+        hint: problems.map((p) => `${p.scene}: ${p.message}`).join(' | '),
+      });
+    }
+    return { ok: true, scenes: project.scenes.length, assets: project.assets.length };
+  },
+  human(o) {
+    return `ok · ${o.scenes} scenes · ${o.assets} assets`;
+  },
+});

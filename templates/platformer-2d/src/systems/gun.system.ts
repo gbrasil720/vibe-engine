@@ -36,7 +36,7 @@ export const GunControl = defineSystem('gun.control', {
       const id = `bullet-${gun.shots}`;
       world.spawn(id, [
         Transform2D({ x: t.x + dir.x * 10, y: t.y + dir.y * 10 }),
-        Sprite({ asset: 'bullet', layer: 4 }),
+        Sprite({ asset: 'sprites/bullet', layer: 4 }),
         RigidBody2D({ type: 'kinematic', velocity: { x: dir.x * gun.bulletSpeed, y: dir.y * gun.bulletSpeed } }),
         Collider2D.circle({ radius: 2, trigger: true }),
         Bullet(),

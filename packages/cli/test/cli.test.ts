@@ -77,6 +77,9 @@ test('error codes: project, scene, usage, unknown command', async () => {
     ['fixtures/game', ['run', '--fly'], 'usage', 2],
     ['fixtures/game', ['info', '--component', 'Nope'], 'component-not-found', 1],
     ['fixtures/game', ['dance'], 'unknown-command', 2],
+    ['fixtures/bad-asset', ['assets'], 'asset-invalid', 1],
+    ['fixtures/dup-asset', ['assets'], 'duplicate-id', 1],
+    ['fixtures/missing-asset', ['check'], 'check-failed', 1],
   ];
   for (const [dir, argv, code, exit] of cases) {
     const r = await vibeIn(dir, ...argv, '--json');
@@ -113,7 +116,7 @@ test('info lists what discovery found: scene id = file name, components with sch
 test('help --tree --json describes every command from the registry, with its closed error codes', async () => {
   const tree = await vibe('help', '--tree', '--json');
   assert.equal(tree.code, 0);
-  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['run', 'info', 'help']);
+  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['run', 'info', 'assets', 'check', 'help']);
   const run = tree.json.commands[0];
   assert.equal(run.flags.frames.type, 'number');
   assert.equal(run.flags.json.type, 'boolean');
@@ -122,4 +125,32 @@ test('help --tree --json describes every command from the registry, with its clo
   assert.deepEqual((await vibe('help', 'run', '--json')).json.commands, [run]);
   assert.deepEqual((await vibe('run', '--help', '--json')).json.commands, [run]);
   assert.match((await vibe()).text, /run +Run a scene/);
+});
+
+test('assets lists the catalog: id, kind, size, hash, image size; check passes on a valid project', async () => {
+  const r = await vibe('assets', '--json');
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.json.assets.map((a: { id: string; kind: string }) => [a.id, a.kind]), [['models/box', 'model'], ['sprites/dot', 'image']]);
+  const dot = r.json.assets[1];
+  assert.equal(dot.file, 'assets/sprites/dot.png');
+  assert.equal(dot.width, 4);
+  assert.equal(dot.height, 3);
+  assert.match(dot.hash, /^[0-9a-f]{12}$/);
+  assert.deepEqual((await vibe('assets', '--kind', 'model', '--json')).json.assets.map((a: { id: string }) => a.id), ['models/box']);
+  const ok = await vibe('check', '--json');
+  assert.equal(ok.code, 0, ok.text);
+  assert.deepEqual([ok.json.ok, ok.json.scenes, ok.json.assets], [true, 2, 2]);
+});
+
+test('asset diagnostics point at the file: bad format, duplicate id, missing reference (with line)', async () => {
+  const bad = await vibeIn('fixtures/bad-asset', 'assets', '--json');
+  assert.equal(bad.json.error.source, 'assets/sprites/broken.png');
+  assert.match(bad.json.error.message, /not a PNG/);
+  const dup = await vibeIn('fixtures/dup-asset', 'assets', '--json');
+  assert.deepEqual(dup.json.error.detail.files, ['assets/a.jpg', 'assets/a.png']);
+  const missing = await vibeIn('fixtures/missing-asset', 'check', '--json');
+  const [problem] = missing.json.error.detail.problems;
+  assert.equal(problem.scene, 'level');
+  assert.equal(problem.source, 'src/level.scene.ts:5');
+  assert.match(problem.message, /Icon.image: unknown asset 'sprites\/sign'/);
 });

@@ -10,6 +10,7 @@ import { jsonProblem, type EventDef, type ListenerDef } from './event.ts';
 import { callSite, type SceneDef } from './scene.ts';
 import type { StateDef } from './state.ts';
 import type { PrefabOutput } from './prefab.ts';
+import { assetRefs, type AssetKind } from './schema.ts';
 import { InputBuffer, type InputChange, type InputDef, type InputState, type InputValue } from './input.ts';
 
 /** Jogador desta máquina enquanto não há rede (RFC-004). */
@@ -174,7 +175,11 @@ export class World {
   };
   readonly stateControl: StateControl;
 
-  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number; scenes?: Record<string, SceneDef>; input?: InputDef } = {}) {
+  /** Catálogo de assets do projeto (id → tipo). Sem catálogo, referências a asset não são conferidas. */
+  private readonly assets: Readonly<Record<string, AssetKind>> | null;
+
+  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number; scenes?: Record<string, SceneDef>; input?: InputDef; assets?: Record<string, AssetKind> } = {}) {
+    this.assets = opts.assets ?? null;
     this.tickRate = opts.tickRate ?? 60;
     if (!Number.isInteger(this.tickRate) || this.tickRate <= 0) throw new RangeError(`tickRate must be a positive integer, got ${this.tickRate}`);
     this.seed = opts.seed ?? 1;
@@ -358,6 +363,8 @@ export class World {
     for (const init of components) {
       if (seen.has(init.component.id)) fail(`entity '${id}': component ${init.component.id} given twice`);
       seen.add(init.component.id);
+      const missing = this.missingAsset(init.component, init.value);
+      if (missing) fail(`entity '${id}': ${missing}`);
     }
     this.command({ kind: 'spawn', id, components: [...components], hidden: opts.hidden ?? false, scope: opts.scope?.id });
     const children = (components as PrefabOutput).children;
@@ -461,7 +468,7 @@ export class World {
         if (system.reads.length > 0) this.cursors.set(system.id, until);
         for (const w of this.written) {
           const value = this.entities.get(w.id)?.components.get(w.def.id)?.value;
-          const problem = w.def.check(value);
+          const problem = w.def.check(value) ?? this.missingAsset(w.def, value);
           if (problem) throw new Error(`system '${system.id}' wrote invalid ${w.def.id} on '${w.id}': ${problem}`);
         }
         this.written = null;
@@ -603,6 +610,20 @@ export class World {
 
   // ---------- interno ----------
 
+  /** Mensagem se o valor referencia um asset que não está no catálogo (ou de outro tipo). */
+  private missingAsset(def: ComponentDef<any>, value: unknown): string | null {
+    if (!this.assets) return null;
+    for (const ref of assetRefs(def.fields, value, def.id)) {
+      const kind = this.assets[ref.id];
+      if (kind === ref.kind) continue;
+      if (kind) return `${ref.path}: asset '${ref.id}' is a ${kind}, expected ${ref.kind}`;
+      const name = ref.id.split('/').pop()!;
+      const near = Object.keys(this.assets).filter((id) => this.assets![id] === ref.kind && (id.split('/').pop() === name || id.includes(name.slice(0, 4)))).slice(0, 3);
+      return `${ref.path}: unknown asset '${ref.id}'${near.length ? ` (did you mean ${near.map((n) => `'${n}'`).join(', ')}?)` : ''}; assets are files under assets/, id = path without extension`;
+    }
+    return null;
+  }
+
   private command(c: Command): void {
     if (this.pending) this.pending.push(c);
     else this.apply(c);
@@ -668,7 +689,12 @@ export class World {
         world.written?.push({ id, def: c });
         return value;
       },
-      add: (init) => { data(); world.command({ kind: 'add', id, init }); },
+      add: (init) => {
+        data();
+        const missing = world.missingAsset(init.component, init.value);
+        if (missing) throw new Error(`entity '${id}': ${missing}`);
+        world.command({ kind: 'add', id, init });
+      },
       remove: (c) => { data(); world.command({ kind: 'remove', id, component: c.id }); },
       child: (name) => world.entity(`${id}/${name}`),
       spawnChild: (name, components) => world.spawn(`${id}/${name}`, components),

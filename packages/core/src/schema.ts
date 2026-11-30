@@ -27,6 +27,9 @@ export type Infer<F> = F extends Field<infer T> ? T : never;
 export type Fields = Record<string, Field<any>>;
 export type InferFields<S extends Fields> = { [K in keyof S]: Infer<S[K]> };
 
+export type AssetKind = 'image' | 'model' | 'audio' | 'font' | 'data' | 'tilemap';
+export const ASSET_ID = /^[a-z0-9_-]+(\/[a-z0-9_.-]+)*$/;
+
 const describe = (v: unknown) =>
   v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'number' && !Number.isFinite(v) ? String(v) : typeof v === 'object' ? 'object' : `${typeof v} ${JSON.stringify(v)}`;
 
@@ -100,6 +103,14 @@ export const t = {
     field('color', () => '#ffffff', o as never, (v, p) =>
       typeof v === 'string' && /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ? null : `${p}: expected color '#rrggbb' or '#rrggbbaa', got ${describe(v)}`),
 
+  /**
+   * Referência a um asset pelo id lógico (caminho sob `assets/` sem extensão:
+   * `'sprites/coin'`). `''` = nenhum. O world valida contra o catálogo do projeto.
+   */
+  asset: (kind: AssetKind, o: FieldOptions<string> = {}): Field<string> =>
+    field('asset', () => '', { ...o, assetKind: kind } as never, (v, p) =>
+      typeof v === 'string' && (v === '' || ASSET_ID.test(v)) ? null : `${p}: expected an asset id like 'sprites/coin' (path under assets/ without extension), got ${describe(v)}`),
+
   /** Referência a outra entidade, por id. `null` = nenhuma. */
   entity: (o: FieldOptions<string | null> = {}): Field<string | null> =>
     field('entity', () => null, o as never, (v, p) => (v === null || (typeof v === 'string' && v !== '') ? null : `${p}: expected entity id or null, got ${describe(v)}`)),
@@ -155,4 +166,20 @@ export function createFromFields<S extends Fields>(fields: S, input: Partial<Inf
 /** Valida um objeto completo (ex.: depois de um system escrever). */
 export function checkFields(fields: Fields, value: unknown, path: string): string | null {
   return struct(fields).check(value, path);
+}
+
+/** Todas as referências a asset dentro de um valor, com o caminho de cada uma (para validar contra o catálogo). */
+export function assetRefs(fields: Fields, value: unknown, path: string): Array<{ path: string; id: string; kind: AssetKind }> {
+  const out: Array<{ path: string; id: string; kind: AssetKind }> = [];
+  const walk = (f: Field<any>, v: unknown, p: string) => {
+    const o = f.options as Record<string, any>;
+    if (f.kind === 'asset') { if (typeof v === 'string' && v !== '') out.push({ path: p, id: v, kind: o.assetKind }); return; }
+    if (f.kind === 'optional') { if (v !== null) walk(o.inner, v, p); return; }
+    if (v === null || typeof v !== 'object') return;
+    if (f.kind === 'array') (v as unknown[]).forEach((item, i) => walk(o.item, item, `${p}[${i}]`));
+    else if (f.kind === 'record') for (const [k, item] of Object.entries(v)) walk(o.value, item, `${p}.${k}`);
+    else if (o.fields) for (const [k, sub] of Object.entries(o.fields as Fields)) walk(sub, (v as Record<string, unknown>)[k], `${p}.${k}`);
+  };
+  for (const [k, f] of Object.entries(fields)) walk(f, (value as Record<string, unknown>)?.[k], `${path}.${k}`);
+  return out;
 }

@@ -5,6 +5,6 @@ import { defineComponent, t } from '@vibe-engine/core';
  * spritesheet com clipes nomeados chega com a #60.
  */
 export const Flipbook = defineComponent('Flipbook', {
-  frames: t.array(t.string()),
+  frames: t.array(t.asset('image')),
   ticksPerFrame: t.int({ default: 10, min: 1 }),
 });

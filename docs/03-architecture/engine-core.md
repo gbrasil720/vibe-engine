@@ -359,6 +359,12 @@ interface Observation {
   - física: ligada por padrão com o adapter da dimensão (`@vibe-engine/2d` resolvido a partir do projeto), `physics: false` desliga; 3D dá erro até a #23;
   - o template 2D (`templates/platformer-2d`) é um projeto assim: `pnpm vibe info` e `pnpm vibe run` nessa pasta. No browser, a montagem ainda é manual em `main.ts` até o `vibe dev` (#27).
 - **Template 2D e smoke test (#19, #20):** `templates/platformer-2d` (workspace `@vibe-engine/template-platformer-2d`) é o jogo que o `create` (#26) vai copiar: duas fases em mapa ASCII, arte Kenney Pixel Platformer (CC0), player com animação por frames, inimigos que patrulham (pisar derrota, encostar machuca), espinhos, buracos, três vidas com invulnerabilidade, bandeira que leva à fase 2 (vidas e moedas passam por `params` da cena), game over. Pistola que mira no mouse (ação `aim` com binding `pointer`, `fire` no botão esquerdo ou J) e balas cinemáticas; inimigo com 2 de vida. Game feel do movimento em `player.controller`: aceleração no chão e no ar, coyote time, jump buffer, pulo variável e queda mais pesada, cada um com teste (shake, hit-stop e squash na #100). `pnpm dev` abre no browser com HUD em HTML; `pnpm test` roda 16 testes headless de cada regra, replay incluso. No renderer: textura com filtro `nearest` em `pixelPerfect` e troca de `asset` sem recriar a view. Limites assumidos até as próximas issues: cada tile é uma entidade com `Sprite` (tilemap, #60), animação trocando `Sprite.asset` (spritesheet, #60), HUD fora do jogo (UI, #58). Testes de jogo abrem a cena com `openScene(root, { scene, seed })` de `@vibe-engine/cli`, o mesmo caminho do `vibe run`.
+- **Assets (#15):**
+  - id lógico = caminho sob `assets/` sem extensão (`assets/sprites/coin.png` → `'sprites/coin'`); `assetIdOf`, `assetKindOf` e `assetUrls` (lista do bundler → `{ id: url }`) em `@vibe-engine/core`;
+  - `t.asset(kind)` no schema (`image`, `model`, `audio`, `font`, `data`, `tilemap`); `Sprite.asset` usa `t.asset('image')`;
+  - `new World({ assets: { id: kind } })`: referência a asset inexistente ou de outro tipo falha no `spawn` (com arquivo e linha), no `add` e na escrita de system, com sugestão (`did you mean 'sprites/coin'?`). Vale no headless: um typo quebra o `vibe run` e os testes, não só o browser. Sem catálogo, nada é conferido;
+  - a CLI monta o catálogo de `assets/`: assinatura de PNG, JPEG, WebP e GLB (magic, versão 2, tamanho do header), JSON de glTF/dados/tilemaps, hash sha256 (12 hex), dimensões de PNG. Erros `asset-invalid` e `duplicate-id` (mesmo id com extensões diferentes) com o arquivo;
+  - `vibe assets [--kind K]` lista o catálogo; `vibe check` carrega o projeto e roda `setup` + 1 tick de cada cena, juntando todos os problemas em `check-failed` (`detail.problems`, cada um com cena e `source`).
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
@@ -368,7 +374,7 @@ interface Observation {
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
 - `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).
 - Eventos emitidos pela engine (física, input, UI) ainda não existem; hoje só systems e listeners emitem. Os hooks `onEnter`/`onExit` de estado não podem emitir.
-- Cena ainda não tem `preload` de assets (#15) nem `resources` (#55).
+- Cena ainda não tem `preload`: o renderer carrega todos os assets de imagem no início (suficiente para jogos pequenos). `.meta.json` ainda não é lido nem gerado, e o `vibe check` ainda não roda o typecheck. Carregar GLB fica com o renderer 3D (#22). Cena também não tem `resources` (#55).
 - A descoberta lista o id e o arquivo, mas ainda não a linha, nos erros de id duplicado. `render` e `agent` do config são validados por forma, mas ainda não são usados.
 - `vibe run` ainda não grava artefatos em `.vibe/runs/` (recibos, P1) e não tem saída compacta por orçamento (`--detail`, P1).
 

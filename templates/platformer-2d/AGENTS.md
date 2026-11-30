@@ -104,7 +104,8 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | test | `vibe test [filter] [--render] [--net] [--perf]` |
 | see the screen | `vibe session screenshot <s>` (needs a renderer) |
 | replay a run | `vibe replay <runId>` |
-| check types and references | `vibe check` |
+| check scenes, ids and asset references | `vibe check` |
+| list assets (id = path under `assets/` without extension) | `vibe assets` |
 | build | `vibe build web` |
 
 Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).
@@ -127,6 +128,6 @@ A two-level platformer: walk, jump, shoot where the mouse points, collect coins,
 - `src/scenes/level-1.scene.ts`, `level-2.scene.ts`: each level is an ASCII `MAP` passed to `buildLevel` (`src/level/build.ts`, legend at the top of that file). To change a level, edit the map; `buildLevel` rejects unknown tiles and objects without ground under them.
 - `src/systems/`: `player.controller` (movement with game feel: acceleration, coyote time, jump buffer, variable jump, heavier fall; tunables are `Player` fields), `gun.control` (aim from the `aim` action, fire rate, bullets), `gun.bullet-lifetime`, `enemy.patrol`, `gameplay.contacts` (coin, stomp or hurt, spikes, flag, bullet hits), `player.damage` (lives, invulnerability blink, falling off the map, game over), `animation.flipbook`. The order is in `src/systems/gameplay.ts`.
 - `src/components/`, `src/events/gameplay.events.ts`, `src/controls.input.ts`: data, events, actions.
-- `assets/sprites/*.png`: Kenney Pixel Platformer (CC0, `assets/KENNEY-LICENSE.txt`); `pistol.png` and `bullet.png` are original, also CC0. A sprite's `asset` is the file name without `.png`.
+- `assets/sprites/*.png`: Kenney Pixel Platformer (CC0, `assets/KENNEY-LICENSE.txt`); `pistol.png` and `bullet.png` are original, also CC0. A sprite's `asset` is the path under `assets/` without extension (`'sprites/coin'`); a wrong id fails at spawn with the line, and `vibe check` lists every problem.
 - `tests/gameplay.test.ts`: headless state tests for every rule. Run `pnpm test` after every change.
 - `main.ts` + `index.html`: browser entry and HUD (`pnpm dev`). Game rules never go there.

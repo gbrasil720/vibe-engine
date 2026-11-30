@@ -24,3 +24,6 @@ export { LOCAL_PLAYER } from './world.ts';
 export type { PhysicsStep } from './world.ts';
 export { defineConfig } from './config.ts';
 export type { VibeConfig } from './config.ts';
+export { assetIdOf, assetKindOf, assetUrls } from './assets.ts';
+export { assetRefs } from './schema.ts';
+export type { AssetKind } from './schema.ts';

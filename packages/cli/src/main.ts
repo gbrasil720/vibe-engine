@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { CliError, GLOBAL_ERRORS, SCHEMA, defineCommand, type CommandSpec, type FlagValues } from './registry.ts';
 import { run } from './run.ts';
 import { info } from './info.ts';
+import { assets, check } from './assets.ts';
 
 const describe = (c: CommandSpec) => ({
   name: c.name,
@@ -36,7 +37,7 @@ const help = defineCommand<{ commands: ReturnType<typeof describe>[] }>({
   },
 });
 
-export const COMMANDS: CommandSpec<any>[] = [run, info, help];
+export const COMMANDS: CommandSpec<any>[] = [run, info, assets, check, help];
 
 function unknownCommand(name: string) {
   return new CliError('unknown-command', `unknown command '${name}'`, { expected: COMMANDS.map((c) => c.name).join(' | '), hint: 'vibe help --tree --json lists every command' });

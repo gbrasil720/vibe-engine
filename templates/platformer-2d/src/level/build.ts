@@ -19,7 +19,7 @@ import { Gun } from '../components/gun.component.ts';
 export const TILE = 18;
 /** Quanto o inimigo anda para cada lado a partir de onde nasceu, no máximo (em tiles). */
 const PATROL_RANGE = 4;
-const DECOR: Record<string, string> = { g: 'decor-grass', b: 'decor-bush', t: 'decor-tree', m: 'decor-mushroom' };
+const DECOR: Record<string, string> = { g: 'sprites/decor-grass', b: 'sprites/decor-bush', t: 'sprites/decor-tree', m: 'sprites/decor-mushroom' };
 const LEGEND = new Set(['.', '#', '=', 'P', 'o', 'e', '^', 'F', ...Object.keys(DECOR)]);
 
 export interface LevelParams {
@@ -65,24 +65,24 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
         const left = at(c - 1, r) === '#';
         const right = at(c + 1, r) === '#';
         const edge = left && right ? 'mid' : left ? 'right' : right ? 'left' : 'single';
-        tile(`${at(c, r - 1) === '#' ? 'dirt' : 'grass'}-${edge}`);
+        tile(`sprites/${at(c, r - 1) === '#' ? 'dirt' : 'grass'}-${edge}`);
         break;
       }
       case '=': {
         const left = at(c - 1, r) === '=';
         const right = at(c + 1, r) === '=';
-        tile(`plank-${left && right ? 'mid' : left ? 'right' : right ? 'left' : 'single'}`);
+        tile(`sprites/plank-${left && right ? 'mid' : left ? 'right' : right ? 'left' : 'single'}`);
         break;
       }
       case 'o':
         coins++;
-        spawn(`coin-${coins}`, [Transform2D(p), Sprite({ asset: 'coin', layer: 1 }), Flipbook({ frames: ['coin', 'coin', 'coin', 'coin-side'], ticksPerFrame: 8 }), Collider2D.circle({ radius: 6, trigger: true }), Coin()]);
+        spawn(`coin-${coins}`, [Transform2D(p), Sprite({ asset: 'sprites/coin', layer: 1 }), Flipbook({ frames: ['sprites/coin', 'sprites/coin', 'sprites/coin', 'sprites/coin-side'], ticksPerFrame: 8 }), Collider2D.circle({ radius: 6, trigger: true }), Coin()]);
         break;
       case '^':
-        spawn(`spikes-${r}-${c}`, [Transform2D(p), Sprite({ asset: 'spikes', layer: 1 }), Collider2D.box({ width: 14, height: 6, offset: { x: 0, y: 5 }, trigger: true }), Hazard()]);
+        spawn(`spikes-${r}-${c}`, [Transform2D(p), Sprite({ asset: 'sprites/spikes', layer: 1 }), Collider2D.box({ width: 14, height: 6, offset: { x: 0, y: 5 }, trigger: true }), Hazard()]);
         break;
       case 'F':
-        spawn('goal', [Transform2D(p), Sprite({ asset: 'flag-1', layer: 1 }), Flipbook({ frames: ['flag-1', 'flag-2'], ticksPerFrame: 15 }), Collider2D.box({ width: 8, height: 18, trigger: true }), Goal()]);
+        spawn('goal', [Transform2D(p), Sprite({ asset: 'sprites/flag-1', layer: 1 }), Flipbook({ frames: ['sprites/flag-1', 'sprites/flag-2'], ticksPerFrame: 15 }), Collider2D.box({ width: 8, height: 18, trigger: true }), Goal()]);
         break;
       case 'e': {
         enemies++;
@@ -93,8 +93,8 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
         while (hi < c + PATROL_RANGE && solid(hi + 1, r + 1) && !solid(hi + 1, r)) hi++;
         spawn(`enemy-${enemies}`, [
           Transform2D({ x: p.x, y: standing(r, 24) }),
-          Sprite({ asset: 'enemy-1', layer: 2 }),
-          Flipbook({ frames: ['enemy-1', 'enemy-2'], ticksPerFrame: 10 }),
+          Sprite({ asset: 'sprites/enemy-1', layer: 2 }),
+          Flipbook({ frames: ['sprites/enemy-1', 'sprites/enemy-2'], ticksPerFrame: 10 }),
           RigidBody2D({ type: 'kinematic' }),
           Collider2D.box({ width: 16, height: 12, offset: { x: 0, y: 6 }, trigger: true }),
           Enemy({ left: lo * TILE + 8, right: (hi + 1) * TILE - 8 }),
@@ -113,13 +113,13 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
   const spawnAt: { x: number; y: number } = player;
   spawn('player', [
     Transform2D(spawnAt),
-    Sprite({ asset: 'player-idle', layer: 3 }),
+    Sprite({ asset: 'sprites/player-idle', layer: 3 }),
     RigidBody2D({ ccd: true }),
     // A bolha do capacete fica fora da caixa: colide o corpo, não o vidro.
     Collider2D.box({ width: 14, height: 18, offset: { x: 0, y: 3 }, friction: 0 }),
     Player({ spawn: spawnAt, lives: params.lives ?? 3, coins: params.coins ?? 0 }),
   ]);
-  spawn('gun', [Transform2D(spawnAt), Sprite({ asset: 'pistol', layer: 4, anchor: { x: 0.25, y: 0.5 } }), Gun({ owner: 'player' })]);
+  spawn('gun', [Transform2D(spawnAt), Sprite({ asset: 'sprites/pistol', layer: 4, anchor: { x: 0.25, y: 0.5 } }), Gun({ owner: 'player' })]);
   spawn('level', [Level({ number: level, width: width * TILE, height: map.length * TILE, coinsTotal: coins })]);
   spawn('camera', [Camera2D({ follow: 'player', zoom: 3, bounds: { x: 0, y: 0, width: width * TILE, height: map.length * TILE } })]);
 }

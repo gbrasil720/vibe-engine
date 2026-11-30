@@ -68,7 +68,7 @@ export function pairWith(world: World, hit: ContactPayload, component: Component
  * Sem `asset`, o renderer desenha um retângulo `color` de `width`×`height`.
  */
 export const Sprite = defineComponent('Sprite', {
-  asset: t.string({ doc: "id lógico do asset (ex.: 'sprites/slime'); vazio = retângulo de cor" }),
+  asset: t.asset('image', { doc: "id lógico do asset (ex.: 'sprites/slime'); vazio = retângulo de cor" }),
   color: t.color({ default: '#5a5a5a' }),
   width: t.number({ default: 16, min: 0, unit: 'px' }),
   height: t.number({ default: 16, min: 0, unit: 'px' }),

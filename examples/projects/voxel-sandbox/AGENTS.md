@@ -104,7 +104,8 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | test | `vibe test [filter] [--render] [--net] [--perf]` |
 | see the screen | `vibe session screenshot <s>` (needs a renderer) |
 | replay a run | `vibe replay <runId>` |
-| check types and references | `vibe check` |
+| check scenes, ids and asset references | `vibe check` |
+| list assets (id = path under `assets/` without extension) | `vibe assets` |
 | build | `vibe build web` |
 
 Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).

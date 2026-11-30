@@ -524,7 +524,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 - [x] [#57](https://github.com/sergiobanhos/vibe-engine/issues/57) Suffix discovery and `vibe.config.ts`
 - [ ] [#58](https://github.com/sergiobanhos/vibe-engine/issues/58) Game UI (text, button, layout, focus, bind)
 - [ ] [#59](https://github.com/sergiobanhos/vibe-engine/issues/59) Basic audio
-- [ ] [#15](https://github.com/sergiobanhos/vibe-engine/issues/15) Asset registry (PNG, GLB)
+- [x] [#15](https://github.com/sergiobanhos/vibe-engine/issues/15) Asset registry (PNG, GLB)
 - [ ] [#16](https://github.com/sergiobanhos/vibe-engine/issues/16) Verifiable client/server/shared boundary
 
 **2D**
