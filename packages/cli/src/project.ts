@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { World, assetIdOf, assetKindOf, sheetFrameCount, sheetMetaProblem, type AssetKind, type SpriteSheetMeta, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig } from '@vibe-engine/core';
+import { World, assetIdOf, assetKindOf, sheetFrameCount, sheetMetaProblem, type AssetKind, type SpriteSheetMeta, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig, type SaveStore } from '@vibe-engine/core';
 import { CliError } from './registry.ts';
 import { withSource } from './source.ts';
 
@@ -97,10 +97,10 @@ export async function loadProject(root: string): Promise<Project> {
 }
 
 /** Monta o World do projeto: tickRate, input, cenas e o adapter de física da dimensão. */
-export async function createWorld(project: Project, seed: number): Promise<World> {
+export async function createWorld(project: Project, seed: number, opts: { saves?: SaveStore } = {}): Promise<World> {
   const { config, root } = project;
   const assets = Object.fromEntries(project.assets.map((a) => [a.id, a.kind]));
-  const world = new World({ seed, assets, tickRate: config.tickRate ?? 60, ...(project.input ? { input: project.input.def } : {}), scenes: Object.fromEntries(project.scenes.map((s) => [s.id, s.def])) });
+  const world = new World({ seed, assets, ...(opts.saves ? { saves: opts.saves } : {}), tickRate: config.tickRate ?? 60, ...(project.input ? { input: project.input.def } : {}), scenes: Object.fromEntries(project.scenes.map((s) => [s.id, s.def])) });
   if (config.physics !== false) world.setPhysics(await physicsFor(config, root));
   return world;
 }
@@ -153,9 +153,9 @@ async function importOrFail(file: string, root: string, code: string): Promise<R
  * Para testes do jogo: carrega o projeto, monta o World e abre a cena
  * (padrão: `startScene`), igual ao `vibe run`.
  */
-export async function openScene(root: string, opts: { scene?: string; seed?: number } = {}): Promise<World> {
+export async function openScene(root: string, opts: { scene?: string; seed?: number; saves?: SaveStore } = {}): Promise<World> {
   const project = await loadProject(root);
-  const world = await createWorld(project, opts.seed ?? 1);
+  const world = await createWorld(project, opts.seed ?? 1, opts.saves ? { saves: opts.saves } : {});
   const scene = opts.scene ?? project.config.startScene ?? project.scenes[0]?.id;
   if (!scene) throw new CliError('scene-not-found', 'the project has no scenes', { hint: 'add a src/<id>.scene.ts' });
   await world.start(scene);

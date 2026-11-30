@@ -9,10 +9,15 @@ import type { World } from './world.ts';
 import type { ComponentInit } from './component.ts';
 import type { SeededRandom } from './random.ts';
 import type { StateDef } from './state.ts';
+import type { ResourceDef } from './resource.ts';
+import type { SavesApi } from './save.ts';
 
 export interface SceneSetupContext {
   world: World;
   spawn(id: string, components: ComponentInit<any>[], opts?: { hidden?: boolean; scope?: StateDef }): void;
+  /** Cria (com `params`) ou devolve o resource da cena. */
+  resource<R extends ResourceDef<any, any, any>>(def: R, params?: unknown): R['Handle'];
+  saves: SavesApi;
   params: unknown;
   random: SeededRandom;
 }

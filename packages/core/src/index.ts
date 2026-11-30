@@ -32,3 +32,7 @@ export { AudioPlayed, MusicChanged } from './audio.ts';
 export type { AudioBus, AudioControl } from './audio.ts';
 export { UiAnchor, UiStack, UiText, UiButton, UiImage, UiFocus, UiFocused, UiClicked, bindText, uiVisible, uiScope } from './ui.ts';
 export type { UiCommand, UiDirection } from './ui.ts';
+export { defineResource, ResourceOp } from './resource.ts';
+export type { ResourceDef } from './resource.ts';
+export { defineSave, memorySaveStore, SaveWritten, SaveCorrupted } from './save.ts';
+export type { SaveDef, SaveStore, SavesApi } from './save.ts';

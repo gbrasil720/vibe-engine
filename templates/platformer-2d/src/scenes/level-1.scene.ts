@@ -3,6 +3,7 @@ import { buildLevel, type LevelParams } from '../level/build.ts';
 import { gameplay } from '../systems/gameplay.ts';
 import { SoundEffects } from '../listeners/sound-effects.listener.ts';
 import { Feedback } from '../listeners/feedback.listener.ts';
+import { ProgressRecords } from '../listeners/progress.listener.ts';
 
 // prettier-ignore
 const MAP = [
@@ -22,7 +23,7 @@ const MAP = [
 
 export default defineScene({
   systems: gameplay,
-  listeners: [SoundEffects, Feedback],
+  listeners: [SoundEffects, Feedback, ProgressRecords],
   music: 'audio/music-theme',
   next: 'level-2',
   setup: (ctx) => buildLevel(ctx, MAP, 1, ctx.params as Partial<LevelParams> | undefined),

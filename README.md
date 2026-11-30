@@ -519,8 +519,8 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 - [x] [#54](https://github.com/sergiobanhos/vibe-engine/issues/54) Typed events and listeners
 - [x] [#13](https://github.com/sergiobanhos/vibe-engine/issues/13) TypeScript scenes and prefabs with stable ids
 - [x] [#14](https://github.com/sergiobanhos/vibe-engine/issues/14) Abstract input actions (keyboard and programmatic injection)
-- [ ] [#55](https://github.com/sergiobanhos/vibe-engine/issues/55) Resources with ops and inspect
-- [ ] [#56](https://github.com/sergiobanhos/vibe-engine/issues/56) Versioned saves with migrations
+- [x] [#55](https://github.com/sergiobanhos/vibe-engine/issues/55) Resources with ops and inspect
+- [x] [#56](https://github.com/sergiobanhos/vibe-engine/issues/56) Versioned saves with migrations
 - [x] [#57](https://github.com/sergiobanhos/vibe-engine/issues/57) Suffix discovery and `vibe.config.ts`
 - [x] [#58](https://github.com/sergiobanhos/vibe-engine/issues/58) Game UI (text, button, layout, focus, bind)
 - [x] [#59](https://github.com/sergiobanhos/vibe-engine/issues/59) Basic audio

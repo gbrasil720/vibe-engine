@@ -12,6 +12,8 @@ import type { StateDef } from './state.ts';
 import type { PrefabOutput } from './prefab.ts';
 import { assetRefs, type AssetKind } from './schema.ts';
 import { AudioPlayed, MusicChanged, type AudioControl } from './audio.ts';
+import { ResourceOp, resourceHandle, type ResourceDef } from './resource.ts';
+import { SaveCorrupted, SaveWritten, encodeSave, memorySaveStore, readSave, saveKey, type SaveStore, type SavesApi } from './save.ts';
 import { UiButton, UiClicked, UiFocused, uiScope, uiStep, type UiCommand, type UiDirection } from './ui.ts';
 import { InputBuffer, type InputChange, type InputDef, type InputState, type InputValue } from './input.ts';
 
@@ -59,6 +61,8 @@ export interface ListenerContext {
   emit<P>(event: EventDef<P>, payload: P): void;
   audio: AudioControl;
   hitStop(ticks: number): void;
+  resource<R extends ResourceDef<any, any, any>>(def: R): R['Handle'];
+  saves: SavesApi;
   time: { tick: number; dt: number; elapsed: number };
   random: SeededRandom;
 }
@@ -87,6 +91,9 @@ export interface SystemContext {
   audio: AudioControl;
   /** Congela fixedUpdate, física e postPhysics pelos próximos N ticks (impacto). `update` continua. */
   hitStop(ticks: number): void;
+  /** Resource da cena (criado no primeiro acesso). Lê livre; muda só por `.ops`. */
+  resource<R extends ResourceDef<any, any, any>>(def: R): R['Handle'];
+  saves: SavesApi;
   time: { tick: number; dt: number; elapsed: number; sinceLastRun: number };
   random: SeededRandom;
 }
@@ -113,6 +120,8 @@ export interface Observation {
   states: string[];
   entities: Record<EntityId, Record<string, unknown>>;
   hidden: EntityId[];
+  /** Resources da cena: id → `inspect()`. */
+  resources: Record<string, unknown>;
   /** Eventos na janela de retenção, a partir de `sinceFrame`. */
   events: EventRecord[];
 }
@@ -171,6 +180,11 @@ export class World {
   private poison: { error: Error; frame: number } | null = null;
   private sceneMusic: string | null | undefined = undefined;
   private uiQueue: UiCommand[] = [];
+  private readonly saveStore: SaveStore;
+  private readonly resourcesLive = new Map<string, { def: ResourceDef; state: any; handle: any }>();
+  private saveWrites = new Map<string, string | null>();
+  /** Diagnósticos de fora de um tick (ex.: save corrompido lido no setup): viram evento no começo do próximo tick. */
+  private diagnostics: Array<{ save: string; slot: string; problem: string }> = [];
   private readonly uiLog: UiCommand[] = [];
   /** Tick até o qual (exclusive) a simulação fica congelada por hit-stop. */
   private frozenUntil = 0;
@@ -191,6 +205,8 @@ export class World {
    * UI por id, como faria um jogador (o overlay do browser chama o mesmo):
    * aplica no começo do próximo tick e grava para replay.
    */
+  /** Saves do jogo (os mesmos de `ctx.saves`): síncronos; a gravação no store acontece depois do tick. */
+  readonly saves: SavesApi;
   readonly ui: {
     click(id: EntityId): void;
     navigate(dir: UiDirection): void;
@@ -206,7 +222,8 @@ export class World {
   /** Catálogo de assets do projeto (id → tipo). Sem catálogo, referências a asset não são conferidas. */
   private readonly assets: Readonly<Record<string, AssetKind>> | null;
 
-  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number; scenes?: Record<string, SceneDef>; input?: InputDef; assets?: Record<string, AssetKind> } = {}) {
+  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number; scenes?: Record<string, SceneDef>; input?: InputDef; assets?: Record<string, AssetKind>; saves?: SaveStore } = {}) {
+    this.saveStore = opts.saves ?? memorySaveStore();
     this.assets = opts.assets ?? null;
     this.tickRate = opts.tickRate ?? 60;
     if (!Number.isInteger(this.tickRate) || this.tickRate <= 0) throw new RangeError(`tickRate must be a positive integer, got ${this.tickRate}`);
@@ -226,6 +243,40 @@ export class World {
       press: (action, player = LOCAL_PLAYER) => buffer().press(player, action),
       schedule: (changes) => buffer().schedule(changes),
       recorded: () => buffer().recorded(),
+    };
+    const onSaveProblem = (save: string, slot: string, problem: string) => {
+      if (this.emitter && this.stageEvents) this.emit(SaveCorrupted, { save, slot, problem });
+      else this.diagnostics.push({ save, slot, problem });
+    };
+    const write = (save: { id: string }, slot: string, json: string | null) => {
+      this.saveWrites.set(saveKey(save as never, slot), json);
+      if (this.emitter && this.stageEvents) this.emit(SaveWritten, { save: save.id, slot });
+      if (!this.inTick) this.flushSaves();
+    };
+    this.saves = {
+      load: (save, slot = 'default') => {
+        const pending = this.saveWrites.get(saveKey(save, slot));
+        if (pending !== undefined && pending !== null) return structuredClone(JSON.parse(pending).data);
+        const { value, problem } = readSave(this.saveStore, save, slot);
+        if (problem) onSaveProblem(save.id, slot, problem);
+        return value;
+      },
+      save: (save, slot, value) => write(save, slot, encodeSave(save, value)),
+      update: (save, slot, fn) => {
+        const value = this.saves.load(save, slot);
+        fn(value);
+        write(save, slot, encodeSave(save, value));
+      },
+      exists: (save, slot = 'default') => {
+        const pending = this.saveWrites.get(saveKey(save, slot));
+        return pending !== undefined ? pending !== null : this.saveStore.read(saveKey(save, slot)) !== undefined;
+      },
+      reset: (save, slot = 'default') => write(save, slot, null),
+      list: (save) => {
+        const slots = new Set(this.saveStore.keys().filter((k) => k.startsWith(`${save.id}/`)).map((k) => k.slice(save.id.length + 1)));
+        for (const [k, v] of this.saveWrites) if (k.startsWith(`${save.id}/`)) { if (v === null) slots.delete(k.slice(save.id.length + 1)); else slots.add(k.slice(save.id.length + 1)); }
+        return [...slots].sort();
+      },
     };
     this.ui = {
       click: (id) => {
@@ -298,6 +349,7 @@ export class World {
     this.loadError = null;
     this.poison = null; // recomeçar a cena limpa o estado envenenado
     this.frozenUntil = 0;
+    this.resourcesLive.clear(); // resources são da cena
     this.current = { id, def, params };
     if (def.music) this.checkAudio(def.music, `scene '${id}' music`);
     this.sceneMusic = def.music;
@@ -311,6 +363,8 @@ export class World {
     const result = def.setup?.({
       world: this,
       spawn: (eid, comps, o) => this.spawn(eid, comps, o),
+      resource: (def, p) => this.resource(def, p),
+      saves: this.saves,
       params,
       random: systemRandom(this.seed, `scene:${id}`, this._frame),
     });
@@ -457,7 +511,24 @@ export class World {
     return this._frame;
   }
 
+  private inTick = false;
+
   private tick(): void {
+    this.inTick = true;
+    try {
+      this.tickInner();
+    } finally {
+      this.inTick = false;
+    }
+    this.flushSaves(); // I/O fora do tick
+  }
+
+  private flushSaves(): void {
+    for (const [k, v] of this.saveWrites) { if (v === null) this.saveStore.remove(k); else this.saveStore.write(k, v); }
+    this.saveWrites.clear();
+  }
+
+  private tickInner(): void {
     this.inputBuffer?.sample(this._frame); // uma amostra por tick, antes de qualquer stage (inclusive pausado)
     this.runUi(); // cliques e navegação de UI, também com o jogo pausado (menus)
     const frozen = this._paused || this._frame < this.frozenUntil;
@@ -502,6 +573,8 @@ export class World {
           emit: (event, payload) => this.emit(event, payload),
           audio: this.audioControl,
           hitStop: (n) => this.requestHitStop(n),
+          resource: (def) => this.resource(def),
+          saves: this.saves,
           scene: this.sceneControl,
           state: this.stateControl,
           get input() { return world.inputState(LOCAL_PLAYER); },
@@ -589,6 +662,8 @@ export class World {
       emit: (event, payload) => this.emit(event, payload),
       audio: this.audioControl,
       hitStop: (n) => this.requestHitStop(n),
+      resource: (def) => this.resource(def),
+      saves: this.saves,
       time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt },
       random,
     };
@@ -609,7 +684,10 @@ export class World {
     const due: UiCommand[] = [];
     while (this.uiQueue.length > 0 && this.uiQueue[0]!.frame <= this._frame) due.push({ ...this.uiQueue.shift()!, frame: this._frame });
     this.uiLog.push(...due);
-    this.external('ui', () => uiStep(this, due, (entity) => this.emit(UiClicked, { entity })));
+    this.external('ui', () => {
+      for (const d of this.diagnostics.splice(0)) this.emit(SaveCorrupted, d);
+      uiStep(this, due, (entity) => this.emit(UiClicked, { entity }));
+    });
   }
 
   /** Passo fora dos stages (física, UI): pode emitir e fazer comandos; listeners rodam no fim. */
@@ -682,7 +760,8 @@ export class World {
     }
     const since = opts.sinceFrame ?? 0;
     const events = this.eventLog.filter((e) => e.frame >= since).map(({ frame, name, payload, by, heardBy }) => ({ frame, name, payload, by, heardBy }));
-    return structuredClone({ frame: this._frame, simTimeMs: (this._frame * 1000) / this.tickRate, scene: this.current?.id ?? null, states: [...this.states.keys()], entities, hidden, events });
+    const resources = Object.fromEntries([...this.resourcesLive].map(([id, r]) => [id, r.def.inspect(r.state)]));
+    return structuredClone({ frame: this._frame, simTimeMs: (this._frame * 1000) / this.tickRate, scene: this.current?.id ?? null, states: [...this.states.keys()], entities, hidden, resources, events });
   }
 
   /**
@@ -691,7 +770,21 @@ export class World {
    */
   hash(): string {
     const { frame, scene, states, entities, hidden } = this.observe(); // eventos ficam fora: o hash é de estado
-    return fnv1a(JSON.stringify({ frame, scene, states, entities, hidden })).toString(16).padStart(8, '0');
+    const resources = Object.fromEntries([...this.resourcesLive].map(([id, r]) => [id, (r.def.serialize ?? r.def.inspect)(r.state)]));
+    return fnv1a(JSON.stringify({ frame, scene, states, entities, hidden, resources })).toString(16).padStart(8, '0');
+  }
+
+  /** Resource da cena: cria no primeiro acesso (com `params`, se vier do setup). */
+  resource<R extends ResourceDef<any, any, any>>(def: R, params?: unknown): R['Handle'] {
+    let live = this.resourcesLive.get(def.id);
+    if (live && live.def !== def) throw new Error(`resource id '${def.id}' is defined twice`);
+    if (!live) {
+      const state = def.create(params);
+      if (!state || typeof state !== 'object') throw new Error(`resource '${def.id}': create() must return an object`);
+      live = { def, state, handle: resourceHandle(def, state, (op, args) => { if (this.emitter && this.stageEvents) this.emit(ResourceOp, { resource: def.id, op, args }); }) };
+      this.resourcesLive.set(def.id, live);
+    }
+    return live.handle;
   }
 
   // ---------- interno ----------

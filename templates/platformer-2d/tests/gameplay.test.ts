@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { openScene } from '@vibe-engine/cli';
+import { memorySaveStore } from '@vibe-engine/core';
+import { Progress } from '../src/saves/progress.save.ts';
 import { UiImage, UiText, type World } from '@vibe-engine/core';
 import { Grounded, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
 import { Player } from '../src/components/player.component.ts';
@@ -391,6 +393,23 @@ test('ui: Esc pauses (world frozen, menu with focus), "continuar" resumes, "rein
   w.step(2);
   assert.equal(player(w).read(Player).coins, 0, 'restarted');
   assert.equal(w.paused, false);
+});
+
+test('saves: finishing a level records progress; the main menu shows the record', async () => {
+  const saves = memorySaveStore();
+  const w = await openScene(root, { scene: 'level-1', saves });
+  w.step(30);
+  player(w).write(Player).coins = 6;
+  const flag = pos(w, 'goal');
+  teleport(w, flag.x - 20, GROUND_Y);
+  w.input.set('move', 1);
+  w.step(20);
+  assert.deepEqual(w.saves.load(Progress), { bestCoins: 6, levelReached: 2, wins: 0 });
+  assert.ok(saves.read('progress/default'), 'written to the store after the tick');
+
+  const menu = await openScene(root, { scene: 'main-menu', saves });
+  menu.step(1);
+  assert.equal(menu.entity('records').read(UiText).text, 'recorde: 6 moedas · fase 2');
 });
 
 test('same seed and inputs give equal snapshots (replay of a recording)', async () => {

@@ -7,7 +7,7 @@
 import { World, assetMetas, assetUrls } from '@vibe-engine/core';
 import { createPhysics2D } from '@vibe-engine/2d';
 import { createRenderer2D } from '@vibe-engine/renderer-2d';
-import { createAudioPlayer, createUiOverlay, startGame } from '@vibe-engine/web';
+import { createAudioPlayer, createUiOverlay, indexedDbSaveStore, startGame } from '@vibe-engine/web';
 import config from './vibe.config.ts';
 import controls from './src/controls.input.ts';
 import level1 from './src/scenes/level-1.scene.ts';
@@ -19,7 +19,9 @@ const assets = assetUrls(import.meta.glob('./assets/**/*.{png,jpg,webp}', { eage
 const sounds = assetUrls(import.meta.glob('./assets/**/*.{wav,ogg,mp3}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const meta = assetMetas(import.meta.glob('./assets/**/*.meta.json', { eager: true, import: 'default' }));
 
-const world = new World({ seed: 1, tickRate: config.tickRate ?? 60, input: controls, scenes: { 'main-menu': mainMenu, 'level-1': level1, 'level-2': level2 } });
+// Saves no IndexedDB do browser (nos testes e no `vibe run`, em memória).
+const saves = await indexedDbSaveStore('platformer-2d');
+const world = new World({ seed: 1, saves, tickRate: config.tickRate ?? 60, input: controls, scenes: { 'main-menu': mainMenu, 'level-1': level1, 'level-2': level2 } });
 const gravity = config.physics ? config.physics.gravity : undefined;
 world.setPhysics(await createPhysics2D(gravity ? { gravity: { x: gravity[0], y: gravity[1] } } : {}));
 await world.start(config.startScene!);

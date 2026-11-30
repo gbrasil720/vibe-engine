@@ -387,16 +387,17 @@ interface Observation {
   - `bindText(id, { entidade: (world) => texto })`: system que mantém textos em dia com o estado (escreve só quando muda);
   - `createUiOverlay({ parent, world, assets, meta })` em `@vibe-engine/web`: DOM por cima do canvas, `<button>` de verdade, setas/WASD + Enter/Espaço com painel de foco aberto (o jogo não recebe essas teclas); clique no botão não vira tiro;
   - o template ganhou menu principal (cena `main-menu`), HUD da engine (corações, moedas, fase), faixa de status e menu de pausa (Esc/P).
+- **Resources (#55):** `defineResource('Economy', { create(params), ops: { nome: (state, ...args) => void }, inspect, serialize? })`. `ctx.resource(R)` / `world.resource(R)` cria no primeiro acesso (no `setup`, `resource(R, params)`); leitura livre pelo handle, escrita direta no handle é erro, mudança só por `handle.ops.nome(...)`, que emite `resource.op` `{ resource, op, args }` (args JSON). `observe().resources` traz `inspect`; o hash usa `serialize ?? inspect`. Trocar de cena descarta os resources. Mutação aninhada sem op não é detectada (regra do RFC). Ainda sem `undo` e `queries`.
+- **Saves (#56):** `defineSave('progress', { version, schema, migrations: { 2: (v1) => v2 } })` (exige migração para cada versão acima de 1). `ctx.saves` / `world.saves` / `setup({ saves })`: `load(Save, slot = 'default')`, `save`, `update(Save, slot, fn)`, `exists`, `reset`, `list`; síncronos (cache), com a gravação no store depois do tick e o evento `save.written`. Carregar aplica migrações e valida; JSON inválido, versão futura ou schema errado → defaults + `save.corrupted` (sem exceção; fora de um tick, o evento sai no começo do próximo). Stores: `memorySaveStore` (padrão: testes e headless), `fileSaveStore(dir)` em `@vibe-engine/cli` (`vibe run --save-dir`), `indexedDbSaveStore(name)` em `@vibe-engine/web`.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
-- `ctx` ainda não tem `resource` (#55), `local`, `metrics` nem `app`.
+- `ctx` ainda não tem `local`, `metrics` nem `app`.
 - O stage `render` é aceito na definição, mas ainda não roda: o runtime de browser só chama o renderer (que já interpola posições entre ticks).
 - Não há `world.ensure`.
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
-- `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).
 - Input ainda não emite eventos (física e UI já emitem). Os hooks `onEnter`/`onExit` de estado não podem emitir.
-- Cena ainda não tem `preload`: o renderer carrega todos os assets de imagem no início (suficiente para jogos pequenos). `.meta.json` ainda não é lido nem gerado, e o `vibe check` ainda não roda o typecheck. Carregar GLB fica com o renderer 3D (#22). Cena também não tem `resources` (#55).
+- Cena ainda não tem `preload`: o renderer carrega todos os assets de imagem no início (suficiente para jogos pequenos). `.meta.json` ainda não é lido nem gerado, e o `vibe check` ainda não roda o typecheck. Carregar GLB fica com o renderer 3D (#22).
 - A descoberta lista o id e o arquivo, mas ainda não a linha, nos erros de id duplicado. `render` e `agent` do config são validados por forma, mas ainda não são usados.
 - Nome de animação inexistente só é pego no render (o headless não lê `.meta.json` de sprite). Tilemap: sem LDtk, sem mapa infinito do Tiled, sem tiles animados nem espelhados.
 - `vibe run` ainda não grava artefatos em `.vibe/runs/` (recibos, P1) e não tem saída compacta por orçamento (`--detail`, P1).

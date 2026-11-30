@@ -9,6 +9,7 @@ import { actionsFromKeys, pointerAim } from './keyboard.ts';
 export { actionsFromKeys, pointerAim } from './keyboard.ts';
 export { createAudioPlayer } from './audio.ts';
 export { createUiOverlay } from './ui.ts';
+export { indexedDbSaveStore } from './save-store.ts';
 export type { UiOverlay } from './ui.ts';
 export type { AudioPlayer } from './audio.ts';
 import type { AudioPlayer } from './audio.ts';

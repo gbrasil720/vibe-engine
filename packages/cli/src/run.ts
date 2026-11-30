@@ -9,6 +9,7 @@ import { LOCAL_PLAYER, type InputChange, type World } from '@vibe-engine/core';
 import { CliError, defineCommand } from './registry.ts';
 import { PROJECT_ERRORS, createWorld, loadProject } from './project.ts';
 import { withSource } from './source.ts';
+import { fileSaveStore } from './save-store.ts';
 
 export interface RunOutput {
   runId: string;
@@ -33,6 +34,7 @@ export const run = defineCommand<RunOutput>({
     inputs: { type: 'string', doc: 'JSON file with [{ frame, action, value, player? }] (the format of world.input.recorded())' },
     entities: { type: 'string', doc: 'comma-separated entity ids to include in the output (default: all)' },
     components: { type: 'string', doc: 'comma-separated component ids to include in the output (default: all)' },
+    'save-dir': { type: 'string', doc: 'read and write saves as files in this folder (default: in memory, nothing persists)' },
   },
   output: {
     runId: 'id of this run',
@@ -59,7 +61,7 @@ export const run = defineCommand<RunOutput>({
     if (!Number.isInteger(seed)) throw new CliError('usage', `--seed must be an integer, got ${seed}`, { expected: 'integer' });
 
     const project = await loadProject(io.cwd);
-    const world = await createWorld(project, seed);
+    const world = await createWorld(project, seed, flags['save-dir'] ? { saves: fileSaveStore(resolve(io.cwd, flags['save-dir'] as string)) } : {});
     const scene = pickScene(world, (flags.scene as string | undefined) ?? project.config.startScene);
     const changes = flags.inputs ? readInputs(resolve(io.cwd, flags.inputs as string), io.cwd) : [];
 
