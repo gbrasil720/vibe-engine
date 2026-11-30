@@ -1,0 +1,72 @@
+/** `vibe create`, `vibe dev` e `vibe build` (#26, #27, #29), de ponta a ponta. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { main, loadProject, vibePlugin } from '@vibe-engine/cli';
+
+const engine = fileURLToPath(new URL('../../../', import.meta.url));
+const bin = join(engine, 'packages/cli/src/bin.ts');
+
+async function vibeAt(cwd: string, ...argv: string[]) {
+  const out: string[] = [];
+  const code = await main([...argv, '--json'], { cwd, stdout: (s) => out.push(s), stderr: () => {} });
+  return { code, json: JSON.parse(out.join('\n')) };
+}
+
+test('create: a project from the 3D template installs, passes vibe check and runs headless', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'vibe-create-'));
+  const { code, json } = await vibeAt(tmp, 'create', 'my-game', '--template', 'arena-3d');
+  assert.equal(code, 0);
+  assert.deepEqual(json.next, ['cd my-game', 'pnpm install', 'pnpm dev']);
+  const dir = join(tmp, 'my-game');
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  assert.equal(pkg.name, 'my-game');
+  assert.match(pkg.dependencies['@vibe-engine/core'], /^link:.*packages[\\/]core$/);
+  assert.match(readFileSync(join(dir, 'vibe.config.ts'), 'utf8'), /name: 'my-game'/);
+  assert.ok(!existsSync(join(dir, 'node_modules')) && existsSync(join(dir, 'AGENTS.md')) && existsSync(join(dir, 'assets/models/character.glb')));
+
+  execFileSync('pnpm', ['install', '--offline', '--ignore-workspace'], { cwd: dir, stdio: 'ignore' });
+  const check = JSON.parse(execFileSync(process.execPath, [bin, 'check', '--json'], { cwd: dir, encoding: 'utf8' }));
+  assert.equal(check.ok, true);
+
+  assert.equal((await vibeAt(tmp, 'create', 'my-game')).json.error.code, 'dir-exists');
+  assert.equal((await vibeAt(tmp, 'create', 'My Game')).json.error.code, 'name-invalid');
+  assert.equal((await vibeAt(tmp, 'create', 'x', '--template', 'nope')).json.error.code, 'template-not-found');
+});
+
+test('dev: with no index.html, the page and the entry are generated from vibe.config.ts and src/', async () => {
+  const root = join(engine, 'templates/platformer-2d');
+  const { createServer } = await import('vite');
+  const server = await createServer({ root, configFile: false, logLevel: 'silent', plugins: [vibePlugin(root, (await loadProject(root)).config)], server: { port: 0 } });
+  await server.listen();
+  try {
+    const base = server.resolvedUrls!.local[0]!;
+    const html = await (await fetch(base)).text();
+    assert.match(html, /<div id="game">/);
+    assert.match(html, /src="\/@vibe\/entry\.ts"/);
+    const entry = await (await fetch(new URL('@vibe/entry.ts', base))).text();
+    assert.match(entry, /createRenderer2D/);
+    assert.match(entry, /bootGame/);
+    assert.match(entry, /controls\.input\.ts/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('build: index.html + JS + assets with relative paths (runs from any folder)', async () => {
+  const root = join(engine, 'templates/platformer-2d');
+  const out = mkdtempSync(join(tmpdir(), 'vibe-build-'));
+  const { code, json } = await vibeAt(root, 'build', '--out', out);
+  assert.equal(code, 0, JSON.stringify(json));
+  const files = json.files.map((f: { file: string }) => f.file);
+  assert.ok(files.includes('index.html'));
+  assert.ok(files.some((f: string) => f.endsWith('.js')));
+  assert.ok(files.some((f: string) => /characters-.*\.png$/.test(f)), 'sprite sheet emitted');
+  assert.ok(files.some((f: string) => /music-theme-.*\.wav$/.test(f)), 'audio emitted');
+  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /src="\.\/assets\//);
+  assert.equal((await vibeAt(root, 'build', '--target', 'steam')).json.error.code, 'usage');
+});

@@ -205,6 +205,9 @@ importers:
       '@vibe-engine/core':
         specifier: workspace:*
         version: link:../core
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@26.6.11)
     devDependencies:
       '@vibe-engine/2d':
         specifier: workspace:*
@@ -292,9 +295,6 @@ importers:
       '@vibe-engine/cli':
         specifier: workspace:*
         version: link:../../packages/cli
-      vite:
-        specifier: 8.4.0
-        version: 8.4.0(@types/node@26.6.11)
 
   templates/platformer-2d:
     dependencies:
@@ -314,9 +314,6 @@ importers:
       '@vibe-engine/cli':
         specifier: workspace:*
         version: link:../../packages/cli
-      vite:
-        specifier: 8.4.0
-        version: 8.4.0(@types/node@26.6.11)
 
 packages:
 

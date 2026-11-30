@@ -541,12 +541,12 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 - [x] [#24](https://github.com/sergiobanhos/vibe-engine/issues/24) 3D headless smoke test
 
 **CLI**
-- [ ] [#26](https://github.com/sergiobanhos/vibe-engine/issues/26) `npm create vibe-engine`
+- [x] [#26](https://github.com/sergiobanhos/vibe-engine/issues/26) `vibe create` (the `npm create vibe-engine` wrapper comes with the npm release)
 - [x] [#84](https://github.com/sergiobanhos/vibe-engine/issues/84) `vibe help --tree --json` and the CLI error model
 - [ ] [#67](https://github.com/sergiobanhos/vibe-engine/issues/67) Agent context in generated projects (AGENTS.md, docs shipped in the package, `vibe agents update`)
-- [ ] [#27](https://github.com/sergiobanhos/vibe-engine/issues/27) `vibe dev`
+- [x] [#27](https://github.com/sergiobanhos/vibe-engine/issues/27) `vibe dev`
 - [x] [#28](https://github.com/sergiobanhos/vibe-engine/issues/28) `vibe run --headless`
-- [ ] [#29](https://github.com/sergiobanhos/vibe-engine/issues/29) minimal `vibe build`
+- [x] [#29](https://github.com/sergiobanhos/vibe-engine/issues/29) minimal `vibe build`
 
 **Ongoing**
 - [ ] [#7](https://github.com/sergiobanhos/vibe-engine/issues/7) Determinism on Firefox, Safari and long scenarios

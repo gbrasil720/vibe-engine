@@ -3,7 +3,7 @@ import { type GridMap, type SceneSetupContext } from '@vibe-engine/core';
 import { Animator, BlockGrid, Camera3D, Collider3D, Light3D, Mesh, Model, RigidBody3D, Transform3D, blockGridFromMap, cellCenter3D, standingY3D } from '@vibe-engine/3d';
 import { Player } from '../components/player.component.ts';
 import { Coin, Game } from '../components/game.component.ts';
-import { hud, banner } from '../ui/hud.ui.ts';
+import { hud, banner, controlsHint } from '../ui/hud.ui.ts';
 
 const CAPSULE = { radius: 0.35, height: 1.4 };
 
@@ -34,4 +34,5 @@ export function buildArena({ spawn }: SceneSetupContext, map: GridMap): void {
   spawn('camera', [Camera3D({ follow: 'player-model', offset: { x: 0, y: 7, z: -8 }, lookOffset: { x: 0, y: 0.5, z: 1.5 }, fov: 55, smoothing: 0.12 })]);
   spawn('hud', hud());
   spawn('banner', banner());
+  spawn('controls-hint', controlsHint());
 }

@@ -118,7 +118,9 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | check scenes, ids and asset references | `vibe check` |
 | list assets (id = path under `assets/` without extension) | `vibe assets` |
 | see a level with coordinates / validate all levels | `vibe map show <id>`, `vibe map check` |
-| build | `vibe build web` |
+| open in the browser (localhost; editing `src/` restarts the session) | `vibe dev [--port 5173]` |
+| build a static site (runs from any folder or static host) | `vibe build [--out dist]` |
+| start a new game from a template | `vibe create <name> --template platformer-2d\|arena-3d` |
 
 Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).
 
@@ -142,4 +144,4 @@ Walk around a block arena, jump onto crates and collect every coin. Three lives;
 - Units are meters, y is up; `Transform3D.rotation` is a quaternion. Meshes are primitives (`Mesh`); GLB models use `Model` + `Animator`.
 - The player is two entities: `player` (capsule physics, no visuals) and `player-model` (`Model({ asset: 'models/character' })` + `Animator`), which the controller moves, turns and switches clips on. The clips are `idle`, `walk` and `sprint` (the GLB also has `die`, `pick-up`, `attack-*`, `holding-*-shoot` and more). A wrong clip name makes the renderer stop with the list of clips the model has. GLB files must be self-contained: embed the textures.
 - `tests/arena.test.ts`: headless state tests. Run `pnpm test` after every change.
-- `main.ts` + `index.html`: browser entry (`pnpm dev`): world, Babylon renderer, UI overlay.
+- There is no `main.ts` or `index.html`: `vibe dev` and `vibe build` generate the browser entry from `vibe.config.ts` and the discovered files (Babylon renderer for `dimension: '3d'`, models under `assets/`, UI overlay). Game rules never go in the entry.

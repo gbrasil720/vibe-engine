@@ -1,0 +1,55 @@
+/**
+ * Entrada padrão do jogo no browser (`vibe dev`/`vibe build`, #27): monta o World
+ * como o `vibe run` (config, input, cenas, física da dimensão) e liga renderer,
+ * som, UI e saves. Quem gera a chamada é o plugin da CLI, a partir da descoberta;
+ * o jogo não precisa de `main.ts`.
+ */
+import { World, type AssetKind, type InputDef, type PhysicsStep, type SceneDef, type SpriteSheetMeta, type VibeConfig } from '@vibe-engine/core';
+import { startGame, type RunningGame, type WebRenderer } from './index.ts';
+import { createAudioPlayer } from './audio.ts';
+import { createUiOverlay } from './ui.ts';
+import { indexedDbSaveStore } from './save-store.ts';
+
+export interface BootOptions {
+  config: VibeConfig;
+  input?: InputDef;
+  scenes: Record<string, SceneDef>;
+  /** id → URL, por tipo (o plugin separa com `import.meta.glob`). */
+  images: Record<string, string>;
+  sounds: Record<string, string>;
+  models: Record<string, string>;
+  meta: Record<string, SpriteSheetMeta>;
+  physics?: (config: VibeConfig) => Promise<PhysicsStep>;
+  renderer: (opts: { parent: HTMLElement; width: number; height: number; background?: string; pixelPerfect: boolean; images: Record<string, string>; models: Record<string, string>; meta: Record<string, SpriteSheetMeta> }) => Promise<WebRenderer>;
+  parent?: HTMLElement;
+  seed?: number;
+}
+
+export async function bootGame(o: BootOptions): Promise<{ world: World; game: RunningGame }> {
+  const { config } = o;
+  const parent = o.parent ?? document.getElementById('game')!;
+  const kinds = (urls: Record<string, string>, kind: AssetKind) => Object.keys(urls).map((id) => [id, kind] as const);
+  const assets = Object.fromEntries([...kinds(o.images, 'image'), ...kinds(o.sounds, 'audio'), ...kinds(o.models, 'model')]);
+  const saves = await indexedDbSaveStore(config.name ?? 'vibe-game');
+  const world = new World({ seed: o.seed ?? 1, assets, saves, tickRate: config.tickRate ?? 60, ...(o.input ? { input: o.input } : {}), scenes: o.scenes });
+  if (config.physics !== false && o.physics) world.setPhysics(await o.physics(config));
+  const start = config.startScene ?? Object.keys(o.scenes)[0];
+  if (!start) throw new Error('vibe: the project has no scenes (add src/<id>.scene.ts)');
+  await world.start(start);
+
+  const { width = 960, height = 540, background } = config.render ?? {};
+  const renderer = await o.renderer({ parent, width, height, ...(background ? { background } : {}), pixelPerfect: config.render?.scale === 'integer', images: o.images, models: o.models, meta: o.meta });
+  const audio = createAudioPlayer({ assets: o.sounds, ...(config.audio?.volumes ? { volumes: config.audio.volumes } : {}) });
+  await audio.load();
+  const ui = createUiOverlay({ parent, world, assets: o.images, meta: o.meta });
+  const game = startGame(world, {
+    expose: true,
+    audio,
+    renderer: {
+      ...(renderer.screenToWorld ? { screenToWorld: (x: number, y: number) => renderer.screenToWorld!(x, y) } : {}),
+      beforeTick: (w) => renderer.beforeTick?.(w),
+      render(w, alpha) { renderer.render(w, alpha); ui.render(w); },
+    },
+  });
+  return { world, game };
+}

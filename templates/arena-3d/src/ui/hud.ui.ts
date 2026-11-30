@@ -6,3 +6,6 @@ export const hud = definePrefab('hud', () => ({
 }));
 
 export const banner = definePrefab('banner', () => [UiAnchor({ corner: 'center' }), UiText({ size: 34 })]);
+
+/** Dica de controles no rodapé (antes ficava no index.html; agora a página é gerada pelo vibe dev). */
+export const controlsHint = definePrefab('controls-hint', () => [UiAnchor({ corner: 'bottom', margin: 10 }), UiText({ text: 'WASD andar · espaço pular (segure para ir mais alto) · pegue todas as moedas', size: 12, color: '#3a3a3a' })]);

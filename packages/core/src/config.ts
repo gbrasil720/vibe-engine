@@ -15,11 +15,13 @@ export interface VibeConfig {
   render?: { width?: number; height?: number; background?: string; scale?: 'integer' | 'fit' };
   /** Física do adapter da dimensão. `false` desliga. Padrão: ligada, com os padrões do adapter. */
   physics?: false | { gravity?: [number, number] | [number, number, number]; pixelsPerMeter?: number };
+  /** Volume inicial por bus (0..1), no browser. */
+  audio?: { volumes?: Partial<Record<'master' | 'music' | 'sfx' | 'ui', number>> };
   /** Capabilities do agente (ainda não aplicadas pela CLI). */
   agent?: { capabilities?: string[] };
 }
 
-const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'agent'];
+const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'audio', 'agent'];
 
 export function defineConfig(config: VibeConfig): VibeConfig {
   const fail = (msg: string): never => { throw new Error(`defineConfig: ${msg}`); };
