@@ -5,16 +5,19 @@ import type { RoomInfo, RoomParams } from './room.ts';
 export const PROTOCOL = 1;
 
 export type ClientMessage =
-  | { t: 'hello'; protocol: number; version: string }
+  /** `token`: voltar como o mesmo jogador depois de cair (dado no welcome). */
+  | { t: 'hello'; protocol: number; version: string; token?: string }
+  /** Sair da sala e voltar ao lobby (a conexão continua). */
+  | { t: 'leave' }
   // Lobby (antes de entrar numa sala).
   | { t: 'rooms' }
-  | { t: 'join'; protocol: number; version: string; room?: string; type?: string; create?: { type: string; name?: string; rules?: Record<string, unknown> } }
+  | { t: 'join'; protocol: number; version: string; room?: string; type?: string; create?: { type: string; name?: string; rules?: Record<string, unknown> }; rejoin?: { room: string; token: string } }
   /** Input amostrado de um tick do cliente (o cliente roda à frente do servidor). */
   | { t: 'input'; tick: number; values: Record<string, InputValue> };
 
 export type ServerMessage =
-  | { t: 'welcome'; player: string; tick: number; tickRate: number }
-  | { t: 'reject'; code: 'version-mismatch' | 'room-full' | 'room-not-found' | 'rules-invalid' | 'room-failed'; message: string }
+  | { t: 'welcome'; player: string; tick: number; tickRate: number; token: string; rejoined: boolean }
+  | { t: 'reject'; code: 'version-mismatch' | 'room-full' | 'room-not-found' | 'rules-invalid' | 'room-failed' | 'rejoin-expired'; message: string }
   | { t: 'rooms'; rooms: RoomInfo[]; types: Array<{ type: string; maxPlayers: number; rules: Record<string, unknown> }> }
   /** Entrou: a cena e os params da sala (o cliente abre a mesma cena com os mesmos params antes do hello). */
   | { t: 'joined'; room: RoomInfo; scene: string; params: RoomParams }

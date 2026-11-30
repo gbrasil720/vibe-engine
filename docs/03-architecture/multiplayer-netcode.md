@@ -71,7 +71,19 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
   - fim de partida com vencedor e nova partida;
   - verificado no browser com duas abas: uma cria a sala, a outra entra pela lista.
 
-Falta: deltas (hoje o snapshot é completo), reconexão, voltar da sala ao lobby, rewind para hitscan/melee e deploy do servidor.
+**Parte 5 (reconexão e sair da sala):**
+- **Token:** o `welcome` traz um token. Se a conexão cai, o jogador fica na sala por `reconnectGraceTicks` (padrão 10 s), com o input zerado, e o jogo recebe `NetPlayerAway`. Voltando com o token: mesmo id, mesmo estado, e `NetPlayerBack`. Depois do prazo, `NetPlayerLeft`. A vaga fica reservada durante a tolerância.
+- **`createRoomClient({ reconnect, session, lobbyScene })`:**
+  - reconecta sozinho (até 20 tentativas, a cada 500 ms) com `join { rejoin: { room, token } }`, sem reabrir a cena;
+  - avisa o jogo com `NetConnection { status: 'reconnecting' | 'connected' | 'lost' }`;
+  - a sessão (sala + token) fica no sessionStorage (entrada gerada), então um F5 volta para a mesma sala;
+  - vaga expirada é recusada com `rejoin-expired` e o cliente volta ao lobby com o motivo, em vez de virar outro jogador.
+- **Sair:** `NetLeaveRoom` (ou `client.leave()`) libera a vaga na hora (`NetPlayerLeft`, sem tolerância), devolve a conexão ao lobby no servidor e abre a cena de lobby no cliente (`localPlayer` volta a `'local'`).
+- `dropConnection()` simula queda de rede (testes e agentes).
+- **Template:** Esc sai da sala; a HUD mostra "reconectando...".
+- **Verificado no browser:** queda e volta como p1, F5 volta à mesma sala, Esc vai ao lobby e a lista mostra a vaga livre.
+
+Falta: deltas (hoje o snapshot é completo), rewind para hitscan/melee e deploy do servidor.
 
 ## Código ilustrativo
 

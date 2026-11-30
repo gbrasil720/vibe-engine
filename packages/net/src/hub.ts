@@ -58,14 +58,14 @@ export function createRoomHub(opts: RoomHubOptions): RoomHub {
     instances.push(r);
     creating.push(opts.createWorld(def, params(r)).then((world) => {
       worlds.set(r.id, world);
-      r.net = createNetServer(world, { maxPlayers: def.maxPlayers, ...(opts.version !== undefined ? { version: opts.version } : {}), ...(opts.snapshotEvery ? { snapshotEvery: opts.snapshotEvery } : {}) });
+      r.net = createNetServer(world, { maxPlayers: def.maxPlayers, onRelease: (link) => lobby.push(link), ...(opts.version !== undefined ? { version: opts.version } : {}), ...(opts.snapshotEvery ? { snapshotEvery: opts.snapshotEvery } : {}) });
     }, (err: Error) => { r.failed = err.message; }));
     return r;
   }
   for (const def of opts.rooms) for (let i = 0; i < def.open; i++) create(def, undefined, undefined, true);
 
-  function admit(r: Instance, link: Link, rest: unknown[]) {
-    if (info(r).players >= r.def.maxPlayers) return send(link, { t: 'reject', code: 'room-full', message: `room '${r.name}' is full (${r.def.maxPlayers} players)` });
+  function admit(r: Instance, link: Link, rest: unknown[], rejoin = false) {
+    if (!rejoin && info(r).players >= r.def.maxPlayers) return send(link, { t: 'reject', code: 'room-full', message: `room '${r.name}' is full (${r.def.maxPlayers} players)` });
     lobby.splice(lobby.indexOf(link), 1);
     r.pending.push({ link, rest });
   }
@@ -75,6 +75,12 @@ export function createRoomHub(opts: RoomHubOptions): RoomHub {
       send(link, { t: 'rooms', rooms: instances.filter((r) => !r.failed).map(info), types: opts.rooms.map((d) => ({ type: d.id, maxPlayers: d.maxPlayers, rules: d.resolveRules() as Record<string, unknown> })) });
     } else if (m.t === 'join') {
       if (m.protocol !== PROTOCOL || (opts.version && m.version !== opts.version)) return send(link, { t: 'reject', code: 'version-mismatch', message: `server runs version ${opts.version ?? '?'} (protocol ${PROTOCOL}), client sent ${m.version} (protocol ${m.protocol}); reload the page to update` });
+      if (m.rejoin) {
+        // Volta depois de cair (ou de um F5): a vaga ainda é dele; quem confere o token é a sala (hello).
+        const r = instances.find((x) => x.id === m.rejoin!.room && !x.failed);
+        if (!r) return send(link, { t: 'reject', code: 'room-not-found', message: `room '${m.rejoin.room}' is closed` });
+        return admit(r, link, rest, true);
+      }
       if (m.create) {
         const def = opts.rooms.find((d) => d.id === m.create!.type);
         if (!def) return send(link, { t: 'reject', code: 'room-not-found', message: `no room type '${m.create.type}' (types: ${opts.rooms.map((d) => d.id).join(', ')})` });

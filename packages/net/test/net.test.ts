@@ -132,7 +132,10 @@ test('version mismatch is refused with an actionable message; leaving despawns t
   assert.deepEqual(r.server.players, ['p1']);
   a.net.client.close();
   r.run(5);
-  assert.equal(r.serverWorld.exists('avatar-p1'), false);
+  assert.equal(r.serverWorld.exists('avatar-p1'), true, 'dropped: waits to come back');
+  assert.deepEqual(r.server.away, ['p1']);
+  r.run(600);
+  assert.equal(r.serverWorld.exists('avatar-p1'), false, 'gone after the grace period');
 });
 
 test('bandwidth and stats are observable (for agents and the network debug view)', async () => {

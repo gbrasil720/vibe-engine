@@ -10,6 +10,8 @@ import { PROTOCOL, type Link, type RemoteEvent, type ServerMessage } from './pro
 
 export interface NetClientOptions {
   version?: string;
+  /** Token de um welcome anterior: volta como o mesmo jogador (reconexão). */
+  token?: string;
   /** Correção maior que isto (px no 2D, m no 3D) é teletransporte (respawn) e não desliza. Padrão 48 px / 2 m. */
   smoothMax?: { px?: number; m?: number };
   /** Ticks de input que o cliente tenta manter na fila do servidor. Padrão 2. */
@@ -22,6 +24,8 @@ export interface NetClient {
   /** Input do jogador deste cliente (teclado/gamepad/agente escrevem aqui). */
   readonly input: { set(action: string, value: InputValue): void; press(action: string): void };
   readonly player: string | null;
+  /** Para voltar como o mesmo jogador se a conexão cair. */
+  readonly token: string;
   readonly ready: boolean;
   readonly rejected: { code: string; message: string } | null;
   /** `corrections`: quantas vezes uma entidade foi corrigida pelo servidor (com deslocamento visual). */
@@ -38,7 +42,8 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
   const history = new Map<number, Record<string, InputValue>>();
   const pending: Array<[string, InputValue | 'press']> = [];
   const stats = { snapshots: 0, resimTicks: 0, lead: 0, buffer: 0, corrections: 0 };
-  link.send({ t: 'hello', protocol: PROTOCOL, version: opts.version ?? '' });
+  let token = opts.token ?? '';
+  link.send({ t: 'hello', protocol: PROTOCOL, version: opts.version ?? '', ...(opts.token ? { token: opts.token } : {}) });
 
   const stepOnce = () => {
     const tick = world.frame;
@@ -95,7 +100,7 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
       if (rejected) return;
       for (const raw of link.receive()) {
         const m = raw as ServerMessage;
-        if (m.t === 'welcome') { player = m.player; world.localPlayer = m.player; }
+        if (m.t === 'welcome') { player = m.player; token = m.token; world.localPlayer = m.player; }
         else if (m.t === 'reject') rejected = { code: m.code, message: m.message };
         else if (m.t === 'snapshot') {
           pendingEvents.push(...(m.events ?? [])); // de todo snapshot, mesmo os que vamos pular
@@ -130,6 +135,7 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
       press: (action) => { if (player) world.input.press(action, player); else pending.push([action, 'press']); },
     },
     get player() { return player; },
+    get token() { return token; },
     get ready() { return ready; },
     get rejected() { return rejected; },
     stats,

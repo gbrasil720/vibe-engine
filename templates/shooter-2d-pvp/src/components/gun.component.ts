@@ -30,3 +30,8 @@ export const Arena = defineComponent('Arena', {
   winner: t.string(),
   resetIn: t.int({ min: 0, doc: 'ticks até a próxima partida (depois de alguém vencer)' }),
 });
+
+/** Estado da conexão deste cliente (entidade `connection`, só local: não vai para a rede). */
+export const Connection = defineComponent('Connection', {
+  status: t.enum(['connected', 'reconnecting', 'lost'] as const, { default: 'connected' }),
+}, { net: 'local' });

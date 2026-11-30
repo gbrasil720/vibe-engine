@@ -53,3 +53,7 @@ export const NetJoinRoom = defineEvent<{ room?: string; type?: string; create?: 
 export const NetRoomsListed = defineEvent<{ rooms: RoomInfo[]; types: Array<{ type: string; maxPlayers: number; rules: Record<string, unknown> }> }>('net.rooms-listed');
 export const NetJoined = defineEvent<{ room: RoomInfo; player: string }>('net.joined');
 export const NetFailed = defineEvent<{ code: string; message: string }>('net.failed');
+/** Sair da sala e voltar ao lobby (emitido pelo jogo, ex.: Esc). */
+export const NetLeaveRoom = defineEvent<Record<string, never>>('net.leave-room');
+/** Conexão caiu e o cliente está voltando (`reconnecting`), voltou (`connected`) ou desistiu (`lost`, de volta ao lobby). */
+export const NetConnection = defineEvent<{ status: 'reconnecting' | 'connected' | 'lost' }>('net.connection');

@@ -5,8 +5,8 @@
  * estado oficial. Não importa transporte: recebe `Link`s.
  */
 import type { InputValue, World } from '@vibe-engine/core';
-import { PROTOCOL, type ClientMessage, type Link, type ServerMessage } from './protocol.ts';
-import { NetPlayerJoined, NetPlayerLeft } from './events.ts';
+import { PROTOCOL, prefixed, type ClientMessage, type Link, type ServerMessage } from './protocol.ts';
+import { NetPlayerAway, NetPlayerBack, NetPlayerJoined, NetPlayerLeft } from './events.ts';
 
 export interface NetServerOptions {
   /** Ticks entre snapshots. Padrão 3 (20/s a 60 Hz). */
@@ -14,6 +14,10 @@ export interface NetServerOptions {
   maxPlayers?: number;
   /** Versão do jogo: cliente diferente é recusado com erro claro. */
   version?: string;
+  /** Ticks que um jogador que caiu continua na sala esperando voltar com o token. Padrão 600 (10 s a 60 Hz). */
+  reconnectGraceTicks?: number;
+  /** O cliente pediu para sair da sala: a conexão volta para quem a deu (o lobby). */
+  onRelease?: (link: Link) => void;
 }
 
 interface Connection {
@@ -28,7 +32,10 @@ export interface NetServer {
   connect(link: Link): void;
   /** Um tick: lê mensagens, aplica inputs do tick, roda a simulação, manda snapshot. */
   tick(): void;
+  /** Jogadores na sala, inclusive os que caíram e ainda podem voltar (a vaga é deles). */
   readonly players: string[];
+  /** Os que caíram e estão no tempo de tolerância. */
+  readonly away: string[];
   readonly stats: { lateInputs: number; snapshots: number };
 }
 
@@ -38,6 +45,10 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
   const stats = { lateInputs: 0, snapshots: 0 };
   let next = 1;
   let lastSnapshot = 0;
+  const tokens = new Map<string, string>(); // jogador → token
+  const away = new Map<string, number>(); // jogador → tick em que perde a vaga
+  const grace = opts.reconnectGraceTicks ?? 600;
+  const token = () => globalThis.crypto.randomUUID();
   const send = (c: Connection, m: ServerMessage) => c.link.send(m);
 
   function read(c: Connection) {
@@ -50,14 +61,40 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
           c.link.close();
           continue;
         }
-        if (conns.filter((x) => x.player).length >= (opts.maxPlayers ?? 8)) {
+        const back = m.token ? [...tokens].find(([p, tk]) => tk === m.token && away.has(p))?.[0] : undefined;
+        if (back) {
+          // Voltou a tempo: mesmo id, mesmo lutador, mesmo placar.
+          away.delete(back);
+          c.player = back;
+          send(c, { t: 'welcome', player: back, tick: world.frame, tickRate: world.tickRate, token: tokens.get(back)!, rejoined: true });
+          world.inject(NetPlayerBack, { player: back });
+          continue;
+        }
+        if (m.token) {
+          // Token de uma vaga que já expirou: volta para o lobby (a conexão continua) em vez de virar outro jogador.
+          send(c, { t: 'reject', code: 'rejoin-expired', message: 'your seat in this room expired; pick a room again' });
+          conns.splice(conns.indexOf(c), 1);
+          const rest = c.link.receive();
+          if (opts.onRelease) opts.onRelease(rest.length ? prefixed(c.link, rest) : c.link); else c.link.close();
+          return;
+        }
+        if (conns.filter((x) => x.player).length + away.size >= (opts.maxPlayers ?? 8)) {
           send(c, { t: 'reject', code: 'room-full', message: `room is full (${opts.maxPlayers ?? 8} players)` });
           c.link.close();
           continue;
         }
         c.player = `p${next++}`;
-        send(c, { t: 'welcome', player: c.player, tick: world.frame, tickRate: world.tickRate });
+        tokens.set(c.player, token());
+        send(c, { t: 'welcome', player: c.player, tick: world.frame, tickRate: world.tickRate, token: tokens.get(c.player)!, rejoined: false });
         world.inject(NetPlayerJoined, { player: c.player });
+      } else if (m.t === 'leave' && c.player) {
+        // Saiu de propósito: vaga liberada na hora; a conexão volta para o lobby.
+        world.inject(NetPlayerLeft, { player: c.player });
+        tokens.delete(c.player);
+        conns.splice(conns.indexOf(c), 1);
+        const rest = c.link.receive();
+        opts.onRelease?.(rest.length ? prefixed(c.link, rest) : c.link);
+        return;
       } else if (m.t === 'input' && c.player && Number.isInteger(m.tick)) {
         c.queue.push({ tick: m.tick, values: m.values });
         c.latest = Math.max(c.latest, m.tick);
@@ -89,11 +126,17 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
       for (const c of [...conns]) {
         if (c.link.closed) {
           conns.splice(conns.indexOf(c), 1);
-          if (c.player) world.inject(NetPlayerLeft, { player: c.player });
+          if (c.player) {
+            // Caiu: fica na sala parado (input zerado) esperando voltar com o token.
+            away.set(c.player, world.frame + grace);
+            world.input.restoreLive({ values: {}, taps: [] }, c.player);
+            world.inject(NetPlayerAway, { player: c.player });
+          }
           continue;
         }
         read(c);
       }
+      for (const [p, until] of [...away]) if (world.frame >= until) { away.delete(p); tokens.delete(p); world.inject(NetPlayerLeft, { player: p }); }
       for (const c of conns) if (c.player) apply(c);
       world.step(1);
       if (world.frame % every === 0) {
@@ -107,7 +150,8 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
         for (const c of conns) if (c.player) send(c, { t: 'snapshot', tick: world.frame, ack: c.ack, buffer: c.latest - world.frame, state, events });
       }
     },
-    get players() { return conns.filter((c) => c.player).map((c) => c.player!); },
+    get players() { return [...conns.filter((c) => c.player).map((c) => c.player!), ...away.keys()]; },
+    get away() { return [...away.keys()]; },
     stats,
   };
 }

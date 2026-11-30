@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { World, createEventFeed, defineComponent, defineInput, defineListener, defineScene, defineSystem, t, type EventRecord } from '@vibe-engine/core';
-import { NetFailed, NetJoinRoom, NetJoined, NetListRooms, NetPlayerJoined, NetRoomsListed, createClock, createLoopback, createRoomClient, createRoomHub, defineRoom, type RoomParams } from '@vibe-engine/net';
+import { NetConnection, NetFailed, NetJoinRoom, NetJoined, NetLeaveRoom, NetListRooms, NetPlayerJoined, NetPlayerLeft, NetRoomsListed, createClock, createLoopback, createRoomClient, createRoomHub, defineRoom, type Link, type RoomParams, type RoomSession } from '@vibe-engine/net';
 
 const controls = defineInput({ move: { type: 'axis' } });
 const Match = defineComponent('RoomMatch', { killLimit: t.int(), name: t.string() });
@@ -10,7 +10,10 @@ const Dude = defineComponent('RoomDude', { owner: t.string(), x: t.number() });
 
 const arena = defineScene({
   systems: [defineSystem('room-test.move', { query: [Dude], update({ entities, inputOf }) { for (const e of entities) e.write(Dude).x += inputOf(e.read(Dude).owner).axis('move'); } })],
-  listeners: [defineListener('room-test.join', (on) => on(NetPlayerJoined, ({ player }, { world }) => world.spawn(`dude-${player}`, [Dude({ owner: player })])))],
+  listeners: [defineListener('room-test.join', (on) => {
+    on(NetPlayerJoined, ({ player }, { world }) => world.spawn(`dude-${player}`, [Dude({ owner: player })]));
+    on(NetPlayerLeft, ({ player }, { world }) => { if (world.exists(`dude-${player}`)) world.despawn(`dude-${player}`); });
+  })],
   setup({ spawn, params }) {
     const p = params as RoomParams<{ killLimit: number }>;
     spawn('match', [Match({ killLimit: p.rules.killLimit, name: p.room.name })]);
@@ -26,13 +29,14 @@ async function setup() {
   const hub = createRoomHub({ rooms: [Arena], version: 'v1', emptyTicks: 30, createWorld: async (def, params) => { const w = newWorld(); await w.start(def.scene, params); return w; } });
   await hub.ready();
   const clients: Array<{ world: World; rc: ReturnType<typeof createRoomClient>; seen: EventRecord[] }> = [];
-  async function join(autoJoin?: { type?: string }) {
-    const net = createLoopback(clock, { latencyMs: 20, seed: clients.length + 1 });
-    hub.connect(net.server);
+  async function join(autoJoin?: { type?: string }, store: { s: RoomSession | null } = { s: null }) {
+    const links: Array<ReturnType<typeof createLoopback>> = [];
+    const connect = (): Link => { const net = createLoopback(clock, { latencyMs: 20, seed: clients.length + 1 + links.length * 10 }); links.push(net); hub.connect(net.server); return net.client; };
+    const first = connect();
     const world = newWorld();
     await world.start('lobby');
-    const rc = createRoomClient(world, net.client, { version: 'v1', ...(autoJoin ? { autoJoin } : {}) });
-    const c = { world, rc, seen: [] as EventRecord[], feed: createEventFeed(), net };
+    const rc = createRoomClient(world, first, { version: 'v1', lobbyScene: 'lobby', reconnect: async () => connect(), session: { load: () => store.s, save: (v) => { store.s = v; } }, ...(autoJoin ? { autoJoin } : {}) });
+    const c = { world, rc, seen: [] as EventRecord[], feed: createEventFeed(), get net() { return links.at(-1)!; }, store };
     clients.push(c);
     return c;
   }
@@ -45,7 +49,9 @@ async function setup() {
     }
   };
   const events = (c: { seen: EventRecord[] }, name: string) => c.seen.filter((e) => e.name === name).map((e) => e.payload as any);
-  return { hub, join, run, events };
+  /** A aba some (fechou, F5): sai do loop e a conexão cai. */
+  const drop = (c: (typeof clients)[number]) => { (c as any).net.client.close(); clients.splice(clients.indexOf(c), 1); };
+  return { hub, join, run, events, drop };
 }
 
 test('lobby: the game asks for the room list with an event and gets it as an event (types and rules included)', async () => {
@@ -101,7 +107,69 @@ test('rooms: an empty extra room closes; the fixed one stays', async () => {
   a.world.inject(NetJoinRoom, { create: { type: 'arena' } });
   await s.run(15);
   assert.equal(s.hub.rooms().length, 2);
-  (a as any).net.client.close();
+  a.world.inject(NetLeaveRoom, {}); // saiu (vaga liberada na hora)
   await s.run(60);
   assert.deepEqual(s.hub.rooms().map((r) => r.id), ['arena-1']);
+});
+
+test('reconnect: the connection drops, the client comes back with its token as the same player (same id, same score)', async () => {
+  const s = await setup();
+  const a = await s.join({ type: 'arena' });
+  await s.run(20);
+  const server = s.hub.world('arena-1')!;
+  server.entity('dude-p1').write(Dude).x = 42; // "placar" do jogador
+  await s.run(5);
+  a.net.client.close(); // caiu
+  await s.run(10);
+  assert.ok(s.events(a, NetConnection.id).some((e) => e.status === 'reconnecting'));
+  await s.run(30);
+  assert.equal(a.rc.phase, 'room');
+  assert.equal(a.rc.net?.player, 'p1', 'same player id');
+  assert.ok(s.events(a, NetConnection.id).some((e) => e.status === 'connected'));
+  assert.equal(server.query(Dude).length, 1, 'no second avatar');
+  assert.equal(a.world.entity('dude-p1').read(Dude).x, 42, 'same state');
+});
+
+test('reconnect after a page reload: the saved session (room + token) takes the player back to the same room', async () => {
+  const s = await setup();
+  const store = { s: null as RoomSession | null };
+  const a = await s.join({ type: 'arena' }, store);
+  await s.run(20);
+  assert.equal(store.s?.room, 'arena-1');
+  s.drop(a); // "F5": a aba antiga some
+  const again = await s.join(undefined, store); // nova página, mesma sessão
+  await s.run(30);
+  assert.equal(again.rc.phase, 'room');
+  assert.equal(again.rc.net?.player, 'p1');
+});
+
+test('leave: NetLeaveRoom frees the seat at once and brings the client back to the lobby scene; the same connection can join again', async () => {
+  const s = await setup();
+  const a = await s.join({ type: 'arena' });
+  await s.run(20);
+  a.world.inject(NetLeaveRoom, {});
+  await s.run(10);
+  assert.equal(a.rc.phase, 'lobby');
+  assert.equal(a.world.localPlayer, 'local');
+  assert.ok(!a.world.exists('match'), 'back in the lobby scene');
+  assert.equal(s.hub.world('arena-1')!.exists('dude-p1'), false, 'seat freed at once (no grace period)');
+  assert.equal(a.store.s, null, 'session cleared');
+  a.world.inject(NetJoinRoom, { type: 'arena' });
+  await s.run(20);
+  assert.equal(a.rc.phase, 'room');
+  assert.equal(a.rc.net?.player, 'p2', 'a new player in the room');
+});
+
+test('reconnect too late: the seat expired, so the client goes back to the lobby with a reason', async () => {
+  const s = await setup();
+  const store = { s: null as RoomSession | null };
+  const a = await s.join({ type: 'arena' }, store);
+  await s.run(20);
+  s.drop(a);
+  await s.run(620); // passou da tolerância
+  const late = await s.join(undefined, store);
+  await s.run(20);
+  assert.equal(late.rc.phase, 'lobby');
+  assert.equal(store.s, null);
+  assert.equal(s.events(late, NetFailed.id).at(-1)?.code, 'rejoin-expired', 'told why');
 });

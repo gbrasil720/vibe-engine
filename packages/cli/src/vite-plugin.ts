@@ -40,7 +40,10 @@ async function connect(world) {
   for (let i = 0; i < 25; i++) { // o servidor pode estar reiniciando junto com a página
     try {
       // Com *.room.ts, a cena inicial é o lobby do jogo (eventos NetListRooms/NetJoinRoom); sem, entra direto na sala única.
-      netClient = createRoomClient(world, await connectWebSocket(url, { timeoutMs: 1000 }), { version: NET.version${hasRooms ? '' : ", autoJoin: { type: 'default' }"} });
+      // Reconexão automática com o token; a sessão (sala + token) fica na aba: um F5 volta para a mesma sala.
+      const key = \`vibe:\${config.name ?? 'game'}:session\`;
+      const session = { load: () => { try { return JSON.parse(sessionStorage.getItem(key) ?? 'null'); } catch { return null; } }, save: (s) => s ? sessionStorage.setItem(key, JSON.stringify(s)) : sessionStorage.removeItem(key) };
+      netClient = createRoomClient(world, await connectWebSocket(url, { timeoutMs: 1000 }), { version: NET.version, session, lobbyScene: config.startScene, reconnect: () => connectWebSocket(url, { timeoutMs: 1000 })${hasRooms ? '' : ", autoJoin: { type: 'default' }"} });
       return () => { netClient.tick(); if (netClient.net?.rejected) throw new Error(netClient.net.rejected.message); };
     } catch (err) { last = err; await new Promise((r) => setTimeout(r, 200)); }
   }

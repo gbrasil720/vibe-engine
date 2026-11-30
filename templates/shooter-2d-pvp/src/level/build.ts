@@ -3,7 +3,7 @@ import type { GridMap, SceneSetupContext } from '@vibe-engine/core';
 import type { RoomParams } from '@vibe-engine/net';
 import ArenaRoom from '../rooms/arena.room.ts';
 import { Camera2D, Tilemap, Transform2D, autotile, cellCenter, edges, standingY, tilemapFromGrid } from '@vibe-engine/2d';
-import { Arena } from '../components/gun.component.ts';
+import { Arena, Connection } from '../components/gun.component.ts';
 import { hud, scoreboard, waiting } from '../ui/hud.ui.ts';
 
 export const TILE = 18;
@@ -38,6 +38,7 @@ export function buildArena({ spawn, params }: SceneSetupContext, map: GridMap): 
   spawn('arena', [Arena({ ...size, room: room?.room.name ?? '', killLimit: rules.killLimit, respawnTicks: Math.round(rules.respawnSeconds * 60), gravityScale: rules.lowGravity ? 0.5 : 1 })]);
   // Local (net: 'local'): cada cliente tem a sua; o system camera.follow-local aponta para o próprio lutador.
   spawn('camera', [Camera2D({ zoom: 2, deadzone: { x: 16, y: 24 }, smoothing: 0.12, lookahead: { x: 24, y: 0 }, bounds: { x: 0, y: 0, ...size } })]);
+  spawn('connection', [Connection()]);
   spawn('hud', hud());
   spawn('scoreboard', scoreboard());
   spawn('waiting', waiting());
