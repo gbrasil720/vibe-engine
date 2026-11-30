@@ -12,6 +12,7 @@ import type { StateDef } from './state.ts';
 import type { PrefabOutput } from './prefab.ts';
 import { assetRefs, type AssetKind } from './schema.ts';
 import { AudioPlayed, MusicChanged, type AudioControl } from './audio.ts';
+import { UiButton, UiClicked, UiFocused, uiScope, uiStep, type UiCommand, type UiDirection } from './ui.ts';
 import { InputBuffer, type InputChange, type InputDef, type InputState, type InputValue } from './input.ts';
 
 /** Jogador desta máquina enquanto não há rede (RFC-004). */
@@ -169,6 +170,8 @@ export class World {
   private loadError: Error | null = null;
   private poison: { error: Error; frame: number } | null = null;
   private sceneMusic: string | null | undefined = undefined;
+  private uiQueue: UiCommand[] = [];
+  private readonly uiLog: UiCommand[] = [];
   /** Tick até o qual (exclusive) a simulação fica congelada por hit-stop. */
   private frozenUntil = 0;
   private physics: PhysicsStep | null = null;
@@ -184,6 +187,21 @@ export class World {
     recorded(): InputChange[];
   };
   readonly stateControl: StateControl;
+  /**
+   * UI por id, como faria um jogador (o overlay do browser chama o mesmo):
+   * aplica no começo do próximo tick e grava para replay.
+   */
+  readonly ui: {
+    click(id: EntityId): void;
+    navigate(dir: UiDirection): void;
+    confirm(): void;
+    /** Botão com foco agora, ou null. */
+    focused(): EntityId | null;
+    /** Botões clicáveis agora (no painel com foco preso, se houver). */
+    buttons(): EntityId[];
+    recorded(): UiCommand[];
+    schedule(commands: readonly UiCommand[]): void;
+  };
 
   /** Catálogo de assets do projeto (id → tipo). Sem catálogo, referências a asset não são conferidas. */
   private readonly assets: Readonly<Record<string, AssetKind>> | null;
@@ -208,6 +226,18 @@ export class World {
       press: (action, player = LOCAL_PLAYER) => buffer().press(player, action),
       schedule: (changes) => buffer().schedule(changes),
       recorded: () => buffer().recorded(),
+    };
+    this.ui = {
+      click: (id) => {
+        if (!this.entities.has(id) || !this.entities.get(id)!.components.has(UiButton.id)) throw new Error(`ui.click('${id}'): not a button (buttons now: ${uiScope(this).buttons.join(', ') || 'none'})`);
+        this.uiQueue.push({ frame: this._frame, kind: 'click', entity: id });
+      },
+      navigate: (dir) => { this.uiQueue.push({ frame: this._frame, kind: 'navigate', dir }); },
+      confirm: () => { this.uiQueue.push({ frame: this._frame, kind: 'confirm' }); },
+      focused: () => this.query(UiFocused)[0]?.id ?? null,
+      buttons: () => uiScope(this).buttons,
+      recorded: () => this.uiLog.map((c) => ({ ...c })),
+      schedule: (commands) => { this.uiQueue.push(...commands.map((c) => ({ ...c }))); this.uiQueue.sort((a, b) => a.frame - b.frame); },
     };
     for (const id of Object.keys(this.scenes)) if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) throw new Error(`scene id '${id}' must be kebab-case (the file name without .scene.ts)`);
     const world = this;
@@ -429,6 +459,7 @@ export class World {
 
   private tick(): void {
     this.inputBuffer?.sample(this._frame); // uma amostra por tick, antes de qualquer stage (inclusive pausado)
+    this.runUi(); // cliques e navegação de UI, também com o jogo pausado (menus)
     const frozen = this._paused || this._frame < this.frozenUntil;
     for (const stage of TICK_STAGES) {
       if (frozen && stage !== 'update') continue;
@@ -523,7 +554,7 @@ export class World {
     this.stageEvents.push(record);
   }
 
-  private runListeners(stage: Stage | 'physics'): void {
+  private runListeners(stage: Stage | 'physics' | 'ui'): void {
     const queue = this.stageEvents!;
     const randoms = new Map<string, SeededRandom>();
     // A fila cresce se listeners emitirem: eles são tratados na mesma passada.
@@ -574,6 +605,37 @@ export class World {
   }
 
   /** Física como um "stage" próprio: eventos de contato passam pelos listeners e comandos são aplicados no fim. */
+  private runUi(): void {
+    const due: UiCommand[] = [];
+    while (this.uiQueue.length > 0 && this.uiQueue[0]!.frame <= this._frame) due.push({ ...this.uiQueue.shift()!, frame: this._frame });
+    this.uiLog.push(...due);
+    this.external('ui', () => uiStep(this, due, (entity) => this.emit(UiClicked, { entity })));
+  }
+
+  /** Passo fora dos stages (física, UI): pode emitir e fazer comandos; listeners rodam no fim. */
+  private external(id: string, run: () => void): void {
+    this.pending = [];
+    this.stageEvents = [];
+    try {
+      this.emitter = { by: id, depth: 0, chain: [] };
+      try {
+        run();
+      } catch (err) {
+        throw new Error(`${id} (tick ${this._frame}) failed: ${(err as Error).message}`, { cause: err });
+      } finally {
+        this.emitter = null;
+      }
+      this.runListeners(id === 'ui' ? 'ui' : 'physics');
+      const commands = this.pending;
+      this.pending = null;
+      for (const c of commands) this.apply(c);
+    } finally {
+      this.pending = null;
+      this.stageEvents = null;
+      this.emitter = null;
+    }
+  }
+
   private runPhysics(physics: PhysicsStep): void {
     this.pending = [];
     this.stageEvents = [];

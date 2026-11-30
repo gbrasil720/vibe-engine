@@ -8,6 +8,8 @@ import { actionsFromKeys, pointerAim } from './keyboard.ts';
 
 export { actionsFromKeys, pointerAim } from './keyboard.ts';
 export { createAudioPlayer } from './audio.ts';
+export { createUiOverlay } from './ui.ts';
+export type { UiOverlay } from './ui.ts';
 export type { AudioPlayer } from './audio.ts';
 import type { AudioPlayer } from './audio.ts';
 
@@ -44,11 +46,12 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
       if (value === true) downAt.set(action, world.frame);
     }
   };
-  const down = (e: KeyboardEvent) => { opts.audio?.unlock(); if (!e.repeat) { keys.add(e.code); syncKeys(); } };
+  const down = (e: KeyboardEvent) => { if (!e.repeat) { keys.add(e.code); syncKeys(); } };
+  const unlock = () => opts.audio?.unlock(); // na captura: vale até para teclas e cliques que a UI consome
   const up = (e: KeyboardEvent) => { keys.delete(e.code); syncKeys(); };
   const blur = () => { keys.clear(); syncKeys(); }; // trocar de aba solta tudo
   const BUTTONS = ['left', 'middle', 'right'];
-  const mouseDown = (e: MouseEvent) => { opts.audio?.unlock(); keys.add(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
+  const mouseDown = (e: MouseEvent) => { keys.add(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
   const mouseUp = (e: MouseEvent) => { keys.delete(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
   let pointer: { x: number; y: number } | null = null;
   const move = (e: PointerEvent) => { pointer = { x: e.clientX, y: e.clientY }; };
@@ -75,6 +78,8 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
     addEventListener('mousedown', mouseDown);
     addEventListener('mouseup', mouseUp);
     addEventListener('pointermove', move);
+    addEventListener('pointerdown', unlock, { capture: true });
+    addEventListener('keydown', unlock, { capture: true });
   }
   // Para agentes e debug no console: window.__vibe.world.observe()
   if (opts.expose) (globalThis as any).__vibe = { world };
@@ -115,6 +120,8 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: 
       removeEventListener('mousedown', mouseDown);
       removeEventListener('mouseup', mouseUp);
       removeEventListener('pointermove', move);
+      removeEventListener('pointerdown', unlock, { capture: true });
+      removeEventListener('keydown', unlock, { capture: true });
     },
   };
 }

@@ -74,6 +74,12 @@ update({ entities, world, events, emit, input, inputOf, resource, time, random, 
 - `scene.go(id, { params, delay })`, `scene.restart({ delay })`, `scene.next`.
 - `input` is the local player. `inputOf(playerId)` is for systems that run for several players.
 
+### UI, and state vs. events
+
+- UI elements are entities (`UiAnchor`, `UiStack`, `UiText`, `UiButton`, `UiImage`, `UiFocus`); children are `panel/name` from a prefab with `children`. Handle clicks by id: `reads: [UiClicked]` and `switch (entity)`. In tests: `world.ui.click('menu/play')`, `world.ui.navigate('next')`, `world.ui.confirm()`, `world.ui.focused()`, then `step`.
+- **Showing a value** (HUD, labels): derive it from state every tick (a system in `update`, or `bindText`). It can never go stale, whatever changed the state.
+- **Reacting to something that happened** (sound, shake, particles, a "+1" popup): emit an event and handle it in a listener.
+
 ### Hard rules (the engine and `vibe check` enforce them)
 
 1. **State lives only in components and resources.** No module-level mutable variables, no hidden fields, no state in closures.

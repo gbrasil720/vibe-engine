@@ -65,7 +65,7 @@ export const Contacts = defineSystem('gameplay.contacts', {
         emit(LevelCompleted, { level: level.number, coins: p.coins });
         // Vidas e moedas seguem para a próxima fase pelos params da cena (resources chegam com a #55).
         if (scene.next) scene.go(scene.next, { params: { lives: p.lives, coins: p.coins }, delay: { seconds: 1.5 } });
-        else scene.go('level-1', { params: { lives: 3, coins: 0 }, delay: { seconds: 3 } });
+        else scene.go('main-menu', { delay: { seconds: 3 } });
       }
     }
   },

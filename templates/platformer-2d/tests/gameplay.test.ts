@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { openScene } from '@vibe-engine/cli';
-import type { World } from '@vibe-engine/core';
+import { UiImage, UiText, type World } from '@vibe-engine/core';
 import { Grounded, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
 import { Player } from '../src/components/player.component.ts';
 import { Level } from '../src/components/level.component.ts';
@@ -340,6 +340,59 @@ test('feel: a shot pushes the enemy in the bullet direction, within its patrol r
   assert.ok(x >= left - 3 && x <= right + 3, 'stays on its ground');
 });
 
+test('ui: the main menu starts the game by button id (keyboard focus lands on "jogar")', async () => {
+  const w = await open('main-menu');
+  w.step(1);
+  assert.equal(w.ui.focused(), 'menu/play');
+  w.ui.click('menu/controls');
+  w.step(1);
+  assert.equal(w.entity('controls').visible, true);
+  w.ui.confirm(); // foco foi para "controles" com o clique; navegar de volta e confirmar
+  w.ui.navigate('prev');
+  w.ui.confirm();
+  w.step(2);
+  assert.equal(w.observe().scene, 'level-1');
+  assert.equal(player(w).read(Player).lives, 3);
+});
+
+test('ui: the HUD shows lives, coins and level as state; the banner follows the level status', async () => {
+  const w = await open();
+  w.step(2);
+  assert.equal(w.entity('hud/coins').read(UiText).text, 'moedas 0');
+  assert.equal(w.entity('hud/level').read(UiText).text, 'fase 1');
+  player(w).write(Player).coins = 5;
+  player(w).write(Player).lives = 2;
+  w.step(1);
+  assert.equal(w.entity('hud/coins').read(UiText).text, 'moedas 5');
+  assert.equal(w.entity('hud/heart-3').read(UiImage).asset, 'sprites/heart-empty');
+  assert.equal(w.entity('banner').read(UiText).text, '');
+});
+
+test('ui: Esc pauses (world frozen, menu with focus), "continuar" resumes, "reiniciar" restarts', async () => {
+  const w = await open();
+  w.step(30);
+  w.input.press('pause');
+  w.step(1);
+  assert.equal(w.paused, true);
+  assert.equal(w.entity('pause-menu').visible, true);
+  w.step(1); // o foco entra no passo de UI do começo do tick seguinte
+  assert.equal(w.ui.focused(), 'pause-menu/resume');
+  const x = pos(w, 'enemy-1').x;
+  w.step(30);
+  assert.equal(pos(w, 'enemy-1').x, x, 'nothing moves while paused');
+  w.ui.click('pause-menu/resume');
+  w.step(1);
+  assert.equal(w.paused, false);
+  assert.equal(w.entity('pause-menu').visible, false);
+  player(w).write(Player).coins = 3;
+  w.input.press('pause');
+  w.step(1);
+  w.ui.click('pause-menu/restart');
+  w.step(2);
+  assert.equal(player(w).read(Player).coins, 0, 'restarted');
+  assert.equal(w.paused, false);
+});
+
 test('same seed and inputs give equal snapshots (replay of a recording)', async () => {
   const play = async (w: World) => {
     w.input.set('move', 1);
@@ -358,7 +411,7 @@ test('same seed and inputs give equal snapshots (replay of a recording)', async 
 
 test('vibe run --headless --json works on the template', () => {
   const bin = fileURLToPath(import.meta.resolve('@vibe-engine/cli').replace(/index\.ts$/, 'bin.ts'));
-  const out = JSON.parse(execFileSync(process.execPath, [bin, 'run', '--headless', '--frames', '60', '--entities', 'player', '--json'], { cwd: root, encoding: 'utf8' }));
+  const out = JSON.parse(execFileSync(process.execPath, [bin, 'run', '--headless', '--scene', 'level-1', '--frames', '60', '--entities', 'player', '--json'], { cwd: root, encoding: 'utf8' }));
   assert.equal(out.scene, 'level-1');
   assert.ok('Grounded' in out.entities.player && 'Transform2D' in out.entities.player);
 });

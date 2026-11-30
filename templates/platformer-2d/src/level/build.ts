@@ -15,6 +15,8 @@ import { Enemy } from '../components/enemy.component.ts';
 import { Coin, Goal, Hazard } from '../components/pickup.component.ts';
 import { Level } from '../components/level.component.ts';
 import { Gun } from '../components/gun.component.ts';
+import { banner, hud } from '../ui/hud.ui.ts';
+import { pauseMenu } from '../ui/pause-menu.ui.ts';
 
 export const TILE = 18;
 /** Quanto o inimigo anda para cada lado a partir de onde nasceu, no máximo (em tiles). */
@@ -123,4 +125,7 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
   spawn('gun', [Transform2D(spawnAt), Sprite({ asset: 'sprites/pistol', layer: 4, anchor: { x: 0.25, y: 0.5 } }), Gun({ owner: 'player' })]);
   spawn('level', [Level({ number: level, width: width * TILE, height: map.length * TILE, coinsTotal: coins })]);
   spawn('camera', [Camera2D({ follow: 'player', zoom: 3, deadzone: { x: 12, y: 24 }, smoothing: 0.12, lookahead: { x: 28, y: 0 }, bounds: { x: 0, y: 0, width: width * TILE, height: map.length * TILE } })]);
+  spawn('hud', hud());
+  spawn('banner', banner());
+  spawn('pause-menu', pauseMenu(), { hidden: true });
 }

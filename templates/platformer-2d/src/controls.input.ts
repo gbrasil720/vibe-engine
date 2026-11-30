@@ -6,4 +6,5 @@ export default defineInput({
   // Direção da mira, do player até o mouse. Testes e agentes escrevem direto: input.set('aim', [1, 0]).
   aim: { type: 'vector2', pointer: { from: 'player' } },
   fire: { type: 'button', keyboard: ['KeyJ'], mouse: ['left'] },
+  pause: { type: 'button', keyboard: ['Escape', 'KeyP'] },
 });
