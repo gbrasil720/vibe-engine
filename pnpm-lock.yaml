@@ -191,6 +191,16 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/cli:
+    dependencies:
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@vibe-engine/2d':
+        specifier: workspace:*
+        version: link:../2d
+
   packages/core: {}
 
   packages/renderer-2d:

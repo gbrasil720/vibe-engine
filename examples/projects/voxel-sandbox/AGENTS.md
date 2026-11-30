@@ -91,10 +91,11 @@ update({ entities, world, events, emit, input, inputOf, resource, time, random, 
 3. Run `vibe check` and `vibe test`, then report the `runId` as evidence.
 4. Prove behavior with state and events (`vibe session inspect`, `vibe session events`, asserts). Screenshots add to that, but never replace it.
 
-Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: every command returns a versioned JSON (`"schema": "vibe.cli/1"`), errors included, with a non-zero exit code on failure.
+Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: every command returns a versioned JSON (`"schema": "vibe.cli/1"`), errors included (`{ "error": { "code", "message", "expected", "detail", "hint", "source" } }`), with a non-zero exit code on failure. `source` points at the game file that failed.
 
 | I want to... | Command |
 |---|---|
+| list commands, flags and error codes | `vibe help --tree --json` |
 | understand the project | `vibe info [--component Player]` |
 | read engine docs for **this** version | `vibe docs search "<term>"`, `vibe docs show <topic>` |
 | run once without a screen | `vibe run --headless --scene <id> --frames N [--inputs file]` |

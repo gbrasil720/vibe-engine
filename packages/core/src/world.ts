@@ -279,6 +279,11 @@ export class World {
     return this._frame;
   }
 
+  /** Ids das cenas registradas (para CLI e ferramentas). */
+  get sceneIds(): string[] {
+    return Object.keys(this.scenes);
+  }
+
   /** Mapa de ações (para dispositivos ligarem teclas/botões às ações). */
   get inputMap(): InputDef | null {
     return this.inputBuffer?.def ?? null;

@@ -255,10 +255,11 @@ See [RFC-005](docs/03-architecture/ai-asset-generation.md).
 ```text
 $ vibe run --headless --scene level-1 --frames 600 --inputs tests/fixtures/speedrun.inputs.json --json
 {
-  "runId": "r_77d1", "frames": 600, "simTimeMs": 10000,
-  "events": { "coin.collected": 6, "player.jumped": 4, "player.hurt": 0 },
-  "entities": { "player": { "Transform2D": { "x": 702.5, "y": 232 } } },
-  "metrics": { "tickMs": { "p50": 0.11, "p95": 0.19 } }
+  "schema": "vibe.cli/1", "command": "run",
+  "runId": "r_77d1a0c2", "scene": "level-1", "seed": 1, "frames": 600, "simTimeMs": 10000, "hash": "fb423bce",
+  "events": { "coin.collected": 6, "player.jumped": 4, "physics.collision-enter": 9 },
+  "entities": { "player": { "Transform2D": { "x": 702.5, "y": 232, "rotation": 0, "scaleX": 1, "scaleY": 1 } } },
+  "metrics": { "tickMs": { "p50": 0.04, "p95": 0.19, "max": 1.2 } }
 }
 ```
 
@@ -540,10 +541,10 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 
 **CLI**
 - [ ] [#26](https://github.com/sergiobanhos/vibe-engine/issues/26) `npm create vibe-engine`
-- [ ] [#84](https://github.com/sergiobanhos/vibe-engine/issues/84) `vibe help --tree --json` and the CLI error model
+- [x] [#84](https://github.com/sergiobanhos/vibe-engine/issues/84) `vibe help --tree --json` and the CLI error model
 - [ ] [#67](https://github.com/sergiobanhos/vibe-engine/issues/67) Agent context in generated projects (AGENTS.md, docs shipped in the package, `vibe agents update`)
 - [ ] [#27](https://github.com/sergiobanhos/vibe-engine/issues/27) `vibe dev`
-- [ ] [#28](https://github.com/sergiobanhos/vibe-engine/issues/28) `vibe run --headless`
+- [x] [#28](https://github.com/sergiobanhos/vibe-engine/issues/28) `vibe run --headless`
 - [ ] [#29](https://github.com/sergiobanhos/vibe-engine/issues/29) minimal `vibe build`
 
 **Ongoing**

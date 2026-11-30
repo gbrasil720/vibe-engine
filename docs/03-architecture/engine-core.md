@@ -347,6 +347,11 @@ interface Observation {
   - demo em `packages/web/demo` (`pnpm --filter @vibe-engine/web demo`), verificada no Chrome: andar, pegar moeda e pular pelo teclado.
   - Limite atual: um `Collider2D` por entidade (os exemplos usam dois no slime; ajustar no template, #19).
 - **World envenenado (#85):** exceção em system, listener ou troca de cena marca o world (`world.poisoned`); o `step` seguinte falha com `world-poisoned: ...` em vez de seguir com estado pela metade. `observe` continua funcionando, e `start` de uma cena limpa o estado.
+- **CLI `vibe` (#28, #84):** pacote `@vibe-engine/cli` (`packages/cli`, bin `vibe`; no repositório, `pnpm vibe ...`):
+  - registro único de comandos: cada comando declara flags, campos de saída e a lista fechada de códigos de erro. `vibe help --tree --json` e `vibe help <comando> --json` saem do registro (o MCP, #41, vai sair dele também);
+  - `vibe run --headless [--entry f] [--scene id] [--frames N] [--seed S] [--inputs f] [--entities a,b] [--components A,B] [--json]` roda a cena no Node e devolve `runId`, `scene`, `seed`, `frames`, `simTimeMs`, `hash`, contagem de `events`, `entities` e `metrics.tickMs` (p50/p95/max). `--inputs` aceita o formato de `world.input.recorded()`;
+  - toda saída `--json` traz `"schema": "vibe.cli/1"`; erros saem como `{ error: { code, message, expected?, detail?, hint?, source? } }`, exit 1 (erro do comando) ou 2 (uso errado). Exceção em system aponta o arquivo do jogo (`source: "src/systems/x.ts:20"`);
+  - **provisório até a #57:** o projeto é um módulo `--entry` (padrão `src/game.ts`) que exporta `createWorld({ seed })`. A demo 2D (`packages/web/demo/game.ts`) segue esse contrato e roda pelos dois caminhos. `world.sceneIds` lista as cenas.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
@@ -357,6 +362,7 @@ interface Observation {
 - `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).
 - Eventos emitidos pela engine (física, input, UI) ainda não existem; hoje só systems e listeners emitem. Os hooks `onEnter`/`onExit` de estado não podem emitir.
 - Cena ainda não tem `preload` de assets (#15) nem `resources` (#55).
+- `vibe run` ainda não grava artefatos em `.vibe/runs/` (recibos, P1) e não tem saída compacta por orçamento (`--detail`, P1).
 
 ## 17. Ficou para depois
 
