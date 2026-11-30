@@ -1,0 +1,14 @@
+{
+  "name": "@vibe-engine/renderer-3d",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@babylonjs/core": "9.38.0",
+    "@babylonjs/loaders": "9.38.0",
+    "@vibe-engine/3d": "workspace:*",
+    "@vibe-engine/core": "workspace:*"
+  }
+}

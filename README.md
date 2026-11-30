@@ -535,10 +535,10 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 - [x] [#20](https://github.com/sergiobanhos/vibe-engine/issues/20) 2D headless smoke test
 
 **3D**
-- [ ] [#22](https://github.com/sergiobanhos/vibe-engine/issues/22) renderer-3d and physics-3d adapters
+- [x] [#22](https://github.com/sergiobanhos/vibe-engine/issues/22) renderer-3d and physics-3d adapters
 - [ ] [#81](https://github.com/sergiobanhos/vibe-engine/issues/81) GLB animation clips (play, stop, crossfade)
-- [ ] [#23](https://github.com/sergiobanhos/vibe-engine/issues/23) 3D template
-- [ ] [#24](https://github.com/sergiobanhos/vibe-engine/issues/24) 3D headless smoke test
+- [x] [#23](https://github.com/sergiobanhos/vibe-engine/issues/23) 3D template
+- [x] [#24](https://github.com/sergiobanhos/vibe-engine/issues/24) 3D headless smoke test
 
 **CLI**
 - [ ] [#26](https://github.com/sergiobanhos/vibe-engine/issues/26) `npm create vibe-engine`

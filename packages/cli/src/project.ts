@@ -113,17 +113,19 @@ export async function createWorld(project: Project, seed: number, opts: { saves?
 }
 
 async function physicsFor(config: VibeConfig, root: string): Promise<PhysicsStep> {
-  if (config.dimension === '3d') throw new CliError('config-invalid', '3D physics is not implemented yet (#23)', { source: CONFIG_FILE, hint: 'set physics: false for now' });
+  const pkg = config.dimension === '3d' ? '@vibe-engine/3d' : '@vibe-engine/2d';
   let entry: string;
   try {
-    entry = createRequire(join(root, CONFIG_FILE)).resolve('@vibe-engine/2d');
+    entry = createRequire(join(root, CONFIG_FILE)).resolve(pkg);
   } catch {
-    throw new CliError('config-invalid', "dimension '2d' with physics needs @vibe-engine/2d in the project", { source: CONFIG_FILE, hint: 'add @vibe-engine/2d to package.json, or set physics: false' });
+    throw new CliError('config-invalid', `dimension '${config.dimension}' with physics needs ${pkg} in the project`, { source: CONFIG_FILE, hint: `add ${pkg} to package.json, or set physics: false` });
   }
-  const { createPhysics2D } = await import(pathToFileURL(entry).href);
+  const mod = await import(pathToFileURL(entry).href);
   const opts = config.physics || {};
-  return createPhysics2D({
-    ...(opts.gravity ? { gravity: { x: opts.gravity[0], y: opts.gravity[1] } } : {}),
+  const g = opts.gravity;
+  if (config.dimension === '3d') return mod.createPhysics3D(g ? { gravity: { x: g[0], y: g[1], z: g[2] ?? 0 } } : {});
+  return mod.createPhysics2D({
+    ...(g ? { gravity: { x: g[0], y: g[1] } } : {}),
     ...(opts.pixelsPerMeter ? { pixelsPerMeter: opts.pixelsPerMeter } : {}),
   });
 }

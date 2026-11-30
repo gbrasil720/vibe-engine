@@ -191,6 +191,15 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/3d:
+    dependencies:
+      '@dimforge/rapier3d-deterministic-compat':
+        specifier: 0.21.0
+        version: 0.21.0
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/cli:
     dependencies:
       '@vibe-engine/core':
@@ -214,6 +223,21 @@ importers:
       pixi.js:
         specifier: 8.23.0
         version: 8.23.0
+
+  packages/renderer-3d:
+    dependencies:
+      '@babylonjs/core':
+        specifier: 9.38.0
+        version: 9.38.0
+      '@babylonjs/loaders':
+        specifier: 9.38.0
+        version: 9.38.0(@babylonjs/core@9.38.0)(babylonjs-gltf2interface@9.38.0)
+      '@vibe-engine/3d':
+        specifier: workspace:*
+        version: link:../3d
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/web:
     dependencies:
@@ -246,6 +270,28 @@ importers:
         specifier: 0.21.0
         version: 0.21.0
     devDependencies:
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@26.6.11)
+
+  templates/arena-3d:
+    dependencies:
+      '@vibe-engine/3d':
+        specifier: workspace:*
+        version: link:../../packages/3d
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@vibe-engine/renderer-3d':
+        specifier: workspace:*
+        version: link:../../packages/renderer-3d
+      '@vibe-engine/web':
+        specifier: workspace:*
+        version: link:../../packages/web
+    devDependencies:
+      '@vibe-engine/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       vite:
         specifier: 8.4.0
         version: 8.4.0(@types/node@26.6.11)
