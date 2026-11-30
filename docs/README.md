@@ -8,6 +8,7 @@
 2. `../STUDIO_MASTER_HANDOFF.md`: contexto integral, histórico, decisões, imagens, cloud, social e arquitetura.
 3. `01-product/product-vision-prd.md`: requisitos e escopo.
    - `01-product/developer-experience.md`: como é fazer um jogo (conceitos, CLI, TDD, agentes, convenções de arquivos). PROPOSTO.
+   - `01-product/landscape.md`: comparação com Phaser, Godot e ForgeAX, e o que adotamos.
 4. `03-architecture/overview.md` e `engine-core.md` (**RFC-001, aceita**: API do Core, tick, snapshot, determinismo).
    - `03-architecture/engine-feature-map.md`: inventário de subsistemas e formatos com prioridade. PROPOSTO.
 5. `03-architecture/agent-runtime.md` e `runtime-control-protocol.md`: prioridade técnica central.

@@ -81,7 +81,7 @@ Um arquivo por coisa; o **sufixo diz o que é**. A engine descobre cenas, compon
 | `*.worker.ts` | `defineWorker` | via `vibe.config.ts > workers` |
 | `*.input.ts` | `defineInput` | via `vibe.config.ts > input` |
 | `*.room.ts` / `*.client.ts` | multiplayer: servidor / entrada do cliente | via `vibe.config.ts > multiplayer` |
-| `*.material.ts`, `*.shader.ts`, `*.anim.ts`, `*.fsm.ts`, `*.data.ts`, `*.theme.ts`, `*.style.ts` | materiais, shaders, animadores, máquinas de estado, tabelas, temas de UI, estilos de geração de assets (RFC-005) | ver `engine-feature-map.md` |
+| `*.material.ts`, `*.shader.ts`, `*.fsm.ts`, `*.data.ts`, `*.theme.ts`, `*.style.ts` | materiais, shaders, máquinas de estado (inclusive de animação), tabelas, temas de UI, estilos de geração de assets (RFC-005) | ver `engine-feature-map.md` |
 | `*.test.ts`, `*.net.test.ts` | `gameTest`, `netTest`, `perfTest`, `test` | `vibe test` |
 | sem sufixo | TS comum: lógica pura, utilitários | import |
 

@@ -51,6 +51,14 @@ vibe docs search "<termo>" | vibe docs show <tópico>          (docs da versão 
 | `docs_search`, `docs_read` | `vibe docs search/show` |
 | queries custom de resource (`voxel_get`) | `vibe session query s_31 voxel_get --x 1 --y 2 --z 3` |
 
+## Complementos (2026-11-30, depois da comparação em `docs/01-product/landscape.md`)
+
+- **Descoberta:** `vibe help --tree --json` lista todos os comandos com o schema de entrada e saída; `vibe help <comando> --json` mostra um só. Sai do mesmo registro de comandos. P0.
+- **Erros:** `{ "error": { "code", "message", "expected", "detail", "hint", "source" } }`. `code` vem de uma lista fechada por comando (documentada no `help`), `expected` diz o que o comando esperava, e `detail` é tipado por código. P0.
+- **`revision`:** toda observação de sessão devolve `revision`. Um comando que recebe uma revision antiga falha com `session-revision-stale`, em vez de agir sobre um estado que o agente não viu. P0, detalhado na RFC-003.
+- **Saída compacta:** o `--json` padrão cabe num orçamento de tamanho; `--detail` traz o relatório completo. P1.
+- **Recibos:** cada chamada grava argumentos, resultado e artefatos em `.vibe/receipts/`. P1.
+
 ## Consequências
 
 - O `AGENTS.md` gerado mostra a CLI primeiro; o MCP aparece como alternativa.

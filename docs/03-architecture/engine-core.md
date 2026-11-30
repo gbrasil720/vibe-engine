@@ -36,7 +36,7 @@
 - "Automática" = registrada mesmo sem import (o MCP lista todos os componentes do projeto, por exemplo). "Por import" = só existe se alguém importar; a cena decide quais systems/listeners rodam e em que ordem.
 - Id duplicado é **erro de boot** com os dois arquivos e linhas.
 - Pastas por tipo (`systems/`, `components/`) são o padrão dos templates; organizar por feature também funciona porque a descoberta é por sufixo.
-- Reservados para depois (formato definido no feature map, sem contrato aqui): `*.material.ts`, `*.shader.ts`, `*.anim.ts`, `*.fsm.ts`, `*.data.ts`, `*.theme.ts`, `*.style.ts` (RFC-005).
+- Reservados para depois (formato definido no feature map, sem contrato aqui): `*.material.ts`, `*.shader.ts`, `*.fsm.ts`, `*.data.ts`, `*.theme.ts`, `*.style.ts` (RFC-005).
 
 ## 3. Componentes e schema `t.*`
 
@@ -210,6 +210,7 @@ export default defineScene({
 - Id = nome do arquivo sem `.scene.ts`. Usado por `vibe run --scene`, testes e MCP.
 - `setup` roda **antes do tick 0** (fase de carga) e **pode ser `async`** (ler listagem de saves, carregar assets). É o único ponto assíncrono permitido no fluxo do jogo.
 - Trocar de cena destrói todas as entidades e resources da cena atual. Estado que atravessa cenas vai em save ou em `params`.
+- **Estados e escopo de vida** (adicionado em 2026-11-30, P0): estados do jogo (menu, jogando, pausado) com `onEnter`/`onExit`, e entidades presas a um estado que somem ao sair (`spawn(id, comps, { scope })`). O contrato exato sai na #13.
 
 ## 10. Resources
 

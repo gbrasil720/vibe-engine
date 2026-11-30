@@ -34,6 +34,8 @@ vibe-engine starts from four things:
 - agents get a **first-class control protocol**;
 - 2D, 3D and multiplayer share **one TypeScript codebase**.
 
+For a closer comparison with Phaser, Godot and ForgeAX (another AI-native TypeScript engine), including what we adopted from them and where we don't compete, see [docs/01-product/landscape.md](docs/01-product/landscape.md).
+
 ---
 
 ## A taste of the developer experience
@@ -511,6 +513,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 
 **Core**
 - [x] [#12](https://github.com/sergiobanhos/vibe-engine/issues/12) ECS: components with `t.*` schema, systems with stages, fixed-tick scheduler
+- [ ] [#85](https://github.com/sergiobanhos/vibe-engine/issues/85) World poisoned after an exception in a system
 - [ ] [#64](https://github.com/sergiobanhos/vibe-engine/issues/64) Colocated behavior on components (sugar over systems)
 - [ ] [#54](https://github.com/sergiobanhos/vibe-engine/issues/54) Typed events and listeners
 - [ ] [#13](https://github.com/sergiobanhos/vibe-engine/issues/13) TypeScript scenes and prefabs with stable ids
@@ -531,11 +534,13 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 
 **3D**
 - [ ] [#22](https://github.com/sergiobanhos/vibe-engine/issues/22) renderer-3d and physics-3d adapters
+- [ ] [#81](https://github.com/sergiobanhos/vibe-engine/issues/81) GLB animation clips (play, stop, crossfade)
 - [ ] [#23](https://github.com/sergiobanhos/vibe-engine/issues/23) 3D template
 - [ ] [#24](https://github.com/sergiobanhos/vibe-engine/issues/24) 3D headless smoke test
 
 **CLI**
 - [ ] [#26](https://github.com/sergiobanhos/vibe-engine/issues/26) `npm create vibe-engine`
+- [ ] [#84](https://github.com/sergiobanhos/vibe-engine/issues/84) `vibe help --tree --json` and the CLI error model
 - [ ] [#67](https://github.com/sergiobanhos/vibe-engine/issues/67) Agent context in generated projects (AGENTS.md, docs shipped in the package, `vibe agents update`)
 - [ ] [#27](https://github.com/sergiobanhos/vibe-engine/issues/27) `vibe dev`
 - [ ] [#28](https://github.com/sergiobanhos/vibe-engine/issues/28) `vibe run --headless`

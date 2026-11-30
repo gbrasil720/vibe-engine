@@ -42,6 +42,8 @@ assets/
 | **Import pipeline** | Por tipo: texturas → mipmaps/compressão (KTX2/Basis quando habilitado); GLB → validação, Draco/Meshopt opcional; áudio → normalização opcional. Roda no `vibe dev` (incremental) e no `vibe build`. | P0 (básico), P1 (compressão) |
 | **Hash e cache** | Hash de conteúdo no `.meta`; cache em `.vibe/cache`; build gera nomes com hash. | P0 |
 | **Validação** | `vibe check`: id duplicado, asset referenciado e ausente, asset órfão, `.meta` sem arquivo. Erro com caminho. | P0 |
+| **Validação offline de import** | `vibe check` faz um "dry-cook": processa os assets sem gravar e acusa GLB/textura/áudio inválidos | P1 |
+| **Resolver id** | `vibe asset resolve <id> --json` → arquivo, meta, hash, quem usa | P1 |
 | **Tipos gerados** | `vibe dev` gera `.vibe/types/assets.d.ts`: `Sprite({ asset: 'sprites/plyer' })` vira erro de compilação. | P1 |
 | **Carregamento** | Por cena (`defineScene({ preload: [...] })`) + sob demanda (`assets.load(id)`); barra de progresso via evento. | P0 |
 | **Asset bundles / streaming** | Agrupar assets por fase para baixar sob demanda. | P2 |
@@ -58,7 +60,8 @@ assets/
 | Tilemap | `Tilemap({ asset: 'tilemaps/level-1', collisionLayer })` (Tiled/LDtk) | P0 |
 | Camadas e ordenação | `Sprite({ layer: 'fg', z })`; camadas em `vibe.config.ts` | P0 |
 | Texto no mundo | `Text2D({ font, size, text })` | P1 |
-| Partículas 2D | `Particles2D({ preset | config })` | P1 |
+| Partículas 2D | `Particles2D({ preset | config, seed })`: CPU, com seed (mesmo resultado em screenshots de teste), visual | P1 |
+| Rastros (trails) | `Trail2D({ width, seconds })` | P2 |
 | Iluminação 2D / normal maps | adapter | P2 |
 | Nine-slice, tiling sprites | `Sprite({ slice: [l,t,r,b] })` | P1 |
 | Pixel-perfect | `render.scale: 'integer'` | P0 |
@@ -75,6 +78,8 @@ assets/
 | Sombras | `castShadow`/`receiveShadow`; `render.shadows: 'off' | 'hard' | 'soft'` | P1 |
 | Céu e névoa | `Sky({ preset | texture })`, `render.fog` | P1 |
 | Instancing | `Mesh({ instances })` automático para malhas repetidas | P1 |
+| Partículas 3D | `Particles3D({ preset | config, seed })`: CPU, com seed, billboards e malhas | P1 |
+| Rastros e feixes | `Trail3D`, `Beam3D` | P2 |
 | LOD | `Model({ lods: [...] })` | P2 |
 | Pós-processamento | `render.post: [bloom(), toneMapping(), fxaa(), vignette()]` | P2 |
 | Decals, reflexos, GI | — | POST |
@@ -101,13 +106,17 @@ O maior risco de acoplamento com o renderer. A proposta: **materiais declarativo
 | Item | API / formato | Prioridade |
 |---|---|---|
 | Frames de sprite | `.meta.json > animations` | P0 |
-| Clipes de GLB | `Model({ animation: 'run', blend: 0.2 })`, `Animator.play('jump', { once: true })` | P1 |
-| Máquina de estados de animação | `*.anim.ts` → `defineAnimator({ states, transitions })` em TS, inspecionável | P2 |
+| Clipes de GLB (tocar, parar, transição suave) | `Animator({ clip: 'run' })`, `animator.play('jump', { fade: 0.2, once: true })` | **P0** (slice 3D) |
+| Blend space 1D (andar ↔ correr pela velocidade) | `Animator({ blend: { param: 'speed', clips: { 0: 'idle', 2: 'walk', 6: 'run' } } })` | P1 |
+| Máscaras e camadas (correr e atirar ao mesmo tempo) | `animator.layer('upper', { mask: 'spine', clip: 'shoot' })` | P1 |
+| Eventos de animação | `on(AnimationEvent, ...)` (passo no frame 4 → som) | P1 |
+| Cadência no tick fixo | `Animator({ cadence: 'fixed' })` para animação que afeta gameplay (hitbox); padrão é por frame | P1 |
+| Controle por estado | sem asset de "animator" separado: o `defineStateMachine` (§11) ou um system escolhe o clipe. Estado de controle fica em componente | P1 |
 | Tweens | `tween(entity, Transform2D, { to: { y: 10 }, seconds: 0.3, ease: 'outBack' })` | P1 |
-| Eventos de animação | `on(AnimationEvent, ...)` (passo no frame 4 → som) | P2 |
-| Skinning, IK, blend trees | via GLB + adapter | P2 / POST |
+| IK (dois ossos, look-at) | `Ik({ chain: ['upperArm', 'forearm'], target })` | P2 |
+| Retargeting, blend trees 2D, IK completo | via adapter | POST |
 
-Animação que afeta gameplay (hitbox) roda no tick fixo; animação só visual roda por frame.
+Animação que afeta gameplay roda no tick fixo; animação só visual roda por frame. (Revisado em 2026-11-30 a partir da comparação em `docs/01-product/landscape.md`.)
 
 ## 7. Áudio
 
@@ -173,7 +182,8 @@ Animação que afeta gameplay (hitbox) roda no tick fixo; animação só visual 
 | Tempo | `ctx.time` (`tick`, `dt`, `elapsed`, `sinceLastRun`, em segundos), timers por tick | P0 |
 | Aleatoriedade | `ctx.random` com seed (int, pick, id, shuffle) | P0 |
 | Pausa de gameplay | `world.pause()` / `world.resume()`: congela simulação, `update` continua | P0 |
-| Máquina de estados (gameplay/IA) | `*.fsm.ts` → `defineStateMachine` | P1 |
+| Estados do jogo e escopo de vida | estados (menu, jogando, pausado) com `onEnter`/`onExit`; entidades presas a um estado ou cena somem ao sair (`spawn(id, comps, { scope })`). Contrato na #13 | **P0** |
+| Máquina de estados (gameplay/IA/animação) | `*.fsm.ts` → `defineStateMachine`, estado em componente | P1 |
 | Behavior trees / utility AI | game kit | P2 |
 | Pathfinding | grid A* (P1), navmesh 3D (P2) | P1 / P2 |
 | Workers | `*.worker.ts` → `defineWorker` | P1 |
@@ -210,7 +220,15 @@ Animação que afeta gameplay (hitbox) roda no tick fixo; animação só visual 
 | Item | Como | Prioridade |
 |---|---|---|
 | Runtime Controller | start/pause/step/reset/observe | P0 |
-| MCP | tools de `agent-runtime.md` + queries custom de resources | P0 |
+| CLI para agentes | `vibe ... --json` versionado (ADR-0009) + queries custom de resources | P0 |
+| Descoberta de comandos | `vibe help --tree --json`, `vibe help <comando> --json` (sai do registro de comandos) | **P0** |
+| Modelo de erro | `{ code, message, expected, detail, hint, source }`, códigos fechados por comando; exceção não tratada em system "envenena" o world (sessão para e reporta, sem seguir com estado inconsistente) | **P0** |
+| `revision` nas observações | toda leitura de sessão devolve `revision`; comando com revision velha falha (`session-revision-stale`) em vez de agir sobre outro estado | **P0** (RFC-003) |
+| MCP | gerado do registro de comandos | P1 |
+| Saída compacta | `--json` resumido com orçamento de tamanho; `--detail` para o relatório completo | P1 |
+| Recibos | cada chamada da CLI grava argumentos, resultado e artefatos em `.vibe/receipts/` | P1 |
+| `vibe verify` | falha com canvas vazio, erro de console ou world envenenado; mínimo do `gameTest.render` | P1 |
+| Skills por subsistema | `vibe skill install` copia skills (física, UI, rede, animação...) para o projeto; o `AGENTS.md` fica curto e aponta para elas | P1 |
 | Testes | `test`, `gameTest`, `gameTest.render`, `netTest`, `perfTest`, replay | P0 (test/gameTest/replay), P1 (resto) |
 | Gravação de inputs | F9 no `vibe dev`, `capture_trace` no MCP | P0 |
 | Debug draw | `debug.line/box/text` (colisores, raycasts) visível no preview, ignorado em build | P1 |
@@ -238,6 +256,7 @@ Animação que afeta gameplay (hitbox) roda no tick fixo; animação só visual 
 |---|---|---|
 | Game kits (pacotes npm) | `defineGameKit({ components, systems, templates })` | P2 |
 | Adapters de renderer/física/rede | interfaces internas; jogo não importa a lib | P0 (interno) |
+| Plugins reversíveis | `definePlugin({ install, dispose })`: tudo que um plugin registra (systems, componentes, recursos) sai no `dispose`; base do HMR seguro e dos kits | P1 |
 | Escape hatch | acesso ao objeto nativo do adapter (`render.native()`), marcado instável | P1 |
 | Marketplace | — | POST |
 
