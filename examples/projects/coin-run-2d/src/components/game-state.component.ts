@@ -6,4 +6,5 @@ export const GameState = defineComponent('GameState', {
   lives: t.int({ default: 3, min: 0 }),
   coinsTotal: t.int({ default: 0 }),
   status: t.enum(['playing', 'won', 'lost'], { default: 'playing' }),
+  finished: t.boolean({ default: false, doc: 'fim de fase já tratado (evento emitido, troca agendada)' }),
 });

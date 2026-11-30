@@ -5,8 +5,7 @@
 import { defineSystem } from '@vibe-engine/engine';
 import { UiClicked } from '@vibe-engine/engine/ui';
 
-export const InGameMenu = defineSystem({
-  id: 'client.in-game-menu',
+export const InGameMenu = defineSystem('client.in-game-menu', {
   stage: 'update',
   net: 'client',
   reads: [UiClicked],

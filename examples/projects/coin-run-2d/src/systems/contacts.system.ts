@@ -5,7 +5,7 @@
  * Som e partícula NÃO ficam aqui: ver src/listeners/*.listener.ts.
  */
 import { defineSystem } from '@vibe-engine/engine';
-import { TriggerEnter, RigidBody2D } from '@vibe-engine/engine/2d';
+import { TriggerEnter, RigidBody2D, pairWith } from '@vibe-engine/engine/2d';
 import { Player } from '../components/player.component.ts';
 import { Coin } from '../components/coin.component.ts';
 import { Hazard } from '../components/hazard.component.ts';
@@ -16,8 +16,7 @@ import { CoinCollected, PlayerHurt } from '../events/gameplay.events.ts';
 const INVULNERABLE_FRAMES = 90;
 const KNOCKBACK = { x: 160, y: -220 };
 
-export const PickupsAndDamage = defineSystem({
-  id: 'gameplay.contacts',
+export const PickupsAndDamage = defineSystem('gameplay.contacts', {
   stage: 'postPhysics',
   reads: [TriggerEnter],
 
@@ -26,15 +25,15 @@ export const PickupsAndDamage = defineSystem({
     if (game.status !== 'playing') return;
 
     for (const hit of events.read(TriggerEnter)) {
-      // `pair` ordena os dois lados: [entidade com Player, a outra]
-      const pair = hit.pair(Player);
+      // Payload é JSON puro ({ a, b, normal }). `pairWith` devolve [lado com Player, outro lado] ou null.
+      const pair = pairWith(world, hit, Player);
       if (!pair) continue;
       const [player, other] = pair;
 
       if (other.has(Coin)) {
         const { value } = other.read(Coin);
         game.score += value;
-        world.despawn(other.id); // efetiva no fim do tick; ninguém vê entidade "meio removida"
+        world.despawn(other.id); // aplicado no fim do stage, depois dos listeners
         emit(CoinCollected, { coin: other.id, value, score: game.score });
       }
 

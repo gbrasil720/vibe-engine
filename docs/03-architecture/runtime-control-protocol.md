@@ -47,7 +47,7 @@ Duas classes: **headless deterministic** (rápido, simulação, estado, física,
 
 ```ts
 // API imaginada, ainda inexistente
-import { gameTest } from '@studio/test';
+import { gameTest } from '@vibe-engine/engine/test';
 gameTest('player jumps and lands', async ({ game }) => {
   await game.start({ scene: 'arena', seed: 7, headless: true });
   await game.input('player', 'jump', 1);

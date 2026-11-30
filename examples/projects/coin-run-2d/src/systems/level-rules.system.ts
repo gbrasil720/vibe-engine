@@ -10,8 +10,7 @@ import { LevelFinished } from '../events/gameplay.events.ts';
 
 const FALL_LIMIT_Y = 400;
 
-export const LevelRules = defineSystem({
-  id: 'gameplay.rules',
+export const LevelRules = defineSystem('gameplay.rules', {
   stage: 'postPhysics',
   after: ['gameplay.contacts'], // ordem explícita entre systems da mesma fase
   query: [Player, Transform2D],
@@ -24,11 +23,13 @@ export const LevelRules = defineSystem({
     }
     if (game.lives <= 0) game.status = 'lost';
 
-    if (game.status !== 'playing' && !world.flag('finished')) {
-      world.setFlag('finished');
+    if (game.status !== 'playing' && !game.finished) {
+      game.finished = true; // estado fica em componente: aparece no snapshot e no replay
       emit(LevelFinished, { status: game.status, score: game.score });
-      // Espera 2 s (em ticks, determinístico) e troca de cena.
-      scene.after({ seconds: 2 }, game.status === 'won' ? scene.next() : scene.restart());
+      // Espera 2 s (contados em ticks, determinístico) e troca de cena.
+      const delay = { seconds: 2 };
+      if (game.status === 'won') scene.go(scene.next ?? scene.id, { delay });
+      else scene.restart({ delay });
     }
   },
 });

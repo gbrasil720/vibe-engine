@@ -22,7 +22,7 @@ Client login → matchmaking ticket → room compatible ou allocator → process
 ## API SDK ilustrativa
 
 ```ts
-import { gameCloud } from '@studio/cloud';
+import { gameCloud } from '@vibe-engine/cloud';
 const player = await gameCloud.auth.signInGuest();
 await gameCloud.saves.set('campaign', { level: 3, inventory: ['sword'] });
 const save = await gameCloud.saves.get('campaign');

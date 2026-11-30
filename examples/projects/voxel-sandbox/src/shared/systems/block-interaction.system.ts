@@ -19,8 +19,7 @@ import { overlapsSolid } from '../world/voxel-collision.ts';
 import { block, AIR, WATER } from '../world/block-types.ts';
 import { addItem, takeSelected } from '../world/inventory-rules.ts';
 
-export const BlockInteraction = defineSystem({
-  id: 'player.block-interaction',
+export const BlockInteraction = defineSystem('player.block-interaction', {
   stage: 'fixedUpdate',
   after: ['player.movement'],
   query: [Player, Transform3D, Inventory],

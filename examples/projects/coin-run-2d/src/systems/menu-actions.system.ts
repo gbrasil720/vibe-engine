@@ -6,8 +6,7 @@ import { audio } from '@vibe-engine/engine/audio';
 import { Progress } from '../saves/progress.save.ts';
 import { Settings } from '../saves/settings.save.ts';
 
-export const MenuActions = defineSystem({
-  id: 'menu.actions',
+export const MenuActions = defineSystem('menu.actions', {
   stage: 'update',
   reads: [UiClicked, UiChanged],
 

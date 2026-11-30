@@ -1,92 +1,332 @@
-# RFC-001 — Engine Core, Scenes, Runtime 2D e 3D
+# RFC-001: API do Core (ECS, cenas, scheduler, eventos, resources, saves)
 
-**Status:** PROPOSTO, ainda não implementado. Contratos do produto: TypeScript, cenas por código, headless, 2D e 3D sem dependência de editor.
+- **Status:** ACEITO em 2026-11-30 (issue #2). É contrato de API, ainda **não implementado** além do `World` mínimo (seção 16).
+- **Decide:** como se escreve um jogo em vibe-engine: arquivos, ids, componentes, systems, eventos, listeners, prefabs, cenas, resources, saves, input, UI e assets. Também fixa a ordem do tick, o formato de snapshot e as regras de determinismo.
+- **Não decide:** rede (RFC-004, `multiplayer-netcode.md`, detalhar antes da Fase 3), Agent Runtime (RFC-002, #3) e protocolo do Runtime Controller (RFC-003, #4), ambos antes da Fase 2, shader custom e compressão de assets (ADRs próprios). Aqui só **reservamos nomes** (`net`, `visibility`) para que a RFC-004 não quebre a API.
+- **Referência concreta:** `examples/projects/coin-run-2d` e `examples/projects/voxel-sandbox` seguem esta RFC. Quando exemplo e RFC divergirem, a RFC vale e o exemplo é bug.
 
-## World model
+## 1. Princípios
 
-- `World`: ciclo de vida e relógio da simulação, armazenamento ECS e eventos.
-- `Entity`: identidade estável, parent/children, composição de componentes.
-- `Component`: dados tipados, schema, defaults, versão e tags de autoridade/rede.
-- `System`: queries e prioridades do scheduler; side effects explícitos.
-- `Scene`: entrada TS executável que descreve entidades, recursos e settings.
-- `Prefab`: factory TypeScript reutilizável, com overrides e parâmetros.
-- `Assets`: IDs lógicos e hashes, caminhos no projeto, import pipeline por target.
+1. **Código é a fonte da verdade.** Tudo é TS em disco; não existe arquivo de cena binário nem estado que só um editor entende.
+2. **Estado mora em componentes e resources.** Systems, listeners e prefabs são funções sem estado próprio. Não há `this.timer`, variáveis de módulo mutáveis nem flags escondidas no `world`. Por isso snapshot, replay, HMR e rede enxergam tudo.
+3. **Toda simulação é determinística por tick.** Mesmo seed + mesma cena + mesmos inputs por tick = mesmo estado (hash), na mesma versão de engine + Rapier (ADR-0006).
+4. **Ids estáveis e legíveis em tudo.** Entidades, componentes, eventos, systems, listeners, prefabs, resources e saves têm id string que aparece em logs, traces, MCP e mensagens de erro.
+5. **Uma forma de fazer cada coisa.** Agentes e humanos acertam mais quando não há dois jeitos equivalentes.
 
-**Scheduler:** boot → input → fixed update (pre-physics/physics/gameplay) → snapshot/replication → variable update → render → teardown. Clock virtual `step(N)` e reset por seed para reproduzir testes. Não rodar física em timestep variável.
+## 2. Arquivos, ids e descoberta
 
-## Código conceitual: criar cena 3D
+**Regra de assinatura:** toda função `define*` recebe **o id como primeiro argumento** e a especificação como segundo. Exceções: `defineScene` (o id é o nome do arquivo), `defineInput` e `defineConfig` (um por projeto).
+
+| Sufixo | Exporta | Id | Descoberta |
+|---|---|---|---|
+| `*.scene.ts` | `export default defineScene({...})` | nome do arquivo (`level-1`) | automática |
+| `*.component.ts` | `defineComponent('Player', ...)` | PascalCase | automática |
+| `*.events.ts` | `defineEvent<P>('coin.collected')` | `dominio.nome` | automática |
+| `*.resource.ts` | `defineResource('VoxelWorld', ...)` | PascalCase | automática |
+| `*.save.ts` | `defineSave('progress', ...)` | kebab-case | automática |
+| `*.system.ts` | `defineSystem('player.controller', ...)` | `dominio.nome` | por import (a cena lista) |
+| `*.listener.ts` | `defineListener('audio.sfx', ...)` | `dominio.nome` | por import (a cena lista) |
+| `*.prefab.ts`, `*.ui.ts` | `definePrefab('slime', ...)` | kebab-case | por import |
+| `*.input.ts` | `export default defineInput({...})` | — | `vibe.config.ts > input` |
+| `*.worker.ts` | `defineWorker('mesher', ...)` | kebab-case | `vibe.config.ts > workers` |
+| `*.room.ts`, `*.client.ts` | multiplayer (RFC-004) | — | `vibe.config.ts > multiplayer` |
+| `*.test.ts`, `*.net.test.ts` | testes | — | `vibe test` |
+| sem sufixo | TS comum (lógica pura) | — | import |
+
+- "Automática" = registrada mesmo sem import (o MCP lista todos os componentes do projeto, por exemplo). "Por import" = só existe se alguém importar; a cena decide quais systems/listeners rodam e em que ordem.
+- Id duplicado é **erro de boot** com os dois arquivos e linhas.
+- Pastas por tipo (`systems/`, `components/`) são o padrão dos templates; organizar por feature também funciona porque a descoberta é por sufixo.
+- Reservados para depois (formato definido no feature map, sem contrato aqui): `*.material.ts`, `*.shader.ts`, `*.anim.ts`, `*.fsm.ts`, `*.data.ts`, `*.theme.ts`.
+
+## 3. Componentes e schema `t.*`
 
 ```ts
-import { scene, entity, c } from '@studio/engine';
+import { defineComponent, t } from '@vibe-engine/engine';
 
-export default scene({
-  id: 'arena', dimension: '3d',
-  entities: [
-    entity('floor', [
-      c.transform3D({ position: [0, -0.5, 0] }),
-      c.mesh({ primitive: 'box', size: [24, 1, 24] }),
-      c.collider3D({ shape: 'box', size: [24, 1, 24] }),
-    ]),
-    entity('player', [
-      c.transform3D({ position: [0, 2, 0] }),
-      c.mesh({ asset: 'assets/player.glb' }),
-      c.characterController3D({ speed: 6, jump: 7 }),
-      c.input({ actionMap: 'player' }),
-    ]),
-    entity('camera', [
-      c.transform3D({ position: [0, 4, -9] }),
-      c.camera3D({ fov: 65, target: 'player' }),
-    ]),
-  ],
+export const Player = defineComponent('Player', {
+  speed: t.number({ default: 140, min: 0, unit: 'px/s' }),
+  facing: t.enum(['left', 'right'], { default: 'right' }),
+  invulnerableFrames: t.int({ default: 0 }),
+});
+
+// Criar dados: chamar o componente. Campos omitidos recebem o default.
+Player({ speed: 200 });
+```
+
+**Tipos:** `t.number`, `t.int`, `t.boolean`, `t.string`, `t.enum([...])`, `t.vec2`, `t.vec3`, `t.quat`, `t.color`, `t.entity` (referência por id), `t.array(item)`, `t.record(chave, valor)`, `t.object({...})`, `t.optional(tipo)`.
+
+**Opções de campo:** `default`, `min`, `max`, `maxLength`, `unit`, `doc`. Reservadas para a RFC-004: `net: 'server' | 'predicted' | 'local'` e `visibility: 'owner'` (por campo ou no 3º argumento, para o componente inteiro).
+
+Regras:
+
+- Dados são **JSON puro**: sem funções, classes, `Map`, `Set` ou `Date`. É o que permite snapshot, replay, save e rede.
+- O schema gera o tipo TS (`typeof Player.Type`), valida no spawn (erro aponta entidade, componente, campo e arquivo) e alimenta o MCP (`component_schema`).
+- Mudar o schema durante `vibe dev` reinicia a sessão e avisa. Nunca há migração silenciosa de estado em memória.
+- Componente sem campos é uma **tag**: `defineComponent('Grounded', {})`.
+
+## 4. Entidades
+
+- **Id string estável**, dado pelo código: `spawn('player', ...)`, `spawn(\`coin-${i}\`, ...)`. Não existe id numérico exposto.
+- Id gerado em tempo de jogo precisa ser determinístico: derive de outro id (`burst:coin-3`) ou use `random.id()` (seed da sessão).
+- **Filhos:** id `pai/nome` (`player/camera`). Criados com `entity.spawnChild('camera', [...])` ou pelo `children` do prefab. Despawn do pai remove os filhos.
+- **`hidden`:** flag embutida (`spawn(id, comps, { hidden: true })`, `entity.show()`, `entity.hide()`, `entity.visible`). Renderer e UI a respeitam; ela entra no snapshot.
+- **Ordem:** queries devolvem entidades em **ordem de spawn**. É a ordem estável que o determinismo exige.
+
+```ts
+interface EntityRef {
+  readonly id: string;
+  readonly visible: boolean;
+  has(c: ComponentDef): boolean;
+  read<C>(c: ComponentDef<C>): Readonly<C>;   // leitura
+  write<C>(c: ComponentDef<C>): C;            // mutável; a escrita vai para o trace
+  add(init: ComponentInit): void;             // estrutural (ver §6)
+  remove(c: ComponentDef): void;              // estrutural
+  child(name: string): EntityRef;
+  spawnChild(name: string, comps: ComponentInit[]): EntityRef;
+  show(): void;
+  hide(): void;
+}
+```
+
+## 5. Systems
+
+```ts
+export const PlayerController = defineSystem('player.controller', {
+  stage: 'fixedUpdate',            // padrão
+  query: [Player, RigidBody2D],    // entidades que têm todos
+  optional: [Grounded],            // podem ter (e.has(Grounded))
+  reads: [PlayerHurt],             // eventos que este system lê
+  after: ['input.mapping'],        // ordem explícita dentro do stage
+  before: [],
+  every: { seconds: 30 },          // ou { ticks: 10 }; padrão: todo tick
+  net: 'shared',                   // reservado (RFC-004): 'shared' | 'server' | 'client' | 'predicted'
+  update(ctx) { /* síncrono */ },
 });
 ```
 
-APIs acima são **ideais de DX**; nomes e tipos não foram implementados.
+**Stages:** quatro, e a diferença entre eles é **quando** rodam:
 
-## Código conceitual: system de health
+| Stage | Roda | Determinístico / no replay | Headless | Uso |
+|---|---|---|---|---|
+| `fixedUpdate` | todo tick, antes da física | sim | sim | input → movimento, IA |
+| `postPhysics` | todo tick, depois da física | sim | sim | contatos, regras, dano |
+| `update` | todo tick, depois de `postPhysics` | sim | sim | fluxo de jogo, menus, UI, saves |
+| `render` | todo frame de render, só no cliente | não | **não roda** | câmera suave, streaming de malha, efeitos |
+
+- **Toda lógica de jogo roda por tick**, inclusive menus (`update`). Só `render` roda por frame. Diferente da Unity, onde `Update` é por frame.
+- `render` só escreve o que é visual ou local: entidades criadas no próprio cliente (malhas, partículas), câmera e input local (`input.set`). Não emite eventos nem escreve componentes de simulação. Em dev, violar isso é erro.
+- **Ordem dentro do stage:** a ordem da lista `systems` da cena, ajustada por `after`/`before`. Ciclo é erro de boot.
+- **Pausa de gameplay:** `world.pause()` congela `fixedUpdate`, a física e `postPhysics`; `update` e `render` continuam (menus funcionam). O pause do Runtime Controller (debug) é outra coisa e congela tudo.
+- **Systems são síncronos.** `async update` é erro. Trabalho assíncrono (conectar, carregar, worker) é **pedido** dentro do system e o resultado chega num tick seguinte como evento (`NetReady`, `NetFailed`, ...). O resultado de worker sem evento só pode afetar visual (`render`).
+- `every` conta tempo de simulação, nunca relógio de parede.
+
+### Contexto (`ctx`)
+
+O mesmo objeto chega a systems, listeners, `setup` de cena e funções `text`/`bind` de UI (nestas, somente leitura). Desestruture o que usar.
 
 ```ts
-import { defineSystem } from '@studio/engine';
+interface SystemContext {
+  world: WorldApi;                 // §4, §6: entity, spawn, despawn, exists, ensure, query, pause, resume
+  entities: EntityRef[];           // resultado de `query`, em ordem de spawn
+  events: { read<P>(e: EventDef<P>): readonly P[] };  // só eventos declarados em `reads`
+  emit<P>(e: EventDef<P>, payload: P): void;
+  input: InputState;               // input do jogador local (single-player, ou o próprio cliente)
+  inputOf(playerId: string): InputState;  // input de um jogador específico (systems que rodam para todos)
+  resource<R>(r: ResourceDef<R>): R;
+  time: { tick: number; dt: number; elapsed: number; sinceLastRun: number };  // segundos
+  random: SeededRandom;            // int, float, pick, shuffle, id; seed = sessão + id do system + tick
+  scene: { id: string; next: string | null; params: unknown;
+           go(id: string, opts?: { params?: unknown; delay?: { seconds: number } | { ticks: number } }): void;
+           restart(opts?: { delay?: { seconds: number } | { ticks: number } }): void };
+  local: { entity: EntityRef | null; playerId: string | null };  // cliente: o jogador desta máquina
+  metrics: { record(name: string, value: number, tags?: object): void; get(name: string): Percentiles };
+  app: { quit(): void };           // no browser é no-op
+  // Multiplayer (RFC-004): net, room.
+}
+```
 
-export const RegenSystem = defineSystem({
-  id: 'health.regen', stage: 'fixedUpdate', query: ['Health'],
-  update(world, dt) {
-    for (const [id, h] of world.query('Health')) {
-      world.set(id, 'Health', { ...h,
-        current: Math.min(h.max, h.current + h.regen * dt),
-      });
-    }
+**`input` × `inputOf`:** em single-player, `input === inputOf(local.playerId)`. Em systems que rodam para vários jogadores (servidor, predição), use `inputOf(ownerId)`; `vibe check` acusa `input` em system com `net: 'shared' | 'server' | 'predicted'` num projeto multiplayer. É por isso que o coin-run usa `input` e o voxel usa `inputOf`.
+
+**`local.entity`:** o jogador desta máquina. Em UI, o alias de id `'local-player'` em `bind` aponta para a mesma entidade.
+
+## 6. Mudanças estruturais (spawn, despawn, add, remove, cena)
+
+- `spawn`, `despawn`, `add` e `remove` viram **comandos aplicados no fim do stage**, depois dos listeners desse stage. Dentro do stage ninguém vê entidade "meio criada" ou "meio removida". Listeners de `CoinCollected` ainda leem a moeda que acabou de ser coletada.
+- `write` é imediato (o próximo system do mesmo stage já vê o valor).
+- `scene.go` e `scene.restart` são aplicados no **fim do tick**. Com `delay`, contam ticks de simulação. Pedir duas trocas no mesmo tick é erro.
+- `world.ensure(id, factory)` devolve a entidade, criando-a se não existir. Útil em `render`.
+
+## 7. Eventos e listeners
+
+```ts
+export const CoinCollected = defineEvent<{ coin: string; value: number; score: number }>('coin.collected');
+
+export const SoundEffects = defineListener('audio.sfx', (on) => {
+  on(CoinCollected, () => playSound('audio/coin'));
+  on(PlayerJumped, ({ fromGround }, ctx) => playSound('audio/jump', { pitch: fromGround ? 1 : 1.15 }));
+});
+```
+
+- **Payload é JSON puro** (ids, números, strings), nunca uma referência de entidade ou objeto com métodos. Helpers fazem o trabalho: `pairWith(world, hit, Player)` em contatos de física.
+- `events.read(E)` devolve **os payloads** emitidos desde a última execução deste system, em ordem de emissão. Cada system tem seu cursor: nada se perde nem é lido duas vezes, inclusive com `every`.
+- Ler evento não declarado em `reads` é erro. Isso dá ao MCP e ao trace o grafo de quem depende de quê.
+- **Listeners** rodam no fim do stage em que o evento foi emitido, antes dos comandos estruturais. Ordem: a lista `listeners` da cena, depois a ordem dos `on(...)`. Eventos emitidos por listeners são entregues na mesma passada; mais de 8 níveis de cadeia é erro (loop).
+- Eventos da engine: física (`TriggerEnter`, `CollisionEnter`...) são emitidos pelo passo de física e lidos em `postPhysics`. UI (`UiClicked`, `UiChanged`) e input são emitidos no início do tick, junto com a amostragem de input.
+- System × listener: system responde "a cada tick, o que muda?"; listener responde "quando X acontecer, o que fazer?".
+
+## 8. Prefabs
+
+```ts
+export const slime = definePrefab('slime', (p: { fromX: number; toX: number; y: number }) => [
+  Transform2D({ x: p.fromX, y: p.y }),
+  Patrol({ fromX: p.fromX, toX: p.toX }),
+  Hazard({ damage: 1 }),
+]);
+
+// Com filhos:
+definePrefab('turret', () => ({
+  components: [Transform2D({ x: 0, y: 0 }), Turret({})],
+  children: { barrel: [Transform2D({ x: 8, y: 0 }), Sprite({ asset: 'sprites/barrel' })] },
+}));
+```
+
+- Função pura: params → componentes. Compor prefabs = espalhar arrays (`[...base(), Extra({})]`).
+- O trace registra `spawn` com prefab + params, não só os componentes finais.
+- `*.ui.ts` é um prefab de UI (§12).
+
+## 9. Cenas
+
+```ts
+export default defineScene({
+  systems: [PlayerController, PatrolSystem, PickupsAndDamage, LevelRules],
+  listeners: [SoundEffects, CoinBurst],
+  next: 'level-2',                         // aparece em ctx.scene.next
+  async setup({ spawn, resource, params }) {
+    spawn('player', player({ x: 32, y: 220 }));
   },
 });
 ```
 
-## 2D/3D boundary
+- Id = nome do arquivo sem `.scene.ts`. Usado por `vibe run --scene`, testes e MCP.
+- `setup` roda **antes do tick 0** (fase de carga) e **pode ser `async`** (ler listagem de saves, carregar assets). É o único ponto assíncrono permitido no fluxo do jogo.
+- Trocar de cena destrói todas as entidades e resources da cena atual. Estado que atravessa cenas vai em save ou em `params`.
 
-2D e 3D compartilham ECS, scene lifecycle, input actions, events, systems, asset registry, CLI/MCP, test runner e rede. Transform2D (`x,y,rotation`) e Transform3D (vec3 + quaternion) são componentes distintos. Adapters PixiJS/Babylon.js e Rapier 2D/3D são **propostas**, não escolhas benchmarkadas. O server headless só executa simulação/regra e física necessária, sem canvas, GPU ou DOM.
+## 10. Resources
 
-**Validação 2D:** sprite, camera, keyboard, simple collision, gravity, tilemap inicial e animação. **Validação 3D:** GLB/glTF, mesh, material, camera, lighting, rigidbody, collider, raycast e personagem movível. Não prometer shaders avançados, terrain streaming, navmesh completo ou nível AAA no MVP.
+Estado global que não é entidade (mundo voxel, grid de pathfinding, tabela de economia).
 
-## Inspectability como contrato de Core
+```ts
+export const VoxelWorld = defineResource('VoxelWorld', {
+  create: (params: { seed: number }) => ({ /* estado + funções de leitura */ }),
+  ops: {                                   // únicas mutações permitidas durante a simulação
+    setBlock: { do: (w, x, y, z, id) => prev, undo: (w, x, y, z, id, prev) => { /* ... */ } },
+  },
+  inspect: (w) => ({ loadedChunks: w.chunks.size }),   // obrigatório: resumo para MCP e snapshot
+  serialize: (w) => ({ /* opcional: estado completo, para hash e HMR */ }),
+  queries: { voxel_get: { input: { x: t.int(), y: t.int(), z: t.int() }, run: (w, i) => ({ /* ... */ }) } },
+  net: { /* RFC-004 */ },
+});
+```
 
-`world.snapshot({ entityIds, componentTypes, depth })`, `world.getEvents(sinceFrame)`, `world.getSystems()`, `world.getDiagnostics()` com schema tipado e limites de payload; IDs declarativos estáveis para cruzar stack trace/scene/log e screenshot. Política de telemetria `disabled/basic/debug/full` para reduzir overhead.
+- Leitura é livre (`resource(VoxelWorld).get(x, y, z)`). Mutação na simulação só por `resource(R).ops.nome(...)`, que vai para o trace e pode ser replicada e desfeita.
+- Em `render`, o cliente pode mexer em estado local do resource (carregar/descarregar chunks), nunca em dados de simulação.
+- Sem `serialize`, o hash de estado usa `inspect` e o HMR reinicia a sessão quando o resource muda.
+- `queries` vira tool MCP do próprio jogo.
 
-## Determinismo e HMR
+## 11. Saves
 
-Resultados reproduzíveis exigem seed, fixed timestep, ordem estável de queries, controle de input e compatibilidade de física. Mesmo usando bibliotecas WASM, **não presumir determinismo universal** sem testes. HMR segura preserva estado somente com migração/contrato válido; caso contrário reinicia sessão de forma explícita e informa ao agente.
+```ts
+export const Progress = defineSave('progress', {
+  version: 2,
+  schema: { unlockedLevels: t.array(t.string(), { default: ['level-1'] }), totalCoins: t.int({ default: 0 }) },
+  migrations: { 2: (v1) => ({ /* v1 → v2 */ }) },
+  storage: 'local',   // padrão; 'chunked' para saves grandes; 'cloud' fica reservado (futuro, opcional)
+});
+```
 
-## Critérios de aceite
+- API: `saves.load(Save, slot)`, `saves.save(Save, slot, value)`, `saves.update(Save, slot, fn)`, `saves.reset(Save, slot)`, `saves.list(Save)`.
+- **Síncrona dentro do tick, I/O fora dele:** a engine carrega os slots no boot e mantém cache em memória. `load` lê o cache; `save`/`update` atualizam o cache e enfileiram a gravação, feita depois do tick. Cada gravação aparece no trace como `save.written`.
+- Storage por ambiente, sem mudar código: browser → IndexedDB; servidor Node → arquivo; testes → memória (`--save-dir` para arquivo).
+- Valor carregado é validado pelo schema; versão antiga passa pelas migrações em ordem; versão mais nova que o código é erro explícito.
 
-1. Mundo 2D jogável por TS e build web; mundo 3D jogável por TS com GLB + colisor.
-2. Headless Node sem import de DOM/render/UI.
-3. `pause/step/reset/observe` gera estado coerente e filtrável.
-4. IDs estáveis e validadores de referência; erros apontam arquivo/entidade/sistema.
-5. Simulação controlada produz mesmo snapshot sob mesmas condições (dentro do contrato documentado).
-6. Sem editor de cena, inspector mutável ou Electron necessários para qualquer teste.
+## 12. Input, UI e assets (princípios; detalhes nas issues de implementação)
 
-## Implementado até agora (2026-11-30)
+**Input** (`defineInput`, #14): o jogo lê ações (`jump`, `move`), nunca teclas. Tipos `button` (`pressed`, `released`, `down`), `axis` (`axis`), `vector2` (`vector`) e valores numéricos (`number`, `set`). O input é amostrado **uma vez por tick** e gravado por tick (é o que o replay reproduz). Ação com `local: true` nunca vai para a rede nem para o replay do servidor.
+
+**UI** (#58): elementos são entidades com componentes `Ui*` e id estável (`btn-continue`). Cliques e mudanças viram eventos (`UiClicked { entity }`, `UiChanged { entity, value }`). Texto exibido fica no estado (`UiText.text`, ou `bind` + `text(ctx)` puros), então testes e agentes conferem a UI sem screenshot. Foco e navegação por teclado/gamepad são da engine.
+
+**Assets** (#15): id lógico = caminho sob `assets/` sem extensão (`sprites/slime`, `audio/coin`). Configuração de import em `.meta.json` ao lado do arquivo (opcional). O build gera hash por asset no manifest. Id inexistente é erro de `vibe check`, com arquivo e linha.
+
+## 13. Ordem do tick
+
+```text
+tick N
+  1. amostra input do tick N (e emite eventos de input/UI)
+  2. fixedUpdate  → listeners → comandos estruturais
+  3. física (passo fixo; emite eventos de contato)
+  4. postPhysics  → listeners → comandos estruturais
+  5. update       → listeners → comandos estruturais
+  6. troca de cena pendente; saves enfileirados; snapshot/replicação
+por frame de render (só cliente)
+  render → interpolação → desenhar
+```
+
+Headless executa 1–6 e pula `render`. Com `world.pause()`, os passos 2–4 são pulados.
+
+## 14. Snapshot, observe e hash
+
+```ts
+interface Observation {
+  frame: number;          // número do tick de simulação (não é frame de render)
+  simTimeMs: number;
+  entities: Record<string, Record<string, unknown>>;   // id → componente → dados
+  resources: Record<string, unknown>;                   // id → inspect()
+  events: Array<{ frame: number; name: string; payload: unknown }>;
+}
+```
+
+- `observe({ entityIds, components, sinceFrame })` filtra para caber no orçamento de payload do MCP.
+- **Hash de estado:** FNV-1a de um JSON canônico (entidades em ordem de spawn, campos na ordem do schema, resources por `serialize` ou `inspect`). É o mesmo método provado nos spikes (ADR-0006).
+- O log de eventos guarda uma janela de ticks (padrão 600, configurável). O `World` atual guarda tudo; isso muda em #12.
+
+## 15. Determinismo e o que `vibe check` acusa
+
+- Proibido em código de simulação (systems fora de `render`, listeners, ops, prefabs, `setup`): `Math.random`, `Date.now`, `performance.now`, `new Date()`, timers (`setTimeout`), `fetch` e `await`. Use `ctx.random`, `ctx.time` e eventos.
+- Iteração sempre em ordem estável (spawn, inserção). Nada de depender da ordem de `Object.keys` de objetos com chaves numéricas.
+- Float é permitido: a reprodutibilidade é medida, não presumida (ADR-0006, #7).
+- Testes podem alterar estado diretamente pelo harness (`game.entity(id).patch(...)`); a alteração vai para o trace como `test.patch`.
+
+## 16. Implementado até agora (2026-11-30)
 
 `@vibe-engine/core` (`packages/core/src/world.ts`) contém um `World` headless mínimo, prova do gate da Fase 0 (#8):
 
 - `new World({ tickRate })`, `spawn(id, components)`, `despawn`, `get`, `set`, `query(...components)` em ordem de spawn, `addSystem({ id, update(world, dt) })`, `emit(name, payload)`, `step(frames)`, `observe({ entityIds, sinceFrame })`.
-- O World só avança via `step()`; pause/resume ficam no Runtime Controller (Fase 2).
-- Componentes são objetos simples indexados por nome (string), sem schema. Não há scheduler por stages, scenes, prefabs nem assets ainda. Isso difere dos snippets acima (`defineSystem`, `scene()`, `c.*`) e será definido na RFC-001 detalhada (#2).
+- Componentes são objetos simples indexados por nome, sem schema; sem stages, cenas, prefabs ou assets; log de eventos sem limite.
+
+Esta RFC é o alvo da Fase 1. Ordem de implementação: #12 (ECS, schema, stages, scheduler), #54 (eventos e listeners), #13 (cenas e prefabs), #14 (input), #55 (resources), #56 (saves), #57 (descoberta por sufixo), #58 (UI), #15 (assets).
+
+## 17. Ficou para depois
+
+- **Comportamento junto do componente** (açúcar que vira system com `query: [Componente]`), registrado na #2. É aditivo e pode entrar sem quebrar esta API.
+- Rede: `net`, `visibility`, rooms, predição (RFC-004).
+- Agent Runtime (RFC-002, #3) e protocolo do Runtime Controller / MCP (RFC-003, #4).
+- Máquinas de estado (`*.fsm.ts`), animação, materiais e shaders: formatos no `engine-feature-map.md`, contrato quando a fase chegar.
+
+## 18. O que mudou nos exemplos ao aceitar esta RFC
+
+| Antes | Agora | Motivo |
+|---|---|---|
+| `defineSystem({ id: 'x', ... })` | `defineSystem('x', { ... })` | mesma assinatura de todos os `define*` |
+| stage `postUpdate` | removido; `update` roda por tick, `render` por frame | separar lógica (tick) de visual (frame) |
+| câmera e streaming de chunks em `update` | `render` | são visuais, rodam por frame |
+| `time.seconds`, `time.sinceLastRun.seconds`, `dt` solto | `time.elapsed`, `time.sinceLastRun`, `time.dt` | um objeto, sempre em segundos |
+| `world.flag`/`world.setFlag` | campo `finished` em `GameState` | estado só em componente |
+| `scene.after({ seconds }, scene.next())` | `scene.go(id, { delay })`, `scene.restart({ delay })` | a forma antiga executava a troca na hora |
+| `scene.nextId()` / `scene.next()` | `scene.next` (propriedade) | é dado da cena, não ação |
+| `world.pause('gameplay')` | `world.pause()` | um único tipo de pausa de jogo |
+| `entityBefore(id)` no listener | `world.entity(id)` | listeners rodam antes do despawn |
+| `events.read` devolvendo `{ payload }` ou campos soltos | sempre o payload | uma forma só |
+| `hit.pair(Player)` | `pairWith(world, hit, Player)` | payload de evento é JSON puro |
+| `async update` + `await net.host(...)` | `net.host(...)` + eventos `NetReady`/`NetFailed` | systems são síncronos |
+| `world.local().position3D()`, `game.me().position3D()` | `local.entity.read(Transform3D).position` | sem helpers inventados por componente |
+| `@studio/*` nos docs de arquitetura | `@vibe-engine/*` | ADR-0008 |

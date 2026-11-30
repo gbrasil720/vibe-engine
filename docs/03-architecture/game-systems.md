@@ -26,9 +26,9 @@
 ## Contrato de pacote ilustrativo
 
 ```ts
-import { defineGameKit } from '@studio/engine';
+import { defineGameKit } from '@vibe-engine/engine';
 export default defineGameKit({
-  id: '@studio/kits/inventory', version: '0.1.0',
+  id: '@vibe-engine/kit-inventory', version: '0.1.0',
   components: [InventoryComponent, ItemComponent],
   systems: [InventorySystem, InventoryPersistence],
   permissions: ['local-storage'],

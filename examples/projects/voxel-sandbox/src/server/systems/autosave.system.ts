@@ -10,9 +10,8 @@ import { Inventory } from '../../shared/components/inventory.component.ts';
 import { VoxelWorld } from '../../shared/resources/voxel-world.resource.ts';
 import { WorldSave } from '../saves/world.save.ts';
 
-export const Autosave = defineSystem({
-  id: 'server.autosave',
-  stage: 'postUpdate',
+export const Autosave = defineSystem('server.autosave', {
+  stage: 'update',
   every: { seconds: 30 },
   query: [Player, Transform3D, Inventory],
   net: 'server',
@@ -24,7 +23,7 @@ export const Autosave = defineSystem({
         w.players[p.ownerId] = { name: p.name, position: e.read(Transform3D).position, yaw: p.yaw, inventory: e.read(Inventory).slots };
       }
       w.edits = resource(VoxelWorld).exportEdits();
-      w.playTimeSeconds += time.sinceLastRun.seconds;
+      w.playTimeSeconds += time.sinceLastRun;
     });
   },
 });

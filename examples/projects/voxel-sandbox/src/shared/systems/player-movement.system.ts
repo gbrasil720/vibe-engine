@@ -13,13 +13,12 @@ import { moveAabb } from '../world/voxel-collision.ts';
 
 const GRAVITY = 28;
 
-export const PlayerMovement = defineSystem({
-  id: 'player.movement',
+export const PlayerMovement = defineSystem('player.movement', {
   stage: 'fixedUpdate',
   query: [Player, Transform3D],
   net: 'predicted',
 
-  update({ entities, inputOf, resource, dt }) {
+  update({ entities, inputOf, resource, time }) {
     const voxels = resource(VoxelWorld);
     for (const e of entities) {
       const p = e.write(Player);
@@ -33,11 +32,11 @@ export const PlayerMovement = defineSystem({
       const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
       p.velocity.x = (mx * cos - mz * sin) * p.walkSpeed;
       p.velocity.z = (-mx * sin - mz * cos) * p.walkSpeed;
-      p.velocity.y -= GRAVITY * dt;
+      p.velocity.y -= GRAVITY * time.dt;
       if (p.onGround && input.pressed('jump')) p.velocity.y = p.jumpSpeed;
 
       const box = { ...t.position, w: p.size.x, h: p.size.y, d: p.size.z };
-      p.onGround = moveAabb(box, p.velocity, dt, voxels.isSolid).onGround;
+      p.onGround = moveAabb(box, p.velocity, time.dt, voxels.isSolid).onGround;
       t.position = { x: box.x, y: box.y, z: box.z };
       t.rotation = { yaw: p.yaw, pitch: 0, roll: 0 };
     }

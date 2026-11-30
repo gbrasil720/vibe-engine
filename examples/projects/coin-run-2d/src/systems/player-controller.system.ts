@@ -9,8 +9,7 @@ import { RigidBody2D, Grounded, Sprite } from '@vibe-engine/engine/2d';
 import { Player } from '../components/player.component.ts';
 import { PlayerJumped } from '../events/gameplay.events.ts';
 
-export const PlayerController = defineSystem({
-  id: 'player.controller',
+export const PlayerController = defineSystem('player.controller', {
   stage: 'fixedUpdate', // antes da física; 'postPhysics' roda depois
   query: [Player, RigidBody2D, Sprite],
   optional: [Grounded], // a física adiciona/remove Grounded

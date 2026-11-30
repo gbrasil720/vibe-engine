@@ -5,6 +5,7 @@
  * (sem renderer), mas mundo, colisão e regras rodam igual.
  */
 import { gameTest, expect } from '@vibe-engine/engine/test';
+import { Transform3D } from '@vibe-engine/engine/3d';
 import { Inventory } from '../src/shared/components/inventory.component.ts';
 import { Player } from '../src/shared/components/player.component.ts';
 import { BlockBroken, BlockPlaced } from '../src/shared/events/world.events.ts';
@@ -25,14 +26,14 @@ async function startFlat(game: any, inventory: Array<{ block: number; count: num
 
 gameTest('player falls and lands on terrain', async ({ game }) => {
   const voxels = await startFlat(game);
-  const p = game.me().position3D();
+  const p = game.me().read(Transform3D).position;
   expect(voxels.isSolid(Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z))).toBe(true);
 });
 
 gameTest('holding break for breakTicks removes the block and adds it to inventory', async ({ game }) => {
   const voxels = await startFlat(game);
   await game.me().patch(Player, { pitch: -1.5 }); // olhando para baixo
-  const p = game.me().position3D();
+  const p = game.me().read(Transform3D).position;
   const below: [number, number, number] = [Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z)];
   voxels.set(...below, DIRT); // garante o tipo do bloco (10 ticks)
 
@@ -62,7 +63,7 @@ gameTest('placing uses the selected slot and cannot trap the player', async ({ g
   expect(game.events(BlockPlaced)).toHaveLength(0);
 
   await game.me().patch(Player, { pitch: 0 });
-  const p = game.me().position3D();
+  const p = game.me().read(Transform3D).position;
   voxels.set(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z) - 3, STONE); // parede à frente
   await game.input.press('place');
   expect(game.events(BlockPlaced)).toHaveLength(1);

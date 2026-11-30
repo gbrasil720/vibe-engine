@@ -21,9 +21,8 @@ const RENDER_DISTANCE = 6; // chunks
 const GEN_PER_TICK = 4;
 const MESH_PER_TICK = 6;
 
-export const ChunkStreaming = defineSystem({
-  id: 'world.chunk-streaming',
-  stage: 'update',
+export const ChunkStreaming = defineSystem('world.chunk-streaming', {
+  stage: 'render',
   net: 'client',
 
   update({ local, world, resource, metrics }) {

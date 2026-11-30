@@ -2,8 +2,7 @@
 import { defineSystem } from '@vibe-engine/engine';
 import { UiText } from '@vibe-engine/engine/ui';
 
-export const PlayerList = defineSystem({
-  id: 'client.player-list',
+export const PlayerList = defineSystem('client.player-list', {
   stage: 'update',
   net: 'client',
   update({ world, net }) {

@@ -3,8 +3,7 @@ import { defineSystem } from '@vibe-engine/engine';
 import { Transform2D, RigidBody2D, Sprite } from '@vibe-engine/engine/2d';
 import { Patrol } from '../components/patrol.component.ts';
 
-export const PatrolSystem = defineSystem({
-  id: 'enemy.patrol',
+export const PatrolSystem = defineSystem('enemy.patrol', {
   stage: 'fixedUpdate',
   query: [Patrol, Transform2D, RigidBody2D],
 

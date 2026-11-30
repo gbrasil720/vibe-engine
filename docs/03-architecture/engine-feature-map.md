@@ -93,7 +93,7 @@ O maior risco de acoplamento com o renderer. A proposta: **materiais declarativo
 | Texturas | `.meta.json`: `filter`, `wrap`, `mipmaps`, `colorSpace`, `compression` | P0 |
 | Atlas | `type: 'texture-atlas'` com `tile` (voxel, UI) | P0 |
 | **Shader custom** | `*.shader.ts` → `defineShader({ vertex?, fragment, uniforms: { time: t.number() } })` apontando para `assets/shaders/*.wgsl` (e `*.glsl` fallback). **ADR:** WGSL-first vs linguagem de nós em TS (estilo TSL) vs só GLSL. | P2 |
-| Uniforms animados | `material.uniforms.time = ctx.time.seconds` em system | P2 |
+| Uniforms animados | `material.uniforms.time = ctx.time.elapsed` em system | P2 |
 | Shader em headless | Ignorado (sem GPU). Testes de shader são visuais (`gameTest.render`). | — |
 
 ## 6. Animação
@@ -163,16 +163,16 @@ Animação que afeta gameplay (hitbox) roda no tick fixo; animação só visual 
 
 | Item | API | Prioridade |
 |---|---|---|
-| Entidades e componentes com schema | `defineComponent(name, { campo: t.* })` | P0 |
+| Entidades e componentes com schema | `defineComponent(id, { campo: t.* })` (RFC-001 §3) | P0 |
 | Hierarquia | `spawnChild`, `entity.child('camera')`, transform relativo | P0 |
-| Systems com stages | `defineSystem({ stage: 'fixedUpdate' | 'postPhysics' | 'update' | 'postUpdate', after, every })` | P0 |
+| Systems com stages | `defineSystem(id, { stage: 'fixedUpdate' \| 'postPhysics' \| 'update' \| 'render', after, before, every })` (RFC-001 §5) | P0 |
 | Eventos e listeners | `defineEvent`, `defineListener` | P0 |
 | Resources | `defineResource` com `ops`, `inspect`, `queries` | P0 |
-| Cenas e transições | `scene.go(id, params)`, `scene.restart()`, `scene.after({ seconds })` | P0 |
-| Prefabs | `definePrefab` com filhos | P0 |
-| Tempo | `ctx.time` (ticks, segundos de simulação), timers por tick | P0 |
+| Cenas e transições | `scene.go(id, { params, delay })`, `scene.restart({ delay })`, `scene.next` (RFC-001 §9) | P0 |
+| Prefabs | `definePrefab(id, params => componentes \| { components, children })` (RFC-001 §8) | P0 |
+| Tempo | `ctx.time` (`tick`, `dt`, `elapsed`, `sinceLastRun`, em segundos), timers por tick | P0 |
 | Aleatoriedade | `ctx.random` com seed (int, pick, id, shuffle) | P0 |
-| Pausa de gameplay | `world.pause('gameplay')` | P0 |
+| Pausa de gameplay | `world.pause()` / `world.resume()`: congela simulação, `update` continua | P0 |
 | Máquina de estados (gameplay/IA) | `*.fsm.ts` → `defineStateMachine` | P1 |
 | Behavior trees / utility AI | game kit | P2 |
 | Pathfinding | grid A* (P1), navmesh 3D (P2) | P1 / P2 |
@@ -182,7 +182,7 @@ Animação que afeta gameplay (hitbox) roda no tick fixo; animação só visual 
 
 | Item | API / formato | Prioridade |
 |---|---|---|
-| Save | `*.save.ts` → `defineSave({ version, schema, migrations, storage })` | P0 |
+| Save | `*.save.ts` → `defineSave(id, { version, schema, migrations, storage })` | P0 |
 | Storage | IndexedDB (browser), arquivo (Node), memória (testes), Cloud (futuro) | P0 / POST |
 | Save corrompido | defaults + diagnóstico `save.corrupted`, nunca crash | P0 |
 | Tabelas de dados | `assets/data/*.json|csv` + `*.data.ts` → `defineData('items', { schema })` tipado e validado | P1 |

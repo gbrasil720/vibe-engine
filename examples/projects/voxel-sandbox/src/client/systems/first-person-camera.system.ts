@@ -8,9 +8,8 @@ import { Transform3D } from '@vibe-engine/engine/3d';
 
 const SENSITIVITY = 0.0025;
 
-export const FirstPersonCamera = defineSystem({
-  id: 'client.first-person-camera',
-  stage: 'update',
+export const FirstPersonCamera = defineSystem('client.first-person-camera', {
+  stage: 'render',
   net: 'client',
 
   update({ input, local }) {

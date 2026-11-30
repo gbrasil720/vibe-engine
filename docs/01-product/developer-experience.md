@@ -1,6 +1,6 @@
 # Developer Experience — como é fazer um jogo em vibe-engine
 
-**Status:** PROPOSTO (2026-11-30). Descreve a experiência alvo. Nada aqui está implementado além de `@vibe-engine/core` (`World` mínimo). Os projetos em `examples/projects/` são a referência concreta desta proposta.
+**Status:** PROPOSTO (2026-11-30) para a experiência como um todo; a API do Core (seções 1, 3 e o que os exemplos usam) foi **aceita na RFC-001** (`docs/03-architecture/engine-core.md`). Nada aqui está implementado além de `@vibe-engine/core` (`World` mínimo). Os projetos em `examples/projects/` são a referência concreta.
 
 ## 1. Os conceitos em um minuto
 
@@ -233,13 +233,13 @@ $ pnpm preview    → serve dist/client em http://localhost:4173
 | Pacote público, CLI, scaffolder | `@vibe-engine/engine` (subpaths `/2d`, `/3d`, `/ui`, `/net`, `/save`, `/test`, `/audio`, `/workers`, `/math`, `/config`), binário `vibe`, `npm create vibe-engine` | **ACEITO**: ADR-0008 |
 | Renderer e física | Pixi (2D), Babylon (3D), Rapier deterministic | **ACEITO**: ADR-0006 |
 | Licença | MIT OR Apache-2.0 | **ACEITO**: ADR-0007 |
-| Convenção de arquivos | sufixos (tabela da seção 3) + descoberta automática | Decidir na **RFC-001** (#2); implementar em #57 |
-| Component, system, stages | `defineComponent` com schema `t.*`; `defineSystem` com `stage`/`after`/`every` | Decidir na **RFC-001** (#2); implementar em #12 |
-| Eventos e listeners | `defineEvent`, `defineListener` no fim do stage, ordem fixa | Decidir na **RFC-001** (#2); implementar em #54 |
-| Resources | `defineResource` com `ops`, `inspect`, `queries` MCP | Decidir na **RFC-001** (#2); implementar em #55 |
-| Save | `defineSave` com schema, `version` + `migrations`, storage por ambiente, slots | Decidir na **RFC-001** (#2); implementar em #56 |
-| UI | entidades `Ui*`, ids estáveis, foco/teclado/gamepad, `bind` | Decidir na **RFC-001** (#2); implementar em #58 |
-| Assets | `assets/` + `.meta.json` com ID lógico | Decidir na **RFC-001** (#2); implementar em #15 |
+| Convenção de arquivos | sufixos (tabela da seção 3) + descoberta automática | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #57 |
+| Component, system, stages | `defineComponent` com schema `t.*`; `defineSystem` com `stage`/`after`/`every` | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #12 |
+| Eventos e listeners | `defineEvent`, `defineListener` no fim do stage, ordem fixa | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #54 |
+| Resources | `defineResource` com `ops`, `inspect`, `queries` MCP | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #55 |
+| Save | `defineSave` com schema, `version` + `migrations`, storage por ambiente, slots | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #56 |
+| UI | entidades `Ui*`, ids estáveis, foco/teclado/gamepad, `bind` | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #58 |
+| Assets | `assets/` + `.meta.json` com ID lógico | **ACEITO**: RFC-001 (`engine-core.md`); implementar em #15 |
 | Workers | `defineWorker` + pool; resultado só visual ou por comando determinístico | P1: decidir quando entrar (Fase 5) |
 | Shader custom, rede, compressão de assets | ver `engine-feature-map.md` | **ADR pendente**, antes da fase que usar |
 

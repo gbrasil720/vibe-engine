@@ -35,7 +35,7 @@
 ## Código ilustrativo
 
 ```ts
-import { defineRoom, networkProfile } from '@studio/net';
+import { defineRoom, networkProfile } from '@vibe-engine/engine/net';
 
 export const ArenaRoom = defineRoom({
   id: 'arena', maxPlayers: 8,

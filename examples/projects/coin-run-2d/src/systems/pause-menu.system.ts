@@ -1,19 +1,18 @@
 /**
- * CONCEITUAL. Pausa durante a fase. `world.pause('gameplay')` congela os
- * systems de fixedUpdate/física, mas a UI continua respondendo.
+ * CONCEITUAL. Pausa durante a fase. `world.pause()` congela os stages de
+ * simulação (fixedUpdate, física, postPhysics); `update` (menus, UI) continua.
  * (Diferente do pause do Runtime Controller, que congela tudo para debug.)
  */
 import { defineSystem } from '@vibe-engine/engine';
 import { UiClicked } from '@vibe-engine/engine/ui';
 
-export const PauseMenu = defineSystem({
-  id: 'ui.pause-menu',
+export const PauseMenu = defineSystem('ui.pause-menu', {
   stage: 'update',
   reads: [UiClicked],
 
   update({ input, world, events, scene }) {
     const overlay = world.entity('pause-overlay');
-    const toggle = () => (overlay.visible ? (overlay.hide(), world.resume('gameplay')) : (overlay.show(), world.pause('gameplay')));
+    const toggle = () => (overlay.visible ? (overlay.hide(), world.resume()) : (overlay.show(), world.pause()));
 
     if (input.pressed('pause')) toggle();
     for (const { entity } of events.read(UiClicked)) {
