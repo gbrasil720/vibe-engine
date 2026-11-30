@@ -1,6 +1,6 @@
 /**
  * Mantém o bloco da engine (templates/agents/AGENTS.engine.md) idêntico em
- * todo AGENTS.md de examples/projects. Sem argumentos: falha se divergir.
+ * todo AGENTS.md de examples/projects e templates. Sem argumentos: falha se divergir.
  * Com --fix: reescreve o bloco. É o que `vibe agents update` fará nos projetos.
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
@@ -19,8 +19,9 @@ export function replaceBlock(doc: string, block: string): string {
 
 const fix = process.argv.includes('--fix');
 let stale = 0;
-for (const name of readdirSync('examples/projects')) {
-  const file = join('examples/projects', name, 'AGENTS.md');
+const dirs = ['examples/projects', 'templates'].flatMap((d) => readdirSync(d).map((name) => join(d, name)));
+for (const dir of dirs) {
+  const file = join(dir, 'AGENTS.md');
   if (!existsSync(file)) continue;
   const doc = readFileSync(file, 'utf8');
   const next = replaceBlock(doc, block);

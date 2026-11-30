@@ -1,7 +1,7 @@
 /**
- * Demo 2D: o jogo está em `src/` (arquivos por sufixo) e `vibe.config.ts`, e roda
- * também sem tela (`pnpm vibe run` nesta pasta). Aqui a montagem do World é manual;
- * o `vibe dev` (#27) vai fazer a mesma descoberta no browser.
+ * Entrada do browser (`pnpm dev`). O jogo está em `src/` (arquivos por sufixo) e
+ * `vibe.config.ts`, e roda igual sem tela (`pnpm vibe run`, `pnpm test`). Aqui a
+ * montagem do World é manual; o `vibe dev` (#27) vai fazer a mesma descoberta.
  */
 import { World } from '@vibe-engine/core';
 import { createPhysics2D } from '@vibe-engine/2d';

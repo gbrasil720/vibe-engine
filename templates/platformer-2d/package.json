@@ -1,0 +1,22 @@
+{
+  "name": "@vibe-engine/template-platformer-2d",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "run:headless": "vibe run --headless --frames 600"
+  },
+  "dependencies": {
+    "@vibe-engine/2d": "workspace:*",
+    "@vibe-engine/core": "workspace:*",
+    "@vibe-engine/renderer-2d": "workspace:*",
+    "@vibe-engine/web": "workspace:*"
+  },
+  "devDependencies": {
+    "@vibe-engine/cli": "workspace:*",
+    "vite": "8.4.0"
+  }
+}

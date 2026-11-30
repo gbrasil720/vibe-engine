@@ -129,3 +129,16 @@ async function importOrFail(file: string, root: string, code: string): Promise<R
     throw new CliError(code, `${relative(root, file)} failed to load: ${e.message}`, { source: relative(root, file), ...withSource(e, root) });
   }
 }
+
+/**
+ * Para testes do jogo: carrega o projeto, monta o World e abre a cena
+ * (padrão: `startScene`), igual ao `vibe run`.
+ */
+export async function openScene(root: string, opts: { scene?: string; seed?: number } = {}): Promise<World> {
+  const project = await loadProject(root);
+  const world = await createWorld(project, opts.seed ?? 1);
+  const scene = opts.scene ?? project.config.startScene ?? project.scenes[0]?.id;
+  if (!scene) throw new CliError('scene-not-found', 'the project has no scenes', { hint: 'add a src/<id>.scene.ts' });
+  await world.start(scene);
+  return world;
+}

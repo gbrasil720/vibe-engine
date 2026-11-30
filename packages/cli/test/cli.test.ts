@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -123,14 +122,4 @@ test('help --tree --json describes every command from the registry, with its clo
   assert.deepEqual((await vibe('help', 'run', '--json')).json.commands, [run]);
   assert.deepEqual((await vibe('run', '--help', '--json')).json.commands, [run]);
   assert.match((await vibe()).text, /run +Run a scene/);
-});
-
-test('the bin runs the 2D demo project headless (vibe.config.ts, discovery, real Rapier)', () => {
-  const demo = fileURLToPath(new URL('../../web/demo', import.meta.url));
-  const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url));
-  const text = execFileSync(process.execPath, [bin, 'run', '--headless', '--frames', '90', '--entities', 'player', '--json'], { cwd: demo, encoding: 'utf8' });
-  const out = JSON.parse(text);
-  assert.equal(out.scene, 'level-1');
-  assert.equal(out.events['physics.collision-enter'], 1); // o player cai e encosta no chão
-  assert.ok('Grounded' in out.entities.player);
 });

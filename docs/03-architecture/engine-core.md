@@ -344,7 +344,7 @@ interface Observation {
   - `Sprite` (`asset` ou retângulo `color`, `anchor`, `flipX`, `alpha`, `layer`) e `Camera2D` (`follow`, `zoom`, `offset`, `bounds`) ficam em `@vibe-engine/2d`, sem Pixi: systems escrevem neles no headless;
   - `@vibe-engine/renderer-2d`: `createRenderer2D({ parent, width, height, assets, pixelPerfect })` com Pixi 8.23. Só lê o world;
   - `@vibe-engine/web`: `startGame(world, { renderer, keyboard, expose })`, com loop de tick fixo por acumulador (no máximo 5 ticks por frame), teclado → ações pelos bindings do `defineInput` (`actionsFromKeys`, testado) e erro visível na página quando o world envenena;
-  - demo em `packages/web/demo` (`pnpm --filter @vibe-engine/web demo`), verificada no Chrome: andar, pegar moeda e pular pelo teclado.
+  - o template `templates/platformer-2d` (`pnpm dev` na pasta) foi verificado no Chrome: andar, pegar moeda e pular pelo teclado.
   - Limite atual: um `Collider2D` por entidade (os exemplos usam dois no slime; ajustar no template, #19).
 - **World envenenado (#85):** exceção em system, listener ou troca de cena marca o world (`world.poisoned`); o `step` seguinte falha com `world-poisoned: ...` em vez de seguir com estado pela metade. `observe` continua funcionando, e `start` de uma cena limpa o estado.
 - **CLI `vibe` (#28, #84):** pacote `@vibe-engine/cli` (`packages/cli`, bin `vibe`; no repositório, `pnpm vibe ...`):
@@ -357,7 +357,8 @@ interface Observation {
   - `*.scene.ts` (`export default defineScene`, id = nome do arquivo), `*.component.ts`, `*.events.ts`, `*.save.ts` e `*.resource.ts` são registrados sem import; o resto só existe se uma cena importar;
   - id duplicado entre arquivos é erro `duplicate-id` com os dois arquivos (reexportar o mesmo objeto não conta);
   - física: ligada por padrão com o adapter da dimensão (`@vibe-engine/2d` resolvido a partir do projeto), `physics: false` desliga; 3D dá erro até a #23;
-  - a demo 2D (`packages/web/demo`) é um projeto assim: `pnpm vibe info` e `pnpm vibe run` nessa pasta. No browser, a montagem ainda é manual em `main.ts` até o `vibe dev` (#27).
+  - o template 2D (`templates/platformer-2d`) é um projeto assim: `pnpm vibe info` e `pnpm vibe run` nessa pasta. No browser, a montagem ainda é manual em `main.ts` até o `vibe dev` (#27).
+- **Template 2D e smoke test (#19, #20):** `templates/platformer-2d` (workspace `@vibe-engine/template-platformer-2d`) é o jogo que o `create` (#26) vai copiar: player com sprite, câmera que segue, gravidade, colisão, pulo só no chão (`Grounded`), moedas. `pnpm dev` abre no browser; `pnpm test` roda o smoke test headless (cai e fica `Grounded`, anda, pula sem pulo duplo, pega moeda, replay da gravação dá o mesmo snapshot, `vibe run --json` traz `Transform2D` e `Grounded` do player). Testes de jogo abrem a cena com `openScene(root, { scene, seed })` de `@vibe-engine/cli`, o mesmo caminho do `vibe run`.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**

@@ -220,19 +220,6 @@ importers:
       '@vibe-engine/core':
         specifier: workspace:*
         version: link:../core
-    devDependencies:
-      '@vibe-engine/2d':
-        specifier: workspace:*
-        version: link:../2d
-      '@vibe-engine/cli':
-        specifier: workspace:*
-        version: link:../cli
-      '@vibe-engine/renderer-2d':
-        specifier: workspace:*
-        version: link:../renderer-2d
-      vite:
-        specifier: 8.4.0
-        version: 8.4.0(@types/node@26.6.11)
 
   spikes/2d:
     dependencies:
@@ -259,6 +246,28 @@ importers:
         specifier: 0.21.0
         version: 0.21.0
     devDependencies:
+      vite:
+        specifier: 8.4.0
+        version: 8.4.0(@types/node@26.6.11)
+
+  templates/platformer-2d:
+    dependencies:
+      '@vibe-engine/2d':
+        specifier: workspace:*
+        version: link:../../packages/2d
+      '@vibe-engine/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@vibe-engine/renderer-2d':
+        specifier: workspace:*
+        version: link:../../packages/renderer-2d
+      '@vibe-engine/web':
+        specifier: workspace:*
+        version: link:../../packages/web
+    devDependencies:
+      '@vibe-engine/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       vite:
         specifier: 8.4.0
         version: 8.4.0(@types/node@26.6.11)

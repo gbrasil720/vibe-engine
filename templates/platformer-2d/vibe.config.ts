@@ -1,7 +1,7 @@
 import { defineConfig } from '@vibe-engine/core';
 
 export default defineConfig({
-  name: 'demo-2d',
+  name: 'platformer-2d',
   dimension: '2d',
   startScene: 'level-1',
   input: './src/controls.input.ts',
