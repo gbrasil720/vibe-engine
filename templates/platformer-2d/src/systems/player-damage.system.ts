@@ -17,7 +17,9 @@ export const PlayerDamage = defineSystem('player.damage', {
     for (const e of entities) {
       const p = e.write(Player);
       const tr = e.read(Transform2D);
-      let hurt = events.read(PlayerHurt).length > 0 && p.invulnerable === 0;
+      const hits = events.read(PlayerHurt);
+      let hurt = hits.length > 0 && p.invulnerable === 0;
+      const source = hits[0] && world.exists(hits[0].by) ? world.entity(hits[0].by).read(Transform2D) : null;
 
       // Caiu do mapa: perde vida e volta para o início.
       if (tr.y > level.height + 48) {
@@ -32,7 +34,15 @@ export const PlayerDamage = defineSystem('player.damage', {
       if (hurt && level.status === 'playing') {
         p.lives = Math.max(0, p.lives - 1);
         p.invulnerable = INVULNERABLE_TICKS;
-        e.write(RigidBody2D).velocity.y = -200;
+        // Knockback: para longe de quem machucou (cair do mapa não empurra).
+        const body = e.write(RigidBody2D);
+        if (source) {
+          const away = Math.sign(tr.x - source.x) || (e.read(Sprite).flipX ? 1 : -1);
+          body.velocity = { x: away * p.knockback.x, y: -p.knockback.y };
+          p.stun = 14;
+        } else {
+          body.velocity.y = -200;
+        }
         if (p.lives === 0) {
           p.frozen = true;
           level.status = 'game-over';

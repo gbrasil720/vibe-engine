@@ -8,4 +8,5 @@ export const Enemy = defineComponent('Enemy', {
   dir: t.int({ default: 1, min: -1, max: 1 }),
   hp: t.int({ default: 2, min: 0, doc: 'tiros para derrotar; pisar derrota na hora' }),
   flash: t.int({ min: 0, doc: 'ticks piscando depois de levar tiro' }),
+  knock: t.number({ unit: 'px/s', doc: 'empurrão do último tiro, decai sozinho' }),
 });

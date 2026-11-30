@@ -19,9 +19,11 @@ export const PlayerController = defineSystem('player.controller', {
       const move = p.frozen ? 0 : input.axis('move');
 
       // Aceleração em vez de velocidade instantânea.
+      // Durante o knockback, o empurrão manda; o controle volta depois de `stun` ticks.
+      if (p.stun > 0) p.stun--;
       const target = move * p.speed;
       const step = (grounded ? p.accel : p.airAccel) * time.dt;
-      body.velocity.x += Math.max(-step, Math.min(step, target - body.velocity.x));
+      if (p.stun === 0) body.velocity.x += Math.max(-step, Math.min(step, target - body.velocity.x));
 
       // Coyote time e jump buffer: janelas curtas que perdoam o timing do jogador.
       p.coyote = grounded ? p.coyoteTicks : Math.max(0, p.coyote - 1);

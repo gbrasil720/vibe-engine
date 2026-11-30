@@ -379,8 +379,8 @@ interface Observation {
   - `ctx.hitStop(ticks)` (systems e listeners): congela `fixedUpdate`, física e `postPhysics` pelos próximos N ticks; `update` continua. É simulação, então o replay reproduz. `world.hitStopLeft`;
   - `CameraShake` (`camera.shake`, `{ amount, seconds }`) em `@vibe-engine/2d`: o renderer anima a partir do evento (visual, não toca o estado; o evento fica no log);
   - `Camera2D.smoothing` (segundos) e `Camera2D.lookahead` (px na direção da velocidade do alvo);
-  - interpolação entre ticks: `render(world, alpha)` desenha entre a posição do tick anterior e a do atual (`startGame` passa `alpha`); saltos grandes (teletransporte) não interpolam;
-  - template: squash & stretch no pulo e no pouso (`player.juice`, escala no Transform2D) e um listener `juice.feedback` que mapeia eventos para shake e hit-stop.
+  - interpolação entre ticks: `render(world, alpha)` desenha entre a posição do tick anterior e a do atual; `startGame` chama `renderer.beforeTick(world)` antes de cada `step` (com 2 ticks num frame, interpolar a partir do frame anterior tremia). Saltos grandes (teletransporte) não interpolam. Sem arredondamento de câmera nem `roundPixels`: arredondar câmera e sprites separadamente fazia o alvo tremer 1 px; o filtro `nearest` mantém a pixel art nítida;
+  - template: squash & stretch no pulo e no pouso (`player.juice`, escala no Transform2D), listener `juice.feedback` (shake e hit-stop nos impactos), recoil da arma (coice visual + empurrão no player), knockback ao levar dano (para longe da fonte, com alguns ticks sem controle) e no inimigo ao levar tiro.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**

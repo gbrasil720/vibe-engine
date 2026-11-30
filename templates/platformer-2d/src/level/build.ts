@@ -21,8 +21,10 @@ export const TILE = 18;
 const PATROL_RANGE = 4;
 /** Frames da folha `sprites/tiles` (Kenney Pixel Platformer, 18 px). */
 const TILES = {
-  grass: { single: 0, left: 1, mid: 2, right: 3 },
-  dirt: { single: 120, left: 121, mid: 122, right: 123 },
+  grass: { single: 0, left: 1, mid: 2, right: 3 }, // chão de uma linha só (borda embaixo)
+  grassTop: { single: 20, left: 21, mid: 22, right: 23 }, // grama com terra embaixo
+  dirt: { single: 120, left: 121, mid: 122, right: 123 }, // terra com mais terra embaixo
+  dirtBottom: { single: 140, left: 141, mid: 142, right: 143 }, // última linha (borda embaixo)
   plank: { single: 47, left: 48, mid: 49, right: 50 },
   spikes: 68,
 };
@@ -59,7 +61,10 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
     return left && right ? 'mid' : left ? 'right' : right ? 'left' : 'single';
   };
   map.forEach((row, r) => [...row].forEach((ch, c) => {
-    ground.push(ch === '#' ? TILES[at(c, r - 1) === '#' ? 'dirt' : 'grass'][edge(c, r, '#')] : ch === '=' ? TILES.plank[edge(c, r, '=')] : -1);
+    const above = at(c, r - 1) === '#';
+    const below = at(c, r + 1) === '#';
+    const kind = above ? (below ? 'dirt' : 'dirtBottom') : below ? 'grassTop' : 'grass';
+    ground.push(ch === '#' ? TILES[kind][edge(c, r, '#')] : ch === '=' ? TILES.plank[edge(c, r, '=')] : -1);
     decor.push(DECOR[ch] ?? -1);
   }));
   spawn('level-map', [Transform2D({ x: 0, y: 0 }), Tilemap({

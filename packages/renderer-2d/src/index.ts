@@ -17,7 +17,7 @@ export interface Renderer2DOptions {
   assets?: Record<string, string>;
   /** id → `.meta.json` das folhas de sprites (`assetMetas(import.meta.glob(...))`). */
   meta?: Record<string, SpriteSheetMeta>;
-  /** Escala inteira e filtro nearest para pixel art. */
+  /** Filtro nearest para pixel art (sem borrar ao escalar). */
   pixelPerfect?: boolean;
 }
 
@@ -34,7 +34,9 @@ export interface Renderer2D {
 
 export async function createRenderer2D(opts: Renderer2DOptions): Promise<Renderer2D> {
   const app = new Application();
-  await app.init({ width: opts.width, height: opts.height, background: opts.background ?? '#f4f4f2', antialias: !opts.pixelPerfect, roundPixels: !!opts.pixelPerfect });
+  // Sem roundPixels: arredondar câmera e cada sprite separado faz o alvo seguido tremer 1 px em
+  // relação ao cenário. Com filtro nearest, a pixel art continua nítida em posição fracionária.
+  await app.init({ width: opts.width, height: opts.height, background: opts.background ?? '#f4f4f2', antialias: !opts.pixelPerfect });
   opts.parent.appendChild(app.canvas);
   const textures = new Map<string, Texture>();
   await Promise.all(Object.entries(opts.assets ?? {}).map(async ([id, url]) => {
@@ -232,7 +234,6 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       const sy = shake ? (Math.random() * 2 - 1) * shake : 0;
       scene.scale.set(c.zoom);
       scene.position.set(opts.width / 2 - (camera.x + sx) * c.zoom, opts.height / 2 - (camera.y + sy) * c.zoom);
-      if (opts.pixelPerfect) scene.position.set(Math.round(scene.position.x), Math.round(scene.position.y));
     },
     destroy() {
       app.destroy(true, { children: true });

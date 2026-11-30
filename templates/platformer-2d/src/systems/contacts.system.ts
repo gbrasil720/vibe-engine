@@ -21,6 +21,7 @@ export const Contacts = defineSystem('gameplay.contacts', {
           const en = target.write(Enemy);
           en.hp = Math.max(0, en.hp - bullet.read(Bullet).damage);
           en.flash = 12;
+          en.knock = Math.sign(bullet.read(RigidBody2D).velocity.x) * 150;
           world.despawn(bullet.id);
           if (en.hp === 0) {
             world.despawn(target.id);

@@ -13,4 +13,4 @@ pnpm vibe run --headless --frames 600     # roda sem tela; --json para agentes
 - `main.ts` só liga o jogo ao browser e desenha a HUD.
 - Arte: [Pixel Platformer](https://kenney.nl/assets/pixel-platformer), da Kenney, CC0 (`assets/KENNEY-LICENSE.txt`). Sons e música: gerados por código (`scripts/gen-platformer-audio.ts` no repo da engine), CC0.
 
-O movimento já tem game feel (aceleração, coyote time, jump buffer, pulo variável, queda pesada), com os valores em `Player`. Vai crescer com a engine: spritesheet animado e tilemap (#60), UI do jogo (#58), partículas (#83), saves (#56). Impactos já têm shake, hit-stop e squash & stretch; a câmera tem deadzone, suavização e lookahead.
+O movimento já tem game feel (aceleração, coyote time, jump buffer, pulo variável, queda pesada), com os valores em `Player`. Vai crescer com a engine: spritesheet animado e tilemap (#60), UI do jogo (#58), partículas (#83), saves (#56). Impactos já têm shake, hit-stop, squash & stretch, recoil da arma e knockback; a câmera tem deadzone, suavização e lookahead.

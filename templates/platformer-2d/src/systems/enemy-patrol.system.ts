@@ -11,7 +11,11 @@ export const EnemyPatrol = defineSystem('enemy.patrol', {
       const x = e.read(Transform2D).x;
       if (x <= en.left) en.dir = 1;
       if (x >= en.right) en.dir = -1;
-      e.write(RigidBody2D).velocity.x = en.dir * en.speed;
+      // Empurrão do tiro, sem sair do trecho de patrulha (inimigo cinemático não cai da borda).
+      if ((x <= en.left && en.knock < 0) || (x >= en.right && en.knock > 0)) en.knock = 0;
+      en.knock *= 0.82;
+      if (Math.abs(en.knock) < 1) en.knock = 0;
+      e.write(RigidBody2D).velocity.x = en.dir * en.speed + en.knock;
       const sprite = e.write(Sprite);
       sprite.flipX = en.dir > 0;
       if (en.flash > 0) en.flash--;

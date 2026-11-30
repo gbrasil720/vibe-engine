@@ -18,6 +18,8 @@ export const Player = defineComponent('Player', {
   coins: t.int({ min: 0 }),
   lives: t.int({ default: 3, min: 0 }),
   invulnerable: t.int({ min: 0, doc: 'ticks restantes sem levar dano depois de um hit' }),
+  stun: t.int({ min: 0, doc: 'ticks sem controle depois do knockback' }),
+  knockback: t.vec2({ default: { x: 180, y: 220 }, doc: 'velocidade do empurrão ao levar dano (px/s)' }),
   spawn: t.vec2({ doc: 'onde o player volta quando cai do mapa' }),
   frozen: t.boolean({ doc: 'sem controle (fim de fase, game over)' }),
 });

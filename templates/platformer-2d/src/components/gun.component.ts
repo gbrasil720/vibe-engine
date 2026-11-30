@@ -6,6 +6,8 @@ export const Gun = defineComponent('Gun', {
   rate: t.int({ default: 14, min: 1, doc: 'ticks entre tiros' }),
   cooldown: t.int({ min: 0 }),
   bulletSpeed: t.number({ default: 300, unit: 'px/s' }),
+  recoil: t.number({ default: 70, min: 0, unit: 'px/s', doc: 'empurrão no player contra a direção do tiro' }),
+  kick: t.number({ min: 0, unit: 'px', doc: 'recuo visual da arma, decai sozinho' }),
   shots: t.int({ min: 0, doc: 'contador para ids estáveis das balas' }),
   aim: t.vec2({ default: { x: 1, y: 0 }, doc: 'última direção de mira (unitária)' }),
 });

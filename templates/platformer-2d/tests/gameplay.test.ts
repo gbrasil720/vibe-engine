@@ -295,6 +295,51 @@ test('juice: stomping shakes the camera and freezes the action for a few ticks (
   if (enemyX !== null) assert.equal(pos(w, 'enemy-2').x, enemyX, 'the world is frozen during hit-stop');
 });
 
+test('feel: recoil kicks the gun back and pushes the player against the shot', async () => {
+  const w = await open();
+  w.step(30);
+  w.input.set('aim', [1, 0]);
+  w.step(1);
+  const restX = pos(w, 'gun').x - pos(w, 'player').x;
+  w.input.press('fire');
+  w.step(1);
+  assert.ok(player(w).read(RigidBody2D).velocity.x < -30, 'pushed left when shooting right');
+  assert.ok(w.entity('gun').read(Gun).kick > 1, 'gun kicked back');
+  w.step(1); // a arma é posicionada antes do tiro: o coice aparece no tick seguinte
+  assert.ok(pos(w, 'gun').x - pos(w, 'player').x < restX, 'gun drawn closer to the body');
+  w.step(20);
+  assert.equal(w.entity('gun').read(Gun).kick, 0, 'kick settles');
+});
+
+test('feel: getting hurt knocks the player away from the source and takes control for a moment', async () => {
+  const w = await open();
+  w.step(30);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x - 30, GROUND_Y);
+  w.input.set('move', 1); // andando para o inimigo
+  let t = 0;
+  while (player(w).read(Player).lives === 3 && t++ < 60) w.step(1);
+  w.step(1);
+  assert.ok(player(w).read(RigidBody2D).velocity.x < -100, 'thrown back, away from the enemy, even holding right');
+  assert.ok(player(w).read(Player).stun > 0, 'no control while stunned');
+});
+
+test('feel: a shot pushes the enemy in the bullet direction, within its patrol range', async () => {
+  const w = await open();
+  w.step(30);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x - 70, GROUND_Y);
+  w.input.set('aim', [1, 0.05]);
+  w.input.press('fire');
+  let t = 0;
+  while (events(w, 'enemy.hit').length === 0 && t++ < 60) w.step(1);
+  assert.ok(w.entity('enemy-1').read(Enemy).knock > 50, 'knocked right');
+  const { left, right } = w.entity('enemy-1').read(Enemy);
+  w.step(30);
+  const x = pos(w, 'enemy-1').x;
+  assert.ok(x >= left - 3 && x <= right + 3, 'stays on its ground');
+});
+
 test('same seed and inputs give equal snapshots (replay of a recording)', async () => {
   const play = async (w: World) => {
     w.input.set('move', 1);

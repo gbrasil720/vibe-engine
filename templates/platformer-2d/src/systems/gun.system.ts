@@ -1,5 +1,5 @@
 import { defineSystem } from '@vibe-engine/core';
-import { Collider2D, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
+import { Collider2D, Grounded, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
 import { Player } from '../components/player.component.ts';
 import { Bullet, Gun } from '../components/gun.component.ts';
 import { ShotFired } from '../events/gameplay.events.ts';
@@ -24,8 +24,10 @@ export const GunControl = defineSystem('gun.control', {
       owner.write(Sprite).flipX = dir.x < 0;
 
       const t = g.write(Transform2D);
-      t.x = p.x + dir.x * 4;
-      t.y = p.y + 5 + dir.y * 4;
+      gun.kick *= 0.6;
+      if (gun.kick < 0.1) gun.kick = 0;
+      t.x = p.x + dir.x * (4 - gun.kick);
+      t.y = p.y + 5 + dir.y * (4 - gun.kick);
       t.rotation = Math.atan2(dir.y, dir.x);
       t.scaleY = dir.x < 0 ? -1 : 1; // mirando para a esquerda, a arma não fica de cabeça para baixo
 
@@ -33,6 +35,11 @@ export const GunControl = defineSystem('gun.control', {
       if (!input.down('fire') || gun.cooldown > 0 || owner.read(Player).frozen) continue;
       gun.cooldown = gun.rate;
       gun.shots++;
+      // Recoil: coice visual + empurrão no player (no ar, atirar para baixo dá um impulso para cima).
+      gun.kick = 3;
+      const body = owner.write(RigidBody2D);
+      body.velocity.x -= dir.x * gun.recoil;
+      if (!owner.has(Grounded)) body.velocity.y -= dir.y * gun.recoil * 0.6;
       const id = `bullet-${gun.shots}`;
       world.spawn(id, [
         Transform2D({ x: t.x + dir.x * 10, y: t.y + dir.y * 10 }),
