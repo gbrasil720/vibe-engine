@@ -298,13 +298,28 @@ interface Observation {
 
 ## 16. Implementado até agora (2026-11-30)
 
-`@vibe-engine/core` (`packages/core/src/world.ts`) contém um `World` headless mínimo, prova do gate da Fase 0 (#8):
+`@vibe-engine/core` (`packages/core/src/`), coberto por testes em `packages/core/test/`:
 
-- `new World({ tickRate })`, `spawn(id, components)`, `despawn`, `get`, `set`, `query(...components)` em ordem de spawn, `addSystem({ id, update(world, dt) })`, `emit(name, payload)`, `step(frames)`, `observe({ entityIds, sinceFrame })`.
-- Componentes são objetos simples indexados por nome, sem schema; sem stages, cenas, prefabs ou assets; log de eventos sem limite.
-- **Schema e componentes (#12, parte 1):** `t.*` completo (`number`, `int`, `boolean`, `string`, `enum`, `vec2`, `vec3`, `quat`, `color`, `entity`, `array`, `record`, `object`, `optional`) e `defineComponent(id, campos, opções)`, com tipo inferido, defaults copiados por instância, validação com caminho (`Player.speed: expected >= 0, got -1`) e opções `net`/`visibility` guardadas. Arquivos: `packages/core/src/schema.ts` e `component.ts`. O `World` ainda não usa componentes com schema: isso vem na parte 2.
+- **Schema e componentes (#12):** `t.*` completo (`number`, `int`, `boolean`, `string`, `enum`, `vec2`, `vec3`, `quat`, `color`, `entity`, `array`, `record`, `object`, `optional`) e `defineComponent(id, campos, opções)`, com tipo inferido, defaults copiados por instância, validação com caminho (`Player.speed: expected >= 0, got -1`) e opções `net`/`visibility` guardadas.
+- **World e systems (#12):**
+  - `new World({ tickRate, seed })`;
+  - `spawn(id, componentes, { hidden })`, `despawn`, `exists`, `entity(id)`, `query(...componentes)` em ordem de spawn;
+  - `EntityRef`: `read`, `write`, `has`, `add`, `remove`, `child`, `spawnChild`, `show`, `hide`, `visible`;
+  - `defineSystem(id, { stage, query, optional, after, before, every, net, update })`, `addSystems`, `getSchedule`;
+  - stages `fixedUpdate` → `postPhysics` → `update`, ordem por lista + `after`/`before` (ciclo e referência inexistente são erro);
+  - comandos estruturais aplicados no fim do stage, filhos saindo com o pai;
+  - `every` por ticks ou segundos;
+  - `pause()`/`resume()`;
+  - `ctx.time` (`tick`, `dt`, `elapsed`, `sinceLastRun`) e `ctx.random` com seed por sessão + system + tick;
+  - `observe({ entityIds, components })` e `hash()` (FNV-1a do JSON canônico).
+- **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
-Esta RFC é o alvo da Fase 1. Ordem de implementação: #12 (ECS, schema, stages, scheduler), #54 (eventos e listeners), #13 (cenas e prefabs), #14 (input), #55 (resources), #56 (saves), #57 (descoberta por sufixo), #58 (UI), #15 (assets).
+**Ainda difere desta RFC (próximas issues):**
+- `ctx` ainda não tem `events`/`emit` (#54), `input`/`inputOf` (#14), `resource` (#55), `scene` (#13), `local`, `metrics` nem `app`.
+- O stage `render` é aceito na definição, mas não roda: não há renderer (#18).
+- Também não há passo de física entre os stages (#18), nem `world.ensure`.
+- `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
+- `Observation` ainda não tem `events` nem `resources`. Tem `hidden` (lista de ids ocultos).
 
 ## 17. Ficou para depois
 

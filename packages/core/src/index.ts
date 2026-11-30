@@ -1,6 +1,10 @@
 export { World } from './world.ts';
-export type { EntityId, Components, WorldEvent, System, Observation } from './world.ts';
+export type { EntityId, EntityRef, SystemContext, Observation } from './world.ts';
 export { t } from './schema.ts';
 export type { Field, FieldOptions, Fields, Infer, InferFields, NetOptions } from './schema.ts';
 export { defineComponent } from './component.ts';
 export type { ComponentDef, ComponentInit } from './component.ts';
+export { defineSystem } from './system.ts';
+export type { Stage, SystemDef, SystemSpec } from './system.ts';
+export { createRandom } from './random.ts';
+export type { SeededRandom } from './random.ts';
