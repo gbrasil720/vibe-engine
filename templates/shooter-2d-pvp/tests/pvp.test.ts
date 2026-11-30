@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { openScene } from '@vibe-engine/cli';
 import type { World } from '@vibe-engine/core';
 import { Transform2D, RigidBody2D } from '@vibe-engine/2d';
-import { createClock, createLoopback, createNetClient, createNetServer, type NetClient } from '@vibe-engine/net';
+import { NetPlayerJoined, createClock, createLoopback, createNetClient, createNetServer, type NetClient } from '@vibe-engine/net';
 import { Fighter } from '../src/components/fighter.component.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -72,4 +72,20 @@ test('a client cannot give itself kills: the server state wins', async () => {
   m.run(10);
   assert.equal(fighter(m.sw, 'p1').kills, 0);
   assert.equal(fighter(m.a.world, 'p1').kills, 0);
+});
+
+test('physics regression: falling while pressed against a wall lands on the floor without sinking in (no jitter)', async () => {
+  // Antes da distância de contato prevista, afundava ~7 px no chão e voltava aos poucos: no multiplayer, virava tremedeira.
+  const w = await openScene(root);
+  w.inject(NetPlayerJoined, { player: 'p1' });
+  w.step(40);
+  const t = w.entity('fighter-p1').write(Transform2D);
+  t.x = 41 * 18 - 9; // encostado na parede da direita
+  t.y = 3 * 18;
+  w.input.set('move', 1, 'p1');
+  let deepest = 0;
+  for (let i = 0; i < 60; i++) { w.step(1); deepest = Math.max(deepest, w.entity('fighter-p1').read(Transform2D).y); }
+  const rest = 13 * 18 - 12; // topo do chão menos meia altura do colisor (com offset)
+  assert.ok(deepest < rest + 0.5, `sank to ${deepest.toFixed(2)}, rests at ${rest}`);
+  assert.ok(Math.abs(w.entity('fighter-p1').read(Transform2D).y - rest) < 0.1);
 });

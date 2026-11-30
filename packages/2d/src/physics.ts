@@ -42,6 +42,9 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
   const ppm = opts.pixelsPerMeter ?? 32;
   const g = opts.gravity ?? { x: 0, y: 980 };
   const rapier = new RAPIER.World({ x: g.x / ppm, y: g.y / ppm });
+  // Contato previsto até ~0,3 m (≈10 px): quem cai rápido (7–8 px por tick) encosta no contorno antes de afundar nele.
+  // Com a distância padrão (2 mm), o corpo entrava no chão e era empurrado de volta aos poucos (afunda e treme).
+  rapier.integrationParameters.normalizedPredictionDistance = 0.3;
   const events = new RAPIER.EventQueue(true);
   const tracked = new Map<string, Tracked>();
   const owner = new Map<number, string>(); // collider handle → entity id
