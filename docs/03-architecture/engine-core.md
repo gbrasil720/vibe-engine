@@ -322,7 +322,7 @@ interface Observation {
   - o hash continua só de estado: eventos não entram.
 - **Cenas, prefabs e estados (#13):**
   - `definePrefab(id, params => componentes | { components, children })` devolve um array de componentes (dá para compor com `...`), com os filhos e a origem (`prefab: { id, params }`) anexados. Os filhos viram `pai/nome` no spawn;
-  - `defineScene({ systems, listeners, next, setup })` e `new World({ scenes: { 'level-1': ... } })`. Enquanto a descoberta por sufixo (#57) não existe, o id vem da chave;
+  - `defineScene({ systems, listeners, next, setup })` e `new World({ scenes: { 'level-1': ... } })`. Num projeto, a CLI monta esse mapa pela descoberta (#57): o id é o nome do arquivo;
   - `await world.start(id, params)` roda o `setup`, que pode ser async, antes do primeiro tick;
   - `ctx.scene` (`id`, `next`, `params`, `go(id, { params, delay })`, `restart({ delay })`): a troca acontece no fim do tick e destrói entidades, estados, systems e listeners da cena anterior. Duas trocas no mesmo tick é erro. Se o `setup` da nova cena for async, `step` exige `await world.ready()`, e uma falha nele trava o world em vez de seguir com a cena pela metade;
   - `defineState(id, { onEnter, onExit })`, `ctx.state.enter/exit/active`: aplicados no fim do stage. `spawn(id, comps, { scope: Estado })` some quando o estado sai, e `when: [Estado]` no system faz ele só rodar com o estado ativo;
@@ -351,7 +351,13 @@ interface Observation {
   - registro único de comandos: cada comando declara flags, campos de saída e a lista fechada de códigos de erro. `vibe help --tree --json` e `vibe help <comando> --json` saem do registro (o MCP, #41, vai sair dele também);
   - `vibe run --headless [--entry f] [--scene id] [--frames N] [--seed S] [--inputs f] [--entities a,b] [--components A,B] [--json]` roda a cena no Node e devolve `runId`, `scene`, `seed`, `frames`, `simTimeMs`, `hash`, contagem de `events`, `entities` e `metrics.tickMs` (p50/p95/max). `--inputs` aceita o formato de `world.input.recorded()`;
   - toda saída `--json` traz `"schema": "vibe.cli/1"`; erros saem como `{ error: { code, message, expected?, detail?, hint?, source? } }`, exit 1 (erro do comando) ou 2 (uso errado). Exceção em system aponta o arquivo do jogo (`source: "src/systems/x.ts:20"`);
-  - **provisório até a #57:** o projeto é um módulo `--entry` (padrão `src/game.ts`) que exporta `createWorld({ seed })`. A demo 2D (`packages/web/demo/game.ts`) segue esse contrato e roda pelos dois caminhos. `world.sceneIds` lista as cenas.
+  - `vibe info [--component X] [--json]`: cenas (id, arquivo, systems, listeners, next), componentes com schema (`kind`, `default`, `doc`), eventos, saves, resources e input;
+  - `world.sceneIds` lista as cenas.
+- **Projeto e descoberta (#57):** `defineConfig({ name, dimension, tickRate, startScene, input, render, physics, agent })` valida as chaves. A CLI lê o `vibe.config.ts` da pasta atual e importa `src/**` em ordem alfabética:
+  - `*.scene.ts` (`export default defineScene`, id = nome do arquivo), `*.component.ts`, `*.events.ts`, `*.save.ts` e `*.resource.ts` são registrados sem import; o resto só existe se uma cena importar;
+  - id duplicado entre arquivos é erro `duplicate-id` com os dois arquivos (reexportar o mesmo objeto não conta);
+  - física: ligada por padrão com o adapter da dimensão (`@vibe-engine/2d` resolvido a partir do projeto), `physics: false` desliga; 3D dá erro até a #23;
+  - a demo 2D (`packages/web/demo`) é um projeto assim: `pnpm vibe info` e `pnpm vibe run` nessa pasta. No browser, a montagem ainda é manual em `main.ts` até o `vibe dev` (#27).
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
@@ -362,6 +368,7 @@ interface Observation {
 - `Observation` ainda não tem `resources`. Tem `hidden` (lista de ids ocultos).
 - Eventos emitidos pela engine (física, input, UI) ainda não existem; hoje só systems e listeners emitem. Os hooks `onEnter`/`onExit` de estado não podem emitir.
 - Cena ainda não tem `preload` de assets (#15) nem `resources` (#55).
+- A descoberta lista o id e o arquivo, mas ainda não a linha, nos erros de id duplicado. `render` e `agent` do config são validados por forma, mas ainda não são usados.
 - `vibe run` ainda não grava artefatos em `.vibe/runs/` (recibos, P1) e não tem saída compacta por orçamento (`--detail`, P1).
 
 ## 17. Ficou para depois

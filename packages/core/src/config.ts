@@ -1,0 +1,35 @@
+/**
+ * `vibe.config.ts` (RFC-001 §2): um por projeto, lido pela CLI. Cenas,
+ * componentes e eventos vêm da descoberta por sufixo, não daqui.
+ */
+
+export interface VibeConfig {
+  name?: string;
+  dimension: '2d' | '3d';
+  /** Ticks por segundo. Padrão 60. */
+  tickRate?: number;
+  /** Cena que `vibe run`/`vibe dev` abrem sem `--scene`. */
+  startScene?: string;
+  /** Caminho do `*.input.ts`, relativo ao `vibe.config.ts`. */
+  input?: string;
+  render?: { width?: number; height?: number; background?: string; scale?: 'integer' | 'fit' };
+  /** Física do adapter da dimensão. `false` desliga. Padrão: ligada, com os padrões do adapter. */
+  physics?: false | { gravity?: [number, number] | [number, number, number]; pixelsPerMeter?: number };
+  /** Capabilities do agente (ainda não aplicadas pela CLI). */
+  agent?: { capabilities?: string[] };
+}
+
+const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'agent'];
+
+export function defineConfig(config: VibeConfig): VibeConfig {
+  const fail = (msg: string): never => { throw new Error(`defineConfig: ${msg}`); };
+  if (!config || typeof config !== 'object') fail('expected an object');
+  for (const key of Object.keys(config)) if (!KEYS.includes(key)) fail(`unknown key '${key}' (known: ${KEYS.join(', ')})`);
+  if (config.dimension !== '2d' && config.dimension !== '3d') fail(`dimension: expected '2d' or '3d', got ${JSON.stringify(config.dimension)}`);
+  if (config.tickRate !== undefined && (!Number.isInteger(config.tickRate) || config.tickRate <= 0)) fail(`tickRate: expected a positive integer, got ${config.tickRate}`);
+  if (config.startScene !== undefined && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(config.startScene)) fail(`startScene: expected a kebab-case scene id, got ${JSON.stringify(config.startScene)}`);
+  if (config.input !== undefined && !String(config.input).endsWith('.input.ts')) fail(`input: expected a path to a *.input.ts file, got ${JSON.stringify(config.input)}`);
+  const g = config.physics ? config.physics.gravity : undefined;
+  if (g !== undefined && (!Array.isArray(g) || g.length !== (config.dimension === '2d' ? 2 : 3) || !g.every(Number.isFinite))) fail(`physics.gravity: expected [${config.dimension === '2d' ? 'x, y' : 'x, y, z'}], got ${JSON.stringify(g)}`);
+  return config;
+}

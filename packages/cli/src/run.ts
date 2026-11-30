@@ -2,14 +2,13 @@
  * `vibe run --headless`: roda uma cena no Node, sem renderer, e devolve estado,
  * contagem de eventos, hash e tempo por tick.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { LOCAL_PLAYER, type InputChange, type World } from '@vibe-engine/core';
 import { CliError, defineCommand } from './registry.ts';
-
-export const DEFAULT_ENTRY = 'src/game.ts';
+import { PROJECT_ERRORS, createWorld, loadProject } from './project.ts';
+import { withSource } from './source.ts';
 
 export interface RunOutput {
   runId: string;
@@ -28,8 +27,7 @@ export const run = defineCommand<RunOutput>({
   summary: 'Run a scene for N ticks without a screen and print state, event counts and the state hash',
   flags: {
     headless: { type: 'boolean', default: true, doc: 'run without a renderer (the only mode today; the preview is `vibe dev`, #27)' },
-    entry: { type: 'string', default: DEFAULT_ENTRY, doc: 'module exporting createWorld({ seed }) (provisional until suffix discovery, #57)' },
-    scene: { type: 'string', doc: 'scene id; optional when the project has a single scene' },
+    scene: { type: 'string', doc: 'scene id (file name without .scene.ts); default: startScene in vibe.config.ts, or the only scene' },
     frames: { type: 'number', default: 600, doc: 'ticks to simulate' },
     seed: { type: 'number', default: 1, doc: 'session seed (same seed + same inputs = same hash)' },
     inputs: { type: 'string', doc: 'JSON file with [{ frame, action, value, player? }] (the format of world.input.recorded())' },
@@ -48,8 +46,7 @@ export const run = defineCommand<RunOutput>({
     'metrics.tickMs': 'wall time per tick in ms: p50, p95, max',
   },
   errors: {
-    'entry-not-found': 'the entry file does not exist',
-    'entry-invalid': 'the entry failed to load or does not export createWorld({ seed })',
+    ...PROJECT_ERRORS,
     'scene-not-found': 'the scene id is not registered (or --scene is missing with several scenes)',
     'inputs-invalid': 'the inputs file is missing, is not JSON or has an invalid change',
     'world-error': 'a system, listener or scene setup threw; source points at the game file',
@@ -61,8 +58,9 @@ export const run = defineCommand<RunOutput>({
     if (!Number.isInteger(frames) || frames < 0) throw new CliError('usage', `--frames must be a non-negative integer, got ${frames}`, { expected: 'integer >= 0' });
     if (!Number.isInteger(seed)) throw new CliError('usage', `--seed must be an integer, got ${seed}`, { expected: 'integer' });
 
-    const world = await loadWorld(resolve(io.cwd, flags.entry as string), seed, io.cwd);
-    const scene = pickScene(world, flags.scene as string | undefined);
+    const project = await loadProject(io.cwd);
+    const world = await createWorld(project, seed);
+    const scene = pickScene(world, (flags.scene as string | undefined) ?? project.config.startScene);
     const changes = flags.inputs ? readInputs(resolve(io.cwd, flags.inputs as string), io.cwd) : [];
 
     const fail = (err: unknown): never => {
@@ -110,32 +108,11 @@ export const run = defineCommand<RunOutput>({
   },
 });
 
-async function loadWorld(file: string, seed: number, cwd: string): Promise<World> {
-  if (!existsSync(file)) throw new CliError('entry-not-found', `entry '${relative(cwd, file)}' does not exist`, { expected: 'a module exporting createWorld({ seed })', hint: 'pass --entry <file>' });
-  let mod: { createWorld?: unknown };
-  try {
-    mod = await import(pathToFileURL(file).href);
-  } catch (err) {
-    throw new CliError('entry-invalid', `entry '${relative(cwd, file)}' failed to load: ${(err as Error).message}`, withSource(err as Error, cwd));
-  }
-  if (typeof mod.createWorld !== 'function') {
-    throw new CliError('entry-invalid', `entry '${relative(cwd, file)}' does not export createWorld`, { expected: 'export function createWorld({ seed }): World | Promise<World>', detail: { exports: Object.keys(mod) }, source: relative(cwd, file) });
-  }
-  let world: unknown;
-  try {
-    world = await mod.createWorld({ seed });
-  } catch (err) {
-    throw new CliError('entry-invalid', `createWorld() threw: ${(err as Error).message}`, withSource(err as Error, cwd));
-  }
-  if (!world || typeof (world as World).step !== 'function') throw new CliError('entry-invalid', 'createWorld() did not return a World', { expected: 'World | Promise<World>', source: relative(cwd, file) });
-  return world as World;
-}
-
 function pickScene(world: World, scene: string | undefined): string {
   const ids = world.sceneIds;
   if (scene === undefined) {
     if (ids.length === 1) return ids[0]!;
-    throw new CliError('scene-not-found', ids.length ? 'several scenes: pass --scene' : 'the world has no scenes', { expected: 'one of the registered scene ids', detail: { scenes: ids }, hint: ids.length ? `--scene ${ids[0]}` : 'register scenes in new World({ scenes })' });
+    throw new CliError('scene-not-found', ids.length ? 'several scenes: pass --scene' : 'the world has no scenes', { expected: 'one of the registered scene ids', detail: { scenes: ids }, hint: ids.length ? `--scene ${ids[0]}, or startScene in vibe.config.ts` : 'add a src/<id>.scene.ts with export default defineScene({...})' });
   }
   if (!ids.includes(scene)) throw new CliError('scene-not-found', `scene '${scene}' does not exist`, { expected: 'one of the registered scene ids', detail: { scenes: ids } });
   return scene;
@@ -154,23 +131,6 @@ function readInputs(file: string, cwd: string): InputChange[] {
     if (!ok) throw new CliError('inputs-invalid', `inputs[${i}] is not a valid change`, { expected: '{ frame: integer >= 0, action: string, value, player?: string }', detail: { index: i, got: c } });
     return { frame: c.frame, action: c.action, value: c.value, player: c.player ?? LOCAL_PLAYER };
   });
-}
-
-/**
- * `arquivo:linha` do jogo que causou o erro: o `(at ...)` da mensagem, ou o
- * primeiro frame da pilha (da causa mais interna) fora dos pacotes da engine.
- */
-export function withSource(err: Error, cwd: string): { source?: string } {
-  const at = /\(at ([^()]+:\d+)\)/.exec(err.message);
-  if (at) return { source: at[1]! };
-  let inner: Error = err;
-  while (inner.cause instanceof Error) inner = inner.cause;
-  for (const line of (inner.stack ?? '').split('\n').slice(1)) {
-    const m = /(?:\(|at )((?:file:\/\/)?[^()\s]+?):(\d+):\d+\)?$/.exec(line.trim());
-    if (!m || m[1]!.startsWith('node:') || /\/packages\/[^/]+\/src\//.test(m[1]!) || m[1]!.includes('/node_modules/')) continue;
-    return { source: `${relative(cwd, m[1]!.replace(/^file:\/\//, ''))}:${m[2]}` };
-  }
-  return {};
 }
 
 const list = (v: unknown) => String(v).split(',').map((s) => s.trim()).filter(Boolean);

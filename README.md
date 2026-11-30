@@ -521,7 +521,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 - [x] [#14](https://github.com/sergiobanhos/vibe-engine/issues/14) Abstract input actions (keyboard and programmatic injection)
 - [ ] [#55](https://github.com/sergiobanhos/vibe-engine/issues/55) Resources with ops and inspect
 - [ ] [#56](https://github.com/sergiobanhos/vibe-engine/issues/56) Versioned saves with migrations
-- [ ] [#57](https://github.com/sergiobanhos/vibe-engine/issues/57) Suffix discovery and `vibe.config.ts`
+- [x] [#57](https://github.com/sergiobanhos/vibe-engine/issues/57) Suffix discovery and `vibe.config.ts`
 - [ ] [#58](https://github.com/sergiobanhos/vibe-engine/issues/58) Game UI (text, button, layout, focus, bind)
 - [ ] [#59](https://github.com/sergiobanhos/vibe-engine/issues/59) Basic audio
 - [ ] [#15](https://github.com/sergiobanhos/vibe-engine/issues/15) Asset registry (PNG, GLB)

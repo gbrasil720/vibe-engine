@@ -1,7 +1,7 @@
 /**
  * `defineScene({ systems, listeners, next, setup })` (RFC-001 §9). O id é o
- * nome do arquivo (`level-1.scene.ts` → 'level-1'); enquanto a descoberta por
- * sufixo (#57) não existe, o id vem da chave em `new World({ scenes })`.
+ * nome do arquivo (`level-1.scene.ts` → 'level-1'): a CLI descobre os arquivos
+ * (#57) e monta `new World({ scenes })` com essas chaves.
  */
 import type { SystemDef } from './system.ts';
 import type { ListenerDef } from './event.ts';

@@ -10,17 +10,20 @@ import { main } from '@vibe-engine/cli';
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 async function vibe(...argv: string[]) {
+  return vibeIn('fixtures/game', ...argv);
+}
+
+async function vibeIn(dir: string, ...argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(argv, { cwd: here, stdout: (s) => out.push(s), stderr: (s) => err.push(s) });
+  const code = await main(argv, { cwd: join(here, dir), stdout: (s) => out.push(s), stderr: (s) => err.push(s) });
   const text = out.join('\n');
   return { code, text, err: err.join('\n'), json: argv.includes('--json') ? JSON.parse(text) : undefined };
 }
 
-const GAME = ['--entry', 'fixtures/game.ts'];
 
 test('run --json: frames, event counts, entities, hash; same seed and inputs give the same hash', async () => {
-  const a = await vibe('run', '--headless', ...GAME, '--scene', 'counting', '--frames', '20', '--json');
+  const a = await vibe('run', '--headless', '--scene', 'counting', '--frames', '20', '--json');
   assert.equal(a.code, 0);
   assert.equal(a.json.schema, 'vibe.cli/1');
   assert.equal(a.json.command, 'run');
@@ -30,7 +33,7 @@ test('run --json: frames, event counts, entities, hash; same seed and inputs giv
   assert.deepEqual(a.json.entities, { counter: { Counter: { value: 20 } } });
   assert.match(a.json.hash, /^[0-9a-f]{8}$/);
   assert.ok(a.json.metrics.tickMs.p95 >= a.json.metrics.tickMs.p50);
-  const b = await vibe('run', ...GAME, '--scene', 'counting', '--frames', '20', '--json');
+  const b = await vibe('run', '--scene', 'counting', '--frames', '20', '--json');
   assert.equal(b.json.hash, a.json.hash);
 });
 
@@ -38,57 +41,80 @@ test('--inputs replays recorded changes; --entities/--components filter the outp
   const dir = mkdtempSync(join(tmpdir(), 'vibe-cli-'));
   const inputs = join(dir, 'inputs.json');
   writeFileSync(inputs, JSON.stringify([{ frame: 2, action: 'bump', value: true }, { frame: 3, action: 'bump', value: false }]));
-  const r = await vibe('run', ...GAME, '--scene', 'counting', '--frames', '5', '--inputs', inputs, '--entities', 'counter', '--components', 'Counter', '--json');
+  const r = await vibe('run', '--scene', 'counting', '--frames', '5', '--inputs', inputs, '--entities', 'counter', '--components', 'Counter', '--json');
   assert.equal(r.code, 0);
   assert.equal(r.json.entities.counter.Counter.value, 14); // 1 + 1 + 10 + 1 + 1
 
   writeFileSync(inputs, JSON.stringify([{ frame: 0, action: 'fly', value: true }]));
-  const bad = await vibe('run', ...GAME, '--scene', 'counting', '--inputs', inputs, '--json');
+  const bad = await vibe('run', '--scene', 'counting', '--inputs', inputs, '--json');
   assert.equal(bad.code, 1);
   assert.equal(bad.json.error.code, 'inputs-invalid');
   assert.match(bad.json.error.hint, /known actions: bump/);
 
   writeFileSync(inputs, JSON.stringify([{ frame: -1, action: 'bump', value: true }]));
-  assert.equal((await vibe('run', ...GAME, '--scene', 'counting', '--inputs', inputs, '--json')).json.error.detail.index, 0);
+  assert.equal((await vibe('run', '--scene', 'counting', '--inputs', inputs, '--json')).json.error.detail.index, 0);
 });
 
 test('a system that throws gives world-error with the game file as source', async () => {
-  const r = await vibe('run', ...GAME, '--scene', 'crashing', '--frames', '10', '--json');
+  const r = await vibe('run', '--scene', 'crashing', '--frames', '10', '--json');
   assert.equal(r.code, 1);
   assert.equal(r.json.error.code, 'world-error');
   assert.match(r.json.error.message, /system 'test\.boom' \(fixedUpdate, tick 3\) failed: kaboom/);
-  assert.equal(r.json.error.source, 'fixtures/game.ts:20');
+  assert.equal(r.json.error.source, 'src/scenes/crashing.scene.ts:5');
   assert.equal(r.json.error.detail.frame, 3);
 
-  const human = await vibe('run', ...GAME, '--scene', 'crashing');
-  assert.match(human.err, /error world-error: .*kaboom\n {2}at fixtures\/game\.ts:20/);
+  const human = await vibe('run', '--scene', 'crashing');
+  assert.match(human.err, /error world-error: .*kaboom\n {2}at src\/scenes\/crashing\.scene\.ts:5/);
 });
 
-test('error codes: entry, scene, usage, unknown command', async () => {
-  const cases: Array<[string[], string, number]> = [
-    [['run', '--entry', 'nope.ts'], 'entry-not-found', 1],
-    [['run', '--entry', 'fixtures/no-export.ts'], 'entry-invalid', 1],
-    [['run', ...GAME], 'scene-not-found', 1], // two scenes, no --scene
-    [['run', ...GAME, '--scene', 'level-9'], 'scene-not-found', 1],
-    [['run', '--frames', 'abc'], 'usage', 2],
-    [['run', '--frames', '-3', ...GAME, '--scene', 'counting'], 'usage', 2],
-    [['run', '--fly'], 'usage', 2],
-    [['dance'], 'unknown-command', 2],
+test('error codes: project, scene, usage, unknown command', async () => {
+  const cases: Array<[string, string[], string, number]> = [
+    ['fixtures', ['run'], 'config-not-found', 1],
+    ['fixtures/duplicate', ['run'], 'duplicate-id', 1],
+    ['fixtures/bad-scene', ['run'], 'scene-invalid', 1],
+    ['fixtures/game', ['run', '--scene', 'level-9'], 'scene-not-found', 1],
+    ['fixtures/game', ['run', '--frames', 'abc'], 'usage', 2],
+    ['fixtures/game', ['run', '--frames', '-3'], 'usage', 2],
+    ['fixtures/game', ['run', '--fly'], 'usage', 2],
+    ['fixtures/game', ['info', '--component', 'Nope'], 'component-not-found', 1],
+    ['fixtures/game', ['dance'], 'unknown-command', 2],
   ];
-  for (const [argv, code, exit] of cases) {
-    const r = await vibe(...argv, '--json');
-    assert.equal(r.json.error.code, code, argv.join(' '));
-    assert.equal(r.code, exit, argv.join(' '));
+  for (const [dir, argv, code, exit] of cases) {
+    const r = await vibeIn(dir, ...argv, '--json');
+    assert.equal(r.json.error.code, code, `${dir}: ${argv.join(' ')}`);
+    assert.equal(r.code, exit, `${dir}: ${argv.join(' ')}`);
     assert.equal(r.json.schema, 'vibe.cli/1');
     assert.equal(typeof r.json.error.message, 'string');
   }
-  assert.deepEqual((await vibe('run', ...GAME, '--json')).json.error.detail, { scenes: ['counting', 'crashing'] });
+  const dup = await vibeIn('fixtures/duplicate', 'run', '--json');
+  assert.deepEqual(dup.json.error.detail, { kind: 'component', id: 'Health', files: ['src/a.component.ts', 'src/b.component.ts'] });
+  assert.deepEqual((await vibe('run', '--scene', 'x', '--json')).json.error.detail, { scenes: ['counting', 'crashing'] });
+});
+
+test('run without --scene uses startScene from vibe.config.ts', async () => {
+  const r = await vibe('run', '--frames', '1', '--json');
+  assert.equal(r.json.scene, 'counting');
+});
+
+test('info lists what discovery found: scene id = file name, components with schema, events, input', async () => {
+  const r = await vibe('info', '--json');
+  assert.equal(r.code, 0);
+  assert.equal(r.json.dimension, '2d');
+  assert.equal(r.json.startScene, 'counting');
+  assert.deepEqual(r.json.input, { file: 'src/controls.input.ts', actions: { bump: 'button' } });
+  assert.deepEqual(r.json.scenes, [
+    { id: 'counting', file: 'src/scenes/counting.scene.ts', systems: ['test.count'], listeners: [], next: 'crashing' },
+    { id: 'crashing', file: 'src/scenes/crashing.scene.ts', systems: ['test.boom'], listeners: [], next: null },
+  ]);
+  assert.deepEqual(r.json.components, [{ id: 'Counter', file: 'src/counter.component.ts', fields: { value: { kind: 'int', default: 0, doc: 'ticks counted' } } }]);
+  assert.deepEqual(r.json.events, [{ id: 'test.ticked', file: 'src/game.events.ts' }]);
+  assert.deepEqual((await vibe('info', '--component', 'Counter', '--json')).json.components.length, 1);
 });
 
 test('help --tree --json describes every command from the registry, with its closed error codes', async () => {
   const tree = await vibe('help', '--tree', '--json');
   assert.equal(tree.code, 0);
-  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['run', 'help']);
+  assert.deepEqual(tree.json.commands.map((c: { name: string }) => c.name), ['run', 'info', 'help']);
   const run = tree.json.commands[0];
   assert.equal(run.flags.frames.type, 'number');
   assert.equal(run.flags.json.type, 'boolean');
@@ -99,9 +125,10 @@ test('help --tree --json describes every command from the registry, with its clo
   assert.match((await vibe()).text, /run +Run a scene/);
 });
 
-test('the bin runs the 2D demo headless (real Rapier, TS entry)', () => {
-  const root = fileURLToPath(new URL('../../..', import.meta.url));
-  const text = execFileSync(process.execPath, ['packages/cli/src/bin.ts', 'run', '--headless', '--entry', 'packages/web/demo/game.ts', '--frames', '90', '--entities', 'player', '--json'], { cwd: root, encoding: 'utf8' });
+test('the bin runs the 2D demo project headless (vibe.config.ts, discovery, real Rapier)', () => {
+  const demo = fileURLToPath(new URL('../../web/demo', import.meta.url));
+  const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url));
+  const text = execFileSync(process.execPath, [bin, 'run', '--headless', '--frames', '90', '--entities', 'player', '--json'], { cwd: demo, encoding: 'utf8' });
   const out = JSON.parse(text);
   assert.equal(out.scene, 'level-1');
   assert.equal(out.events['physics.collision-enter'], 1); // o player cai e encosta no chão

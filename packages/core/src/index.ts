@@ -22,3 +22,5 @@ export { defineInput } from './input.ts';
 export type { ActionSpec, InputChange, InputDef, InputMap, InputState, InputValue } from './input.ts';
 export { LOCAL_PLAYER } from './world.ts';
 export type { PhysicsStep } from './world.ts';
+export { defineConfig } from './config.ts';
+export type { VibeConfig } from './config.ts';

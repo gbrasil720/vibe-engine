@@ -1,11 +1,22 @@
-/** Demo 2D mínima: prova core + física + renderer + runtime de browser juntos. */
+/**
+ * Demo 2D: o jogo está em `src/` (arquivos por sufixo) e `vibe.config.ts`, e roda
+ * também sem tela (`pnpm vibe run` nesta pasta). Aqui a montagem do World é manual;
+ * o `vibe dev` (#27) vai fazer a mesma descoberta no browser.
+ */
+import { World } from '@vibe-engine/core';
+import { createPhysics2D } from '@vibe-engine/2d';
 import { createRenderer2D } from '@vibe-engine/renderer-2d';
 import { startGame } from '@vibe-engine/web';
-import { Player, createWorld } from './game.ts';
+import config from './vibe.config.ts';
+import controls from './src/controls.input.ts';
+import level1 from './src/scenes/level-1.scene.ts';
+import { Player } from './src/components/player.component.ts';
 
-const world = await createWorld({ seed: 1 });
-await world.start('level-1');
-const renderer = await createRenderer2D({ parent: document.getElementById('game')!, width: 960, height: 320 });
+const world = new World({ seed: 1, tickRate: config.tickRate ?? 60, input: controls, scenes: { 'level-1': level1 } });
+const gravity = config.physics ? config.physics.gravity : undefined;
+world.setPhysics(await createPhysics2D(gravity ? { gravity: { x: gravity[0], y: gravity[1] } } : {}));
+await world.start(config.startScene!);
+const renderer = await createRenderer2D({ parent: document.getElementById('game')!, width: config.render!.width!, height: config.render!.height! });
 const hud = document.getElementById('hud')!;
 startGame(world, {
   expose: true,
