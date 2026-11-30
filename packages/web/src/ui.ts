@@ -115,10 +115,16 @@ export function createUiOverlay(opts: { parent: HTMLElement; world: World; asset
           });
         }
       }
-      // Ordem de spawn dentro de cada pai.
+      // Ordem de spawn dentro de cada pai. Só mexe no DOM se a ordem estiver errada:
+      // reinserir um botão a cada frame cancela o clique (mousedown e mouseup em nós "diferentes").
+      const byParent = new Map<Element, HTMLElement[]>();
       for (const e of ui) {
-        const n = nodes.get(e.id)!;
-        n.el.parentElement?.appendChild(n.el);
+        const el = nodes.get(e.id)!.el;
+        if (el.parentElement) byParent.set(el.parentElement, [...(byParent.get(el.parentElement) ?? []), el]);
+      }
+      for (const [parent, wanted] of byParent) {
+        const actual = [...parent.children].filter((c) => wanted.includes(c as HTMLElement));
+        if (actual.some((c, i) => c !== wanted[i])) for (const el of wanted) parent.appendChild(el);
       }
     },
     destroy() {
