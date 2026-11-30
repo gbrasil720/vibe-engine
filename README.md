@@ -525,7 +525,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 - [x] [#58](https://github.com/sergiobanhos/vibe-engine/issues/58) Game UI (text, button, layout, focus, bind)
 - [x] [#59](https://github.com/sergiobanhos/vibe-engine/issues/59) Basic audio
 - [x] [#15](https://github.com/sergiobanhos/vibe-engine/issues/15) Asset registry (PNG, GLB)
-- [ ] [#16](https://github.com/sergiobanhos/vibe-engine/issues/16) Verifiable client/server/shared boundary
+- [x] [#16](https://github.com/sergiobanhos/vibe-engine/issues/16) Verifiable client/server/shared boundary
 
 **2D**
 - [x] [#18](https://github.com/sergiobanhos/vibe-engine/issues/18) renderer-2d and physics-2d adapters

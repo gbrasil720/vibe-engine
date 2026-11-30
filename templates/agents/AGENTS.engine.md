@@ -89,7 +89,7 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 4. **Data is JSON.** Component fields and event payloads hold no functions, classes, `Map`, `Set` or `Date`. Refer to entities by id.
 5. **Resources change only through their `ops`** during simulation (`resource(R).ops.name(...)`). Reading is free.
 6. **Never reuse or rename ids** that saves or replays depend on: entity ids in scenes, save ids, enum values, block or item ids. Changing a save schema means bumping `version` and adding a migration.
-7. **Client/server boundary** (multiplayer projects): `src/client` never imports `src/server` and vice versa; `src/shared` runs on both. The client sends input and the server decides.
+7. **Client/server boundary.** A file under `client/` or named `*.client.ts` is client code; `server/` or `*.server.ts` is server code; everything else (scenes, systems, components) is shared and runs on both, headless included. Shared code never imports client or server files, browser packages (`@vibe-engine/web`, renderers) or Node modules (`node:*`), and never touches `document`/`window`. Client and server never import each other. `vibe check` reports each violation as `boundary-violation` with file and line. The client sends input and the server decides.
 
 ### Workflow: test first, prove with state
 

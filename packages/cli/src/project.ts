@@ -138,7 +138,7 @@ function add<T>(list: Found<T>[], item: Found<T>, kind: string) {
 }
 
 /** Arquivos `.ts` em ordem alfabética (ordem de import determinística). */
-function walk(dir: string): string[] {
+export function walk(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
