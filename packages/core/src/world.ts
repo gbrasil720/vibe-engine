@@ -148,6 +148,8 @@ export interface Observation {
 
 interface LoggedEvent extends EventRecord {
   seq: number;
+  /** Veio de outro processo (`addRemoteEvents`): só para o visual/som, systems não leem. */
+  remote?: boolean;
   depth: number;
   chain: string[];
 }
@@ -172,6 +174,12 @@ export class World {
   readonly tickRate: number;
   /** Jogador deste processo (ver `SystemContext.localPlayer`). O cliente de rede troca ao entrar. */
   localPlayer: string = LOCAL_PLAYER;
+  /**
+   * Só visual (não é estado, não entra no hash): deslocamento de desenho por entidade, que o
+   * renderer soma à posição e faz sumir em ~0,1 s. O cliente de rede põe aqui o tamanho de
+   * cada correção do servidor, para a tela deslizar em vez de pular.
+   */
+  readonly visualOffsets = new Map<EntityId, { x: number; y: number; z: number }>();
   readonly dt: number;
   readonly seed: number;
   private _frame = 0;
@@ -603,7 +611,7 @@ export class World {
           events: {
             read: <P>(event: EventDef<P>) => {
               if (!reads.has(event.id)) throw new Error(`reads '${event.id}' without declaring it in reads: [...]`);
-              return this.eventLog.filter((e) => e.name === event.id && e.seq > from && e.seq <= until).map((e) => e.payload as P);
+              return this.eventLog.filter((e) => e.name === event.id && e.seq > from && e.seq <= until && !e.remote).map((e) => e.payload as P);
             },
           },
           emit: (event, payload) => this.emit(event, payload),
@@ -859,6 +867,14 @@ export class World {
     this._frame = s.frame;
     for (let i = this.eventLog.length - 1; i >= 0; i--) if (this.eventLog[i]!.frame >= s.frame) this.eventLog.splice(i, 1);
     this.poison = null;
+  }
+
+  /**
+   * Eventos que outro processo simulou (rede: o servidor manda os do intervalo entre snapshots).
+   * Entram no log para quem só reage no visual/som (`createEventFeed`); a simulação não os relê.
+   */
+  addRemoteEvents(events: ReadonlyArray<{ frame: number; name: string; payload: unknown }>): void {
+    for (const e of events) this.eventLog.push({ frame: e.frame, name: e.name, payload: structuredClone(e.payload), by: 'net', heardBy: [], seq: this.seq++, depth: 0, chain: [], remote: true });
   }
 
   /** Resource da cena: cria no primeiro acesso (com `params`, se vier do setup). */

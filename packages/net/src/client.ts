@@ -5,11 +5,13 @@
  * re-simula os ticks que o servidor ainda não viu com o input que guardou. Os
  * outros jogadores seguem o último input conhecido até o próximo snapshot.
  */
-import type { InputValue, NetState, World } from '@vibe-engine/core';
-import { PROTOCOL, type Link, type ServerMessage } from './protocol.ts';
+import { componentById, type InputValue, type NetState, type World } from '@vibe-engine/core';
+import { PROTOCOL, type Link, type RemoteEvent, type ServerMessage } from './protocol.ts';
 
 export interface NetClientOptions {
   version?: string;
+  /** Correção maior que isto (px no 2D, m no 3D) é teletransporte (respawn) e não desliza. Padrão 48 px / 2 m. */
+  smoothMax?: { px?: number; m?: number };
   /** Ticks de input que o cliente tenta manter na fila do servidor. Padrão 2. */
   targetBuffer?: number;
 }
@@ -22,7 +24,8 @@ export interface NetClient {
   readonly player: string | null;
   readonly ready: boolean;
   readonly rejected: { code: string; message: string } | null;
-  readonly stats: { snapshots: number; resimTicks: number; lead: number; buffer: number };
+  /** `corrections`: quantas vezes uma entidade foi corrigida pelo servidor (com deslocamento visual). */
+  readonly stats: { snapshots: number; resimTicks: number; lead: number; buffer: number; corrections: number };
 }
 
 export function createNetClient(world: World, link: Link, opts: NetClientOptions = {}): NetClient {
@@ -30,10 +33,11 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
   let player: string | null = null;
   let ready = false;
   let rejected: NetClient['rejected'] = null;
-  let latest: { tick: number; ack: number; buffer: number; state: NetState } | null = null;
+  let latest: { tick: number; ack: number; buffer: number; state: NetState; events?: RemoteEvent[] } | null = null;
+  const pendingEvents: RemoteEvent[] = [];
   const history = new Map<number, Record<string, InputValue>>();
   const pending: Array<[string, InputValue | 'press']> = [];
-  const stats = { snapshots: 0, resimTicks: 0, lead: 0, buffer: 0 };
+  const stats = { snapshots: 0, resimTicks: 0, lead: 0, buffer: 0, corrections: 0 };
   link.send({ t: 'hello', protocol: PROTOCOL, version: opts.version ?? '' });
 
   const stepOnce = () => {
@@ -45,8 +49,33 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
     link.send({ t: 'input', tick, values });
   };
 
+  // Posições antes e depois da reconciliação: a diferença vira deslocamento visual que some em ~0,1 s.
+  const positions = () => {
+    const T2 = componentById('Transform2D');
+    const T3 = componentById('Transform3D');
+    const out = new Map<string, { x: number; y: number; z: number; m: boolean }>();
+    for (const e of world.query()) {
+      if (T2 && e.has(T2)) { const t = e.read(T2) as { x: number; y: number }; out.set(e.id, { x: t.x, y: t.y, z: 0, m: false }); }
+      else if (T3 && e.has(T3)) { const p = (e.read(T3) as { position: { x: number; y: number; z: number } }).position; out.set(e.id, { ...p, m: true }); }
+    }
+    return out;
+  };
+  const smooth = (before: ReturnType<typeof positions>) => {
+    for (const [id, now] of positions()) {
+      const was = before.get(id);
+      if (!was) continue;
+      const d = { x: was.x - now.x, y: was.y - now.y, z: was.z - now.z };
+      const len = Math.hypot(d.x, d.y, d.z);
+      if (len < (now.m ? 0.001 : 0.05) || len > (now.m ? opts.smoothMax?.m ?? 2 : opts.smoothMax?.px ?? 48)) continue;
+      const o = world.visualOffsets.get(id) ?? { x: 0, y: 0, z: 0 };
+      world.visualOffsets.set(id, { x: o.x + d.x, y: o.y + d.y, z: o.z + d.z });
+      stats.corrections++;
+    }
+  };
+
   const reconcile = (snap: NonNullable<typeof latest>) => {
     const now = world.frame;
+    const before = positions();
     const live = world.input.live(player!); // teclas apertadas desde o último tick: não podem se perder na re-simulação
     world.restoreNetState(snap.state, { keepLiveInput: [player!] });
     for (const t of [...history.keys()]) if (t < snap.tick - 1) history.delete(t); // o servidor já tem esses
@@ -57,6 +86,8 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
       stats.resimTicks++;
     }
     world.input.restoreLive(live, player!);
+    smooth(before);
+    world.addRemoteEvents(pendingEvents.splice(0));
   };
 
   return {
@@ -66,7 +97,10 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
         const m = raw as ServerMessage;
         if (m.t === 'welcome') { player = m.player; world.localPlayer = m.player; }
         else if (m.t === 'reject') rejected = { code: m.code, message: m.message };
-        else if (m.t === 'snapshot' && (!latest || m.tick > latest.tick)) { latest = m; stats.snapshots++; }
+        else if (m.t === 'snapshot') {
+          pendingEvents.push(...(m.events ?? [])); // de todo snapshot, mesmo os que vamos pular
+          if (!latest || m.tick > latest.tick) { latest = m; stats.snapshots++; }
+        }
       }
       if (rejected || !player) return;
       if (!ready) {

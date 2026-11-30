@@ -98,11 +98,13 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
     for (const e of world.query(Transform3D)) { const t = e.read(Transform3D); out.set(e.id, { p: new Vector3(t.position.x, t.position.y, t.position.z), r: new Quaternion(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w) }); }
     return out;
   };
-  const at = (id: string, t: typeof Transform3D.Type, alpha: number) => {
+  const at = (world: World, id: string, t: typeof Transform3D.Type, alpha: number) => {
     const b = { p: new Vector3(t.position.x, t.position.y, t.position.z), r: new Quaternion(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w) };
     const a = prevPos.get(id);
-    if (!a || Vector3.Distance(a.p, b.p) > 4) return b; // teletransporte: sem interpolar
-    return { p: Vector3.Lerp(a.p, b.p, alpha), r: Quaternion.Slerp(a.r, b.r, alpha) };
+    const p = !a || Vector3.Distance(a.p, b.p) > 4 ? b : { p: Vector3.Lerp(a.p, b.p, alpha), r: Quaternion.Slerp(a.r, b.r, alpha) }; // salto grande: teletransporte
+    const off = world.visualOffsets.get(id); // correção da rede deslizando até zero
+    if (off) p.p = p.p.add(new Vector3(off.x, off.y, off.z));
+    return p;
   };
   let camPrev: Cam3 | null = null;
   let camCurr: Cam3 | null = null;
@@ -123,6 +125,7 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
       return { x: p.x, y: p.y, z: p.z };
     },
     render(world, alpha = 1) {
+      for (const [id, o] of world.visualOffsets) { o.x *= 0.82; o.y *= 0.82; o.z *= 0.82; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.005) world.visualOffsets.delete(id); }
       const seen = new Set<string>();
       for (const e of world.query(Transform3D)) {
         const hasMesh = e.has(Mesh);
@@ -165,7 +168,7 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
           v = { node, key, meshes, groups, clip: '' };
           views.set(e.id, v);
         }
-        const p = at(e.id, e.read(Transform3D), alpha);
+        const p = at(world, e.id, e.read(Transform3D), alpha);
         const tr = e.read(Transform3D);
         v.node.position.copyFrom(p.p);
         v.node.rotationQuaternion!.copyFrom(p.r);
@@ -258,7 +261,7 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
         for (let i = 0; i < ticks; i++) { camPrev = camCurr; camCurr = camera3Step(c, camCurr, i < ticks - 1 ? targetPrev : targetNow, world.dt); }
         camFrame = world.frame;
         const pos = { x: camPrev!.x + (camCurr.x - camPrev!.x) * alpha, y: camPrev!.y + (camCurr.y - camPrev!.y) * alpha, z: camPrev!.z + (camCurr.z - camPrev!.z) * alpha };
-        const look = followed ? at(followed.id, followed.read(Transform3D), alpha).p : new Vector3(targetNow.x, targetNow.y, targetNow.z);
+        const look = followed ? at(world, followed.id, followed.read(Transform3D), alpha).p : new Vector3(targetNow.x, targetNow.y, targetNow.z);
         camera.position.set(pos.x, pos.y, pos.z);
         camera.fov = (c.fov * Math.PI) / 180;
         camera.setTarget(new Vector3(look.x + c.lookOffset.x, look.y + c.lookOffset.y, look.z + c.lookOffset.z));

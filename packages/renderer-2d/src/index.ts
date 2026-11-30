@@ -4,7 +4,7 @@
  * Browser only: o headless nunca importa este pacote.
  */
 import { Application, Assets, Container, Graphics, Rectangle, Sprite as PixiSprite, Texture } from 'pixi.js';
-import { createRandom, fnv1a, sheetFrameCount, sheetFrameRect, type SpriteSheetMeta, type World } from '@vibe-engine/core';
+import { createEventFeed, createRandom, fnv1a, sheetFrameCount, sheetFrameRect, type SpriteSheetMeta, type World } from '@vibe-engine/core';
 import { Camera2D, ParticleEmitter2D, RigidBody2D, Sprite, Tilemap, Transform2D, particleConfig, spawnParticles, stepParticles, type Particle, type ParticleConfig } from '@vibe-engine/2d';
 import { cameraStart, cameraStep, type CamState } from './camera.ts';
 
@@ -81,7 +81,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
     return out;
   };
   let lastMs = performance.now();
-  let lastEventFrame = -1;
+  const feed = createEventFeed(); // eventos novos, inclusive os que a rede trouxe para frames passados
   const shakes: Array<{ amount: number; until: number; seconds: number }> = [];
   // Partículas: visuais, simuladas aqui com seed (a mesma rajada sai sempre igual).
   const groups: Array<{ cfg: ParticleConfig; list: Particle[]; layer: number }> = [];
@@ -129,15 +129,15 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
         const a = prevPos.get(id);
         const b = { x: tr.x, y: tr.y, r: tr.rotation };
         // Sem posição anterior ou com salto grande (teletransporte, respawn): sem interpolar.
-        if (!a || Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 48) return b;
-        return { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, r: a.r + (b.r - a.r) * alpha };
+        const off = world.visualOffsets.get(id); // correção da rede deslizando até zero
+        const p = !a || Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 48 ? b : { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, r: a.r + (b.r - a.r) * alpha };
+        return off ? { x: p.x + off.x, y: p.y + off.y, r: p.r } : p;
       };
+      const decay = Math.exp(-dtFrame / 0.08);
+      for (const [id, o] of world.visualOffsets) { o.x *= decay; o.y *= decay; o.z *= decay; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.05) world.visualOffsets.delete(id); }
       // Eventos de shake emitidos desde o último frame.
-      const from = lastEventFrame < 0 ? 0 : lastEventFrame;
-      lastEventFrame = world.frame;
       let burstIndex = 0;
-      for (const ev of world.observe({ entityIds: [], sinceFrame: from }).events) {
-        if (ev.frame >= world.frame) continue;
+      for (const ev of feed(world)) {
         if (ev.name === 'camera.shake') {
           const p = ev.payload as { amount: number; seconds: number };
           shakes.push({ amount: p.amount, seconds: p.seconds, until: clock + p.seconds });

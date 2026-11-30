@@ -49,7 +49,15 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
 - **Reconciliação sem perder input:** o input ao vivo e os toques pendentes são guardados antes de re-simular e devolvidos depois. Antes, soltar o tiro no tick de um snapshot deixava atirando pra sempre, e um pulo podia sumir. Há teste de regressão.
 - **Template `shooter-2d-pvp`:** arena com até 4 jogadores, testes de 1 servidor + 2 clientes. Verificado no Chrome com duas abas.
 
-Falta: suavização visual das correções; sons de eventos remotos que só chegam pelo snapshot (hoje o player de áudio pula frames já tocados); interpolação opcional de remotos; deltas; salas/lobby; reconexão; lag compensation; deploy do servidor.
+**Parte 3 (polimento):**
+- **Correções suaves:** o cliente mede quanto cada entidade com `Transform2D`/`Transform3D` mudou na reconciliação e põe a diferença em `world.visualOffsets`. Os renderers somam isso ao desenho e fazem o deslocamento sumir em ~0,1 s. Correção maior que 48 px / 2 m é teletransporte (respawn) e não desliza. `client.stats.corrections` conta as correções.
+- **Eventos dos outros jogadores:** o servidor manda, com cada snapshot, os eventos do intervalo (menos `physics.*` e `resource.op`). O cliente põe esses eventos no log com `world.addRemoteEvents`; systems não os leem.
+- **`createEventFeed()` (core):** entrega cada evento uma vez, inclusive os que a rede trouxe para frames passados. O evento previsto e o confirmado pelo servidor casam: o tiro toca uma vez. Áudio, partículas e tremor do renderer usam o feed.
+- **Testes:** o outro cliente ouve cada tiro remoto uma vez e o atirador não ouve em dobro; correção pequena desliza, grande teleporta. Verificado no browser: um cliente de teste atira, e a aba de outro jogador recebe os tiros e os sons pelo servidor.
+
+**Lag compensation:** o cliente usa predição do mundo inteiro, e os outros jogadores aparecem extrapolados (no "presente" estimado), não interpolados no passado. Assim, o que você vê já fica perto do que o servidor tem, e projéteis simulados no servidor não precisam de rewind. Rewind de histórico no servidor fica para quando houver hitscan ou golpe corpo a corpo instantâneo.
+
+Falta: deltas (hoje o snapshot é completo), salas/lobby, reconexão, rewind para hitscan/melee e deploy do servidor.
 
 ## Código ilustrativo
 

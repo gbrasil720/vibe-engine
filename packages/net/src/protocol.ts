@@ -16,7 +16,10 @@ export type ServerMessage =
    * jogador aplicado. `buffer`: quantos ticks de input dele o servidor tem na
    * fila (o cliente ajusta o quanto roda à frente para manter isso em ~2).
    */
-  | { t: 'snapshot'; tick: number; ack: number; buffer: number; state: NetState };
+  | { t: 'snapshot'; tick: number; ack: number; buffer: number; state: NetState; events?: RemoteEvent[] };
+
+/** Evento que o servidor simulou desde o snapshot anterior (som e partículas de ações dos outros). */
+export interface RemoteEvent { frame: number; name: string; payload: unknown }
 
 /** Um lado de uma conexão confiável e ordenada (WebSocket, loopback). */
 export interface Link {

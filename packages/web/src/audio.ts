@@ -4,7 +4,7 @@
  * `sfx`, `music` e `ui` com volume. O browser só libera som depois de um gesto:
  * `startGame` chama `unlock()` no primeiro clique ou tecla.
  */
-import type { AudioBus, World } from '@vibe-engine/core';
+import { createEventFeed, type AudioBus, type World } from '@vibe-engine/core';
 
 export interface AudioPlayer {
   /** Baixa e decodifica todos os sons. Chamar antes de começar o jogo. */
@@ -26,7 +26,7 @@ export function createAudioPlayer(opts: { assets: Record<string, string>; volume
     return [b, g];
   })) as Record<AudioBus, GainNode>;
   const buffers = new Map<string, AudioBuffer>();
-  let lastFrame = -1;
+  const feed = createEventFeed(); // sem repetir, e com os eventos que a rede trouxe para frames passados
   let music: { track: string; source: AudioBufferSourceNode; gain: GainNode } | null = null;
   let wantedMusic: { track: string | null; volume: number; fade: number } | null = null;
 
@@ -68,10 +68,7 @@ export function createAudioPlayer(opts: { assets: Record<string, string>; volume
       void ctx.resume().then(() => { if (wantedMusic) startMusic(wantedMusic); });
     },
     update(world) {
-      const from = lastFrame < 0 ? 0 : lastFrame;
-      lastFrame = world.frame;
-      for (const e of world.observe({ entityIds: [], sinceFrame: from }).events) {
-        if (e.frame >= world.frame) continue;
+      for (const e of feed(world)) {
         if (e.name === 'audio.music') {
           wantedMusic = e.payload as typeof wantedMusic;
           if (ctx.state === 'running') startMusic(wantedMusic!);

@@ -77,3 +77,26 @@ test('physics: a predicted runner (walk, jump, land) ends where the server says,
     }
   }
 });
+
+test('smoothing: a small server correction becomes a visual offset that slides to zero; a big one (respawn) snaps', async () => {
+  const clock = createClock();
+  const sw = await newWorld();
+  const server = createNetServer(sw);
+  const net = createLoopback(clock, { latencyMs: 30, seed: 4 });
+  server.connect(net.server);
+  const cw = await newWorld();
+  const c = createNetClient(cw, net.client);
+  const run = (n: number) => { for (let i = 0; i < n; i++) { clock.advance(1000 / 60); server.tick(); c.tick(); } };
+  run(60);
+  cw.entity('runner-p1').write(Transform2D).x += 10; // erro de predição de 10 px
+  const shown = cw.entity('runner-p1').read(Transform2D).x;
+  run(6);
+  const off = cw.visualOffsets.get('runner-p1');
+  assert.ok(off && Math.abs(off.x - 10) < 1, `offset carries the 10 px correction (got ${off?.x})`);
+  assert.ok(Math.abs(cw.entity('runner-p1').read(Transform2D).x - (shown - 10)) < 1, 'state is the server\'s');
+  assert.ok(c.stats.corrections >= 1);
+  cw.visualOffsets.clear();
+  cw.entity('runner-p1').write(Transform2D).x += 200; // longe demais: é teletransporte
+  run(6);
+  assert.equal(cw.visualOffsets.has('runner-p1'), false, 'big corrections snap');
+});

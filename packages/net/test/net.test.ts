@@ -1,22 +1,23 @@
 /** Multiplayer headless (#46): 1 servidor + 2 clientes em rede emulada, sem browser. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { World, defineComponent, defineInput, defineListener, defineScene, defineSystem, t } from '@vibe-engine/core';
+import { World, createEventFeed, defineComponent, defineEvent, defineInput, defineListener, defineScene, defineSystem, t } from '@vibe-engine/core';
 import { NetPlayerJoined, NetPlayerLeft, createClock, createLoopback, createNetClient, createNetServer, type LinkConditions, type NetClient } from '@vibe-engine/net';
 
 const controls = defineInput({ move: { type: 'axis' }, fire: { type: 'button' } });
+const Shot = defineEvent<{ owner: string; n: number }>('arena.shot');
 const Avatar = defineComponent('NetAvatar', { owner: t.string(), x: t.number(), shots: t.int(), score: t.int() });
 
 const arena = defineScene({
   systems: [
     defineSystem('arena.move', {
       query: [Avatar],
-      update({ entities, inputOf }) {
+      update({ entities, inputOf, emit }) {
         for (const e of entities) {
           const a = e.write(Avatar);
           const input = inputOf(a.owner);
           a.x += input.axis('move') * 3;
-          if (input.pressed('fire')) a.shots++;
+          if (input.pressed('fire')) { a.shots++; emit(Shot, { owner: a.owner, n: a.shots }); }
         }
       },
     }),
@@ -171,4 +172,19 @@ test('regression: an action held for the first time is not replayed into earlier
   for (let i = 0; i < 12; i++) { r.run(1); predicted.set(a.world.frame, a.world.hash()); }
   r.run(30); // o servidor alcança todos esses ticks
   for (const [frame, hash] of predicted) assert.equal(hash, r.hashes.get(frame), `tick ${frame}: the client prediction disagrees with the server`);
+});
+
+test('effects: a remote player\'s shot reaches the other client\'s sound/particle feed once; my predicted shot is not played twice', async () => {
+  const r = await room({ latencyMs: 50, jitterMs: 10 });
+  const a = await r.join();
+  const b = await r.join();
+  const feeds = { a: createEventFeed(), b: createEventFeed() };
+  const heard = { a: [] as string[], b: [] as string[] };
+  const listen = () => { for (const k of ['a', 'b'] as const) for (const e of feeds[k]((k === 'a' ? a : b).world)) if (e.name === 'arena.shot') heard[k].push(JSON.stringify(e.payload)); };
+  for (let i = 0; i < 30; i++) { r.run(1); listen(); }
+  for (let shot = 0; shot < 3; shot++) { a.client.input.press('fire'); for (let i = 0; i < 20; i++) { r.run(1); listen(); } }
+  for (let i = 0; i < 40; i++) { r.run(1); listen(); }
+  const expected = [1, 2, 3].map((n) => JSON.stringify({ owner: 'p1', n }));
+  assert.deepEqual(heard.a, expected, 'shooter: predicted shots once each');
+  assert.deepEqual(heard.b, expected, 'the other player hears every remote shot once (they only exist in past frames after a snapshot)');
 });

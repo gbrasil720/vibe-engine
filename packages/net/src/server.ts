@@ -37,6 +37,7 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
   const conns: Connection[] = [];
   const stats = { lateInputs: 0, snapshots: 0 };
   let next = 1;
+  let lastSnapshot = 0;
   const send = (c: Connection, m: ServerMessage) => c.link.send(m);
 
   function read(c: Connection) {
@@ -97,8 +98,13 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
       world.step(1);
       if (world.frame % every === 0) {
         const state = world.netState();
+        // Eventos do intervalo (menos os internos da física e dos resources): o cliente toca o som do tiro dos outros.
+        const events = world.observe({ entityIds: [], sinceFrame: lastSnapshot }).events
+          .filter((e) => !e.name.startsWith('physics.') && e.name !== 'resource.op')
+          .map(({ frame, name, payload }) => ({ frame, name, payload }));
+        lastSnapshot = world.frame;
         stats.snapshots++;
-        for (const c of conns) if (c.player) send(c, { t: 'snapshot', tick: world.frame, ack: c.ack, buffer: c.latest - world.frame, state });
+        for (const c of conns) if (c.player) send(c, { t: 'snapshot', tick: world.frame, ack: c.ack, buffer: c.latest - world.frame, state, events });
       }
     },
     get players() { return conns.filter((c) => c.player).map((c) => c.player!); },

@@ -3,6 +3,7 @@ export type { EntityId, EntityRef, SystemContext, Observation, NetState } from '
 export { t } from './schema.ts';
 export type { Field, FieldOptions, Fields, Infer, InferFields, NetOptions } from './schema.ts';
 export { defineComponent } from './component.ts';
+export { componentById } from './component.ts';
 export type { ComponentDef, ComponentInit } from './component.ts';
 export { defineSystem } from './system.ts';
 export type { Stage, SystemDef, SystemSpec } from './system.ts';
@@ -38,3 +39,4 @@ export { defineSave, memorySaveStore, SaveWritten, SaveCorrupted } from './save.
 export type { SaveDef, SaveStore, SavesApi } from './save.ts';
 export { defineMap } from './map.ts';
 export type { GridMap, MapCell, Match } from './map.ts';
+export { createEventFeed } from './event-feed.ts';
