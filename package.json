@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test \"packages/*/test/**/*.test.ts\"",
-    "check": "pnpm typecheck && pnpm test"
+    "check": "pnpm typecheck && pnpm test && node scripts/sync-agent-files.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

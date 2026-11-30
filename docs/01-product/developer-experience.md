@@ -159,7 +159,15 @@ Tipos de teste disponíveis:
 
 ## 6. Agentes (Claude Code, Codex, Cursor)
 
-O projeto gerado já vem com `AGENTS.md` (convenções e regras) e `.mcp.json` (servidor `vibe`). Um agente trabalha no mesmo ciclo TDD, só que pelas tools MCP:
+O agente precisa **saber mexer na engine inteira**, não só no projeto. Por isso o contexto vem em três camadas:
+
+1. **`AGENTS.md` do projeto.** Tem o cabeçalho do jogo, o **bloco da engine** e as notas do projeto. O bloco explica o modelo ECS (com a tradução da Unity), os sufixos, os stages e a ordem do tick, o `ctx`, as regras duras da RFC-001, o fluxo TDD e as tools MCP. Ele fica entre `<!-- vibe-engine:begin -->` e `<!-- vibe-engine:end -->`, e `vibe agents update` o regenera quando a engine atualiza, sem tocar no resto do arquivo. A fonte canônica é `templates/agents/AGENTS.engine.md`. O CI (`scripts/sync-agent-files.ts`) garante que os exemplos não divergem dela.
+2. **Docs completos da engine dentro do pacote.** Ficam em `node_modules/@vibe-engine/engine/docs/` (com `index.md` e um arquivo por subsistema) e saem na mesma versão do código instalado, então o agente não depende da memória do modelo. As tools MCP `docs_search` e `docs_read` dão acesso a eles.
+3. **Arquivos por ferramenta**, todos apontando para o `AGENTS.md`. `CLAUDE.md` contém `@AGENTS.md` (import do Claude Code). Codex e Cursor leem `AGENTS.md` direto. MCP: `.mcp.json` (Claude Code) e `.cursor/mcp.json` (Cursor).
+
+Os arquivos gerados ficam em inglês, porque o público é global. Exemplos: `examples/projects/*/AGENTS.md`.
+
+Um agente trabalha no mesmo ciclo TDD, só que pelas tools MCP:
 
 ```text
 você › o slime está atravessando a parede no fim da patrulha

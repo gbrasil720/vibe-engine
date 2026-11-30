@@ -190,6 +190,13 @@ agent   fixes patrol.system.ts
 agent › run_test        → 7/7 passing (run r_a91e)
 ```
 
+Every generated project comes with an `AGENTS.md` that teaches agents the whole engine:
+- the ECS model and how it maps from Unity;
+- file suffixes, stages and the tick;
+- the determinism rules and the TDD loop.
+
+The full engine docs ship inside the installed package (`node_modules/@vibe-engine/engine/docs/`), so agents read the API for the exact version they're using, not from memory. `CLAUDE.md` imports `AGENTS.md`; Codex and Cursor read it directly. See [`templates/agents/AGENTS.engine.md`](templates/agents/AGENTS.engine.md).
+
 ### Run it without a screen
 
 ```text
@@ -477,6 +484,7 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 
 **CLI**
 - [ ] [#26](https://github.com/sergiobanhos/vibe-engine/issues/26) `npm create vibe-engine`
+- [ ] [#67](https://github.com/sergiobanhos/vibe-engine/issues/67) Agent context in generated projects (AGENTS.md, docs shipped in the package, `vibe agents update`)
 - [ ] [#27](https://github.com/sergiobanhos/vibe-engine/issues/27) `vibe dev`
 - [ ] [#28](https://github.com/sergiobanhos/vibe-engine/issues/28) `vibe run --headless`
 - [ ] [#29](https://github.com/sergiobanhos/vibe-engine/issues/29) minimal `vibe build`
