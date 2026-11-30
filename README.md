@@ -255,6 +255,69 @@ export const PatrolSystem = defineSystem('enemy.patrol', {
 
 There is no "patrol system for slime-1". There is one patrol **rule**, and it applies to anything that has `Patrol`, whether it's a slime or a moving platform. Spawn a new entity with `Patrol` and it's included on the next tick. Remove the component and it stops patrolling.
 
+### Picture it
+
+**Traditional (Unity `MonoBehaviour`):** every object carries its own scripts, and each script holds both state and logic.
+
+```mermaid
+flowchart LR
+  subgraph P["GameObject: player"]
+    P1["PlayerMovement.cs<br/>speed, velocity<br/>Update()"]
+    P2["PlayerHealth.cs<br/>hp = 3<br/>TakeDamage()"]
+  end
+  subgraph S["GameObject: slime-1"]
+    S1["Patrol.cs<br/>fromX, toX, direction<br/>Update()"]
+    S2["EnemyHealth.cs<br/>hp = 1<br/>TakeDamage()"]
+  end
+  subgraph C["GameObject: crate-1"]
+    C1["Breakable.cs<br/>hp = 2<br/>Hit()"]
+  end
+```
+
+**ECS (vibe-engine):** entities are just ids with data. The rules live apart from them, and each rule runs over every entity that has the data it needs.
+
+```mermaid
+flowchart LR
+  subgraph DATA["Entities (data only)"]
+    direction TB
+    P["player<br/>Transform · RigidBody · Player · Health"]
+    S["slime-1<br/>Transform · RigidBody · Patrol · Health · Loot"]
+    C["crate-1<br/>Transform · Health · Loot"]
+  end
+  subgraph RULES["Systems and listeners (logic only)"]
+    direction TB
+    R1["PlayerController<br/>query: Player, RigidBody"]
+    R2["PatrolSystem<br/>query: Patrol, RigidBody"]
+    R3["DamageSystem<br/>query: Health"]
+    R4["DropLoot<br/>on Died, has Loot"]
+  end
+  R1 --> P
+  R2 --> S
+  R3 --> P
+  R3 --> S
+  R3 --> C
+  R4 --> S
+  R4 --> C
+```
+
+The same idea as a grid. Rows are entities, columns are components, and each system runs over the rows that have all of its columns:
+
+| Entity | Transform | RigidBody | Player | Patrol | Health | Loot |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| `player` | ● | ● | ● | | ● | |
+| `slime-1` | ● | ● | | ● | ● | ● |
+| `slime-2` | ● | ● | | ● | ● | ● |
+| `crate-1` | ● | | | | ● | ● |
+| **PlayerController** needs | ● | ● | ● | | | |
+| **PatrolSystem** needs | ● | ● | | ● | | |
+| **DamageSystem** needs | | | | | ● | |
+
+- PlayerController runs on `player`.
+- PatrolSystem runs on `slime-1` and `slime-2`.
+- DamageSystem runs on all four.
+
+To give the crate a patrol, add a `RigidBody` and a `Patrol` to its row. No new code needed.
+
 ### Example: health and death
 
 Think in **rules**, not in objects. "Damage reduces health" is one rule, so it's one system. "Whatever dies drops loot" is another rule, so it's another listener. The player, a slime and a breakable crate all go through the same rules:
