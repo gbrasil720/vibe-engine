@@ -28,3 +28,5 @@ export { assetIdOf, assetKindOf, assetMetas, assetUrls, sheetFrameCount, sheetFr
 export type { SpriteSheetMeta } from './assets.ts';
 export { assetRefs } from './schema.ts';
 export type { AssetKind } from './schema.ts';
+export { AudioPlayed, MusicChanged } from './audio.ts';
+export type { AudioBus, AudioControl } from './audio.ts';

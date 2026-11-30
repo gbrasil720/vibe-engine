@@ -253,6 +253,19 @@ test('the flag completes level 1 and carries lives and coins into level 2; level
   assert.equal(w2.entity('level').read(Level).status, 'won');
 });
 
+test('audio: scene music starts; game events play their sounds (checked headless, no speakers)', async () => {
+  const w = await open();
+  w.step(30);
+  w.input.set('jump', true);
+  w.step(2);
+  w.input.set('jump', false);
+  w.input.set('aim', [1, 0]);
+  w.input.press('fire');
+  w.step(2);
+  const sounds = w.observe({ entityIds: [] }).events.filter((e) => e.name.startsWith('audio.')).map((e) => (e.payload as { sound?: string; track?: string }).sound ?? `music:${(e.payload as { track: string }).track}`);
+  assert.deepEqual(sounds, ['music:audio/music-theme', 'audio/jump', 'audio/shoot']);
+});
+
 test('same seed and inputs give equal snapshots (replay of a recording)', async () => {
   const play = async (w: World) => {
     w.input.set('move', 1);

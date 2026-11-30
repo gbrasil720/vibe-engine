@@ -23,16 +23,19 @@ export interface SceneDef {
   readonly next: string | null;
   /** Roda antes do primeiro tick da cena. Pode ser async (carregar listagem, assets). */
   readonly setup: ((ctx: SceneSetupContext) => void | Promise<void>) | undefined;
+  /** Música da cena (em loop, com crossfade), emitida como `audio.music` no primeiro tick. `undefined` = não mexe. */
+  readonly music: string | null | undefined;
   /** Arquivo onde a cena foi definida, para mensagens de erro. */
   readonly source: string | undefined;
 }
 
-export function defineScene(spec: { systems?: SystemDef[]; listeners?: ListenerDef[]; next?: string; setup?: SceneDef['setup'] }): SceneDef {
+export function defineScene(spec: { systems?: SystemDef[]; listeners?: ListenerDef[]; next?: string; music?: string | null; setup?: SceneDef['setup'] }): SceneDef {
   return {
     systems: spec.systems ?? [],
     listeners: spec.listeners ?? [],
     next: spec.next ?? null,
     setup: spec.setup,
+    music: spec.music,
     source: callSite(),
   };
 }

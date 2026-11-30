@@ -371,6 +371,10 @@ interface Observation {
   - `Tilemap({ tileset, tileWidth, tileHeight, width, height, layers: [{ name, tiles, collides, z }], version })`, origem no `Transform2D`. A física cria um corpo fixo com um retângulo por trecho horizontal sólido (`solidRuns`) e recria quando `version` muda; contatos citam a entidade do tilemap. O renderer desenha cada camada uma vez por `version`. `tileAt` e `tilemapFromTiled(json, { tileset, collides })` (Tiled JSON com camadas CSV);
   - `Camera2D.deadzone` (meia-largura/altura em px): o alvo anda livre dentro dela;
   - o template usa as folhas do pack (`sprites/tiles`, `sprites/characters`) e um Tilemap por fase: a fase 1 caiu de ~300 entidades para 22. O `Flipbook` provisório saiu.
+- **Áudio (#59):**
+  - `ctx.audio.play(id, { volume, pitch, bus })` e `ctx.audio.music(id | null, { volume, fade })` em systems e listeners viram eventos `audio.played` / `audio.music` (testáveis headless, entram no replay e na contagem do `vibe run`). `defineScene({ music })` emite a troca no primeiro tick da cena. Id validado contra o catálogo (tipo `audio`), com sugestão por distância de edição (também nos diagnósticos de asset);
+  - `createAudioPlayer({ assets, volumes })` em `@vibe-engine/web`: Web Audio, buses `sfx`/`music`/`ui` + `master`, crossfade de música, desbloqueio do autoplay no primeiro clique ou tecla (`startGame({ audio })`);
+  - o template tem sons e música gerados por `scripts/gen-platformer-audio.ts` (síntese estilo sfxr, determinística) e um listener `audio.sfx` que mapeia eventos de gameplay para sons.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**

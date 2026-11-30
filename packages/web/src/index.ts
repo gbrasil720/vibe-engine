@@ -7,6 +7,9 @@ import type { InputValue, World } from '@vibe-engine/core';
 import { actionsFromKeys, pointerAim } from './keyboard.ts';
 
 export { actionsFromKeys, pointerAim } from './keyboard.ts';
+export { createAudioPlayer } from './audio.ts';
+export type { AudioPlayer } from './audio.ts';
+import type { AudioPlayer } from './audio.ts';
 
 export interface WebRenderer {
   render(world: World): void;
@@ -21,7 +24,7 @@ export interface RunningGame {
 /** Ticks no máximo por frame: depois de uma aba em segundo plano, não tenta "recuperar" segundos de uma vez. */
 const MAX_CATCH_UP = 5;
 
-export function startGame(world: World, opts: { renderer?: WebRenderer; keyboard?: boolean; onError?: (err: Error) => void; expose?: boolean } = {}): RunningGame {
+export function startGame(world: World, opts: { renderer?: WebRenderer; audio?: AudioPlayer; keyboard?: boolean; onError?: (err: Error) => void; expose?: boolean } = {}): RunningGame {
   const keys = new Set<string>();
   const last = new Map<string, string>();
   const downAt = new Map<string, number>(); // tick em que cada botão foi apertado
@@ -38,11 +41,11 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; keyboard
       if (value === true) downAt.set(action, world.frame);
     }
   };
-  const down = (e: KeyboardEvent) => { if (!e.repeat) { keys.add(e.code); syncKeys(); } };
+  const down = (e: KeyboardEvent) => { opts.audio?.unlock(); if (!e.repeat) { keys.add(e.code); syncKeys(); } };
   const up = (e: KeyboardEvent) => { keys.delete(e.code); syncKeys(); };
   const blur = () => { keys.clear(); syncKeys(); }; // trocar de aba solta tudo
   const BUTTONS = ['left', 'middle', 'right'];
-  const mouseDown = (e: MouseEvent) => { keys.add(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
+  const mouseDown = (e: MouseEvent) => { opts.audio?.unlock(); keys.add(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
   const mouseUp = (e: MouseEvent) => { keys.delete(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
   let pointer: { x: number; y: number } | null = null;
   const move = (e: PointerEvent) => { pointer = { x: e.clientX, y: e.clientY }; };
@@ -88,6 +91,7 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; keyboard
         acc -= world.dt;
       }
       opts.renderer?.render(world);
+      opts.audio?.update(world);
     } catch (err) {
       running = false;
       (opts.onError ?? showError)(err as Error);

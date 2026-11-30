@@ -50,3 +50,34 @@ test('sprite sheet meta: frame count and rects from the grid (spacing, margin); 
   assert.match(sheetMetaProblem({}, 1, 1)!, /expected \{ frame/);
   assert.deepEqual(Object.keys(assetMetas({ './assets/sprites/tiles.meta.json': meta })), ['sprites/tiles']);
 });
+
+test('audio: play and music become events (headless-testable); ids and values are validated', async () => {
+  const { defineScene, defineListener, defineEvent } = await import('@vibe-engine/core');
+  const Hit = defineEvent<{ by: string }>('test.hit');
+  const w = new World({
+    assets: { 'audio/coin': 'audio', 'audio/theme': 'audio', 'sprites/coin': 'image' },
+    scenes: {
+      level: defineScene({
+        music: 'audio/theme',
+        systems: [defineSystem('test.sfx', { update: ({ audio, emit, time }) => { if (time.tick === 1) { audio.play('audio/coin', { volume: 0.5, pitch: 1.2 }); emit(Hit, { by: 'x' }); } } })],
+        listeners: [defineListener('test.on-hit', (on) => on(Hit, (_p, { audio }) => audio.play('audio/coin', { bus: 'ui' })))],
+      }),
+    },
+  });
+  await w.start('level');
+  w.step(3);
+  const audio = w.observe({ entityIds: [] }).events.filter((e) => e.name.startsWith('audio.')).map((e) => [e.frame, e.name, e.by, e.payload]);
+  assert.deepEqual(audio, [
+    [0, 'audio.music', 'scene:level', { track: 'audio/theme', volume: 1, fade: 1 }],
+    [1, 'audio.played', 'test.sfx', { sound: 'audio/coin', volume: 0.5, pitch: 1.2, bus: 'sfx' }],
+    [1, 'audio.played', 'test.on-hit', { sound: 'audio/coin', volume: 1, pitch: 1, bus: 'ui' }],
+  ]);
+  const bad = (sound: string, opts = {}) => {
+    const x = new World({ assets: { 'audio/coin': 'audio', 'sprites/coin': 'image' } });
+    x.addSystems([defineSystem('test.bad', { update: ({ audio }) => audio.play(sound, opts) })]);
+    return () => x.step(1);
+  };
+  assert.throws(bad('audio/coyn'), /unknown audio asset \(did you mean 'audio\/coin'\?\)/);
+  assert.throws(bad('sprites/coin'), /is a image, not audio/);
+  assert.throws(bad('audio/coin', { volume: 2 }), /volume must be in \[0, 1\]/);
+});

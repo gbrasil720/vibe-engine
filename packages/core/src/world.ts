@@ -11,6 +11,7 @@ import { callSite, type SceneDef } from './scene.ts';
 import type { StateDef } from './state.ts';
 import type { PrefabOutput } from './prefab.ts';
 import { assetRefs, type AssetKind } from './schema.ts';
+import { AudioPlayed, MusicChanged, type AudioControl } from './audio.ts';
 import { InputBuffer, type InputChange, type InputDef, type InputState, type InputValue } from './input.ts';
 
 /** Jogador desta máquina enquanto não há rede (RFC-004). */
@@ -55,6 +56,7 @@ export interface ListenerContext {
   scene: SceneControl;
   state: StateControl;
   emit<P>(event: EventDef<P>, payload: P): void;
+  audio: AudioControl;
   time: { tick: number; dt: number; elapsed: number };
   random: SeededRandom;
 }
@@ -79,6 +81,8 @@ export interface SystemContext {
   input: InputState;
   /** Input de um jogador específico (systems que rodam para vários jogadores). */
   inputOf(playerId: string): InputState;
+  /** Som e música: viram eventos `audio.played` / `audio.music` (testáveis headless). */
+  audio: AudioControl;
   time: { tick: number; dt: number; elapsed: number; sinceLastRun: number };
   random: SeededRandom;
 }
@@ -161,6 +165,7 @@ export class World {
   private loading: Promise<void> | null = null;
   private loadError: Error | null = null;
   private poison: { error: Error; frame: number } | null = null;
+  private sceneMusic: string | null | undefined = undefined;
   private physics: PhysicsStep | null = null;
   private readonly states = new Map<string, StateDef>();
   readonly sceneControl: SceneControl;
@@ -258,6 +263,8 @@ export class World {
     this.loadError = null;
     this.poison = null; // recomeçar a cena limpa o estado envenenado
     this.current = { id, def, params };
+    if (def.music) this.checkAudio(def.music, `scene '${id}' music`);
+    this.sceneMusic = def.music;
     const where = `scene '${id}'${def.source ? ` (${def.source})` : ''}`;
     try {
       this.addSystems([...def.systems]);
@@ -429,6 +436,12 @@ export class World {
   private runStage(stage: Stage): void {
     this.pending = [];
     this.stageEvents = [];
+    if (stage === TICK_STAGES[0] && this.sceneMusic !== undefined) {
+      this.emitter = { by: `scene:${this.current?.id}`, depth: 0, chain: [] };
+      this.audioControl.music(this.sceneMusic, { fade: 1 });
+      this.emitter = null;
+      this.sceneMusic = undefined;
+    }
     try {
       for (const system of this.schedule.get(stage) ?? []) {
         if (!this.due(system)) continue;
@@ -449,6 +462,7 @@ export class World {
             },
           },
           emit: (event, payload) => this.emit(event, payload),
+          audio: this.audioControl,
           scene: this.sceneControl,
           state: this.stateControl,
           get input() { return world.inputState(LOCAL_PLAYER); },
@@ -534,6 +548,7 @@ export class World {
       scene: this.sceneControl,
       state: this.stateControl,
       emit: (event, payload) => this.emit(event, payload),
+      audio: this.audioControl,
       time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt },
       random,
     };
@@ -610,6 +625,29 @@ export class World {
 
   // ---------- interno ----------
 
+  private readonly audioControl: AudioControl = {
+    play: (sound, o = {}) => {
+      this.checkAudio(sound, 'audio.play');
+      const volume = o.volume ?? 1;
+      const pitch = o.pitch ?? 1;
+      if (!(volume >= 0 && volume <= 1)) throw new Error(`audio.play('${sound}'): volume must be in [0, 1], got ${volume}`);
+      if (!(pitch > 0)) throw new Error(`audio.play('${sound}'): pitch must be > 0, got ${pitch}`);
+      this.emit(AudioPlayed, { sound, volume, pitch, bus: o.bus ?? 'sfx' });
+    },
+    music: (track, o = {}) => {
+      if (track !== null) this.checkAudio(track, 'audio.music');
+      this.emit(MusicChanged, { track, volume: o.volume ?? 1, fade: o.fade ?? 1 });
+    },
+  };
+
+  private checkAudio(id: string, what: string): void {
+    if (!this.assets) return;
+    const kind = this.assets[id];
+    if (kind === 'audio') return;
+    const near = suggest(id, Object.keys(this.assets).filter((a) => this.assets![a] === 'audio'));
+    throw new Error(`${what}('${id}'): ${kind ? `'${id}' is a ${kind}, not audio` : `unknown audio asset${near.length ? ` (did you mean ${near.map((n) => `'${n}'`).join(', ')}?)` : ''}; put the file under assets/ (ogg, mp3 or wav)`}`);
+  }
+
   /** Mensagem se o valor referencia um asset que não está no catálogo (ou de outro tipo). */
   private missingAsset(def: ComponentDef<any>, value: unknown): string | null {
     if (!this.assets) return null;
@@ -617,8 +655,7 @@ export class World {
       const kind = this.assets[ref.id];
       if (kind === ref.kind) continue;
       if (kind) return `${ref.path}: asset '${ref.id}' is a ${kind}, expected ${ref.kind}`;
-      const name = ref.id.split('/').pop()!;
-      const near = Object.keys(this.assets).filter((id) => this.assets![id] === ref.kind && (id.split('/').pop() === name || id.includes(name.slice(0, 4)))).slice(0, 3);
+      const near = suggest(ref.id, Object.keys(this.assets).filter((id) => this.assets![id] === ref.kind));
       return `${ref.path}: unknown asset '${ref.id}'${near.length ? ` (did you mean ${near.map((n) => `'${n}'`).join(', ')}?)` : ''}; assets are files under assets/, id = path without extension`;
     }
     return null;
@@ -702,4 +739,16 @@ export class World {
       hide: () => { data().hidden = true; },
     };
   }
+}
+
+/** Até 3 ids parecidos (distância de edição ≤ 3, ou mesmo nome de arquivo), do mais parecido ao menos. */
+function suggest(id: string, candidates: string[]): string[] {
+  const dist = (a: string, b: string) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length]![b.length]!;
+  };
+  const name = id.split('/').pop();
+  return candidates.map((c) => ({ c, d: c.split('/').pop() === name ? 0 : dist(id, c) })).filter((x) => x.d <= 3).sort((x, y) => x.d - y.d).slice(0, 3).map((x) => x.c);
 }

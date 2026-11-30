@@ -5,7 +5,7 @@ import { Enemy } from '../components/enemy.component.ts';
 import { Coin, Goal, Hazard } from '../components/pickup.component.ts';
 import { Level } from '../components/level.component.ts';
 import { Bullet } from '../components/gun.component.ts';
-import { CoinCollected, EnemyDefeated, LevelCompleted, PlayerHurt } from '../events/gameplay.events.ts';
+import { CoinCollected, EnemyDefeated, EnemyHit, LevelCompleted, PlayerHurt } from '../events/gameplay.events.ts';
 
 /** O que acontece quando algo encosta: player × moeda/inimigo/espinho/bandeira, bala × inimigo/parede. */
 export const Contacts = defineSystem('gameplay.contacts', {
@@ -25,6 +25,8 @@ export const Contacts = defineSystem('gameplay.contacts', {
           if (en.hp === 0) {
             world.despawn(target.id);
             emit(EnemyDefeated, { enemy: target.id, how: 'shot' });
+          } else {
+            emit(EnemyHit, { enemy: target.id, hpLeft: en.hp });
           }
         } else if (target.has(Tilemap)) {
           world.despawn(bullet.id); // bateu no chão ou numa plataforma

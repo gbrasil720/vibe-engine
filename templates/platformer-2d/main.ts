@@ -8,7 +8,7 @@
 import { World, assetMetas, assetUrls } from '@vibe-engine/core';
 import { createPhysics2D } from '@vibe-engine/2d';
 import { createRenderer2D } from '@vibe-engine/renderer-2d';
-import { startGame } from '@vibe-engine/web';
+import { createAudioPlayer, startGame } from '@vibe-engine/web';
 import config from './vibe.config.ts';
 import controls from './src/controls.input.ts';
 import level1 from './src/scenes/level-1.scene.ts';
@@ -18,6 +18,7 @@ import { Level } from './src/components/level.component.ts';
 
 // assets/sprites/coin.png → id 'sprites/coin' (o vibe dev, #27, vai montar isso sozinho)
 const assets = assetUrls(import.meta.glob('./assets/**/*.{png,jpg,webp}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
+const sounds = assetUrls(import.meta.glob('./assets/**/*.{wav,ogg,mp3}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
 const meta = assetMetas(import.meta.glob('./assets/**/*.meta.json', { eager: true, import: 'default' }));
 
 const world = new World({ seed: 1, tickRate: config.tickRate ?? 60, input: controls, scenes: { 'level-1': level1, 'level-2': level2 } });
@@ -28,12 +29,17 @@ await world.start(config.startScene!);
 const { width = 960, height = 540, background } = config.render ?? {};
 const renderer = await createRenderer2D({ parent: document.getElementById('game')!, width, height, assets, meta, pixelPerfect: true, ...(background ? { background } : {}) });
 
+// Som: toca os eventos audio.* da simulação; o browser libera no primeiro clique ou tecla.
+const audio = createAudioPlayer({ assets: sounds, volumes: { music: 0.45, sfx: 0.8 } });
+await audio.load();
+
 const hud = document.getElementById('hud')!;
 const banner = document.getElementById('banner')!;
 const MESSAGES = { playing: '', completed: 'fase concluída', won: 'você venceu!', 'game-over': 'game over' };
 let last = '';
 startGame(world, {
   expose: true,
+  audio,
   renderer: {
     screenToWorld: (x, y) => renderer.screenToWorld(x, y), // mira pelo mouse (binding `pointer` do input)
     render(w) {
