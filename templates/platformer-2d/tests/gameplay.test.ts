@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { openScene } from '@vibe-engine/cli';
 import type { World } from '@vibe-engine/core';
-import { Grounded, RigidBody2D, Transform2D } from '@vibe-engine/2d';
+import { Grounded, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
 import { Player } from '../src/components/player.component.ts';
 import { Level } from '../src/components/level.component.ts';
 import { Enemy } from '../src/components/enemy.component.ts';
+import { Gun } from '../src/components/gun.component.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const GROUND_Y = 168; // centro do player em pé no chão da linha 10 (topo em y=180; caixa vai até y+12)
@@ -46,17 +47,79 @@ test('move walks; jump only from the ground, no double jump', async () => {
   w.step(20);
   assert.ok(pos(w, 'player').x > x0 + 30, 'walked right');
   w.input.set('move', 0);
-  w.input.press('jump');
+  w.input.set('jump', true); // segurando: pulo inteiro
   w.step(2);
   assert.ok(player(w).read(RigidBody2D).velocity.y < -250, 'jumped');
   assert.equal(events(w, 'player.jumped').length, 1);
-  w.step(5);
-  const vy = player(w).read(RigidBody2D).velocity.y;
-  w.input.press('jump');
+  w.step(12);
+  w.input.set('jump', false);
   w.step(1);
-  assert.ok(player(w).read(RigidBody2D).velocity.y > vy, 'no double jump');
+  w.input.set('jump', true); // de novo no ar, depois da janela de coyote
+  w.step(2);
+  assert.equal(events(w, 'player.jumped').length, 1, 'no double jump');
+  w.input.set('jump', false);
   w.step(60);
   assert.ok(player(w).has(Grounded), 'lands again');
+});
+
+test('game feel: acceleration instead of instant speed', async () => {
+  const w = await open();
+  w.step(30);
+  w.input.set('move', 1);
+  w.step(2);
+  const early = player(w).read(RigidBody2D).velocity.x;
+  w.step(10);
+  assert.ok(early > 0 && early < 120, `still accelerating after 2 ticks, got ${early}`);
+  assert.equal(player(w).read(RigidBody2D).velocity.x, 120, 'top speed after a few ticks');
+});
+
+test('game feel: variable jump height (tap = short hop, hold = full jump)', async () => {
+  const peak = async (holdTicks: number) => {
+    const w = await open();
+    w.step(30);
+    const y0 = pos(w, 'player').y;
+    w.input.set('jump', true);
+    let top = y0;
+    for (let i = 0; i < 70; i++) {
+      if (i === holdTicks) w.input.set('jump', false);
+      w.step(1);
+      top = Math.min(top, pos(w, 'player').y);
+    }
+    return y0 - top;
+  };
+  const tap = await peak(1);
+  const hold = await peak(30);
+  assert.ok(hold > tap * 2, `full jump ${hold.toFixed(1)} px vs hop ${tap.toFixed(1)} px`);
+  assert.ok(hold > 54, `a full jump clears a 3-tile platform, got ${hold.toFixed(1)} px`);
+});
+
+test('game feel: coyote time (jump right after walking off an edge)', async () => {
+  const leaveEdge = async (lateTicks: number) => {
+    const w = await open();
+    w.step(30);
+    teleport(w, PIT_X - 2 * 18, GROUND_Y); // dois tiles antes do buraco
+    w.input.set('move', 1);
+    let t = 0;
+    while (player(w).has(Grounded) && t++ < 60) w.step(1);
+    w.step(lateTicks);
+    w.input.set('jump', true);
+    w.step(2);
+    return events(w, 'player.jumped').length;
+  };
+  assert.equal(await leaveEdge(3), 1, 'jumps 3 ticks after leaving the ground');
+  assert.equal(await leaveEdge(12), 0, 'too late: falls');
+});
+
+test('game feel: jump buffer (press a little before landing)', async () => {
+  const w = await open();
+  w.step(30);
+  teleport(w, pos(w, 'player').x, GROUND_Y - 40);
+  let t = 0;
+  while (pos(w, 'player').y < GROUND_Y - 8 && t++ < 60) w.step(1); // quase no chão
+  assert.equal(player(w).has(Grounded), false);
+  w.input.press('jump');
+  w.step(8);
+  assert.equal(events(w, 'player.jumped').length, 1, 'the early press still jumps on landing');
 });
 
 test('coins: touching one collects it and emits coin.collected', async () => {
@@ -87,7 +150,7 @@ test('landing on an enemy defeats it and bounces; walking into it hurts', async 
   teleport(w, e.x, e.y - 40);
   w.step(30);
   assert.equal(w.exists('enemy-1'), false, 'stomped');
-  assert.equal(events(w, 'enemy.stomped').length, 1);
+  assert.equal(events(w, 'enemy.defeated').length, 1);
   assert.equal(player(w).read(Player).lives, 3, 'no damage when stomping');
 
   const w2 = await open();
@@ -98,6 +161,41 @@ test('landing on an enemy defeats it and bounces; walking into it hurts', async 
   w2.step(30);
   assert.equal(player(w2).read(Player).lives, 2, 'hurt from the side');
   assert.ok(player(w2).read(Player).invulnerable > 0, 'invulnerable for a while');
+});
+
+test('gun: aims where the input points, the player faces it, holding fire shoots at a fixed rate', async () => {
+  const w = await open();
+  w.step(30);
+  w.input.set('aim', [-1, 0]);
+  w.input.set('fire', true);
+  w.step(30); // rate 14: tiros nos ticks 1, 15 e 29
+  const shots = events(w, 'gun.fired');
+  assert.equal(shots.length, 3);
+  assert.deepEqual((shots[0]!.payload as { dir: unknown }).dir, { x: -1, y: 0 });
+  assert.equal(player(w).read(Sprite).flipX, true, 'faces left');
+  assert.equal(w.entity('gun').read(Transform2D).scaleY, -1, 'gun not upside down');
+  const bullet = (shots[2]!.payload as { bullet: string }).bullet;
+  assert.ok(pos(w, bullet).x < pos(w, 'player').x, 'bullet flies left');
+});
+
+test('gun: two shots defeat an enemy; bullets vanish on walls and after their lifetime', async () => {
+  const w = await open();
+  w.step(30);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x - 70, GROUND_Y);
+  w.input.set('aim', [1, 0.05]);
+  w.input.set('fire', true);
+  let t = 0;
+  while (w.exists('enemy-1') && t++ < 120) w.step(1);
+  assert.equal(w.exists('enemy-1'), false, 'defeated');
+  assert.deepEqual(events(w, 'enemy.defeated').map((x) => x.payload), [{ enemy: 'enemy-1', how: 'shot' }]);
+  assert.ok(w.entity('gun').read(Gun).shots >= 2);
+
+  w.input.set('aim', [0, 1]); // no chão
+  w.step(20);
+  w.input.set('fire', false);
+  w.step(70);
+  assert.equal(Object.keys(w.observe().entities).filter((id) => id.startsWith('bullet-')).length, 0, 'no bullets left');
 });
 
 test('spikes hurt; falling off the map costs a life and respawns at the start', async () => {

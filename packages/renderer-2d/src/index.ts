@@ -21,6 +21,8 @@ export interface Renderer2DOptions {
 
 export interface Renderer2D {
   render(world: World): void;
+  /** Coordenadas da janela → mundo, pela câmera do último frame. */
+  screenToWorld(clientX: number, clientY: number): { x: number; y: number };
   readonly canvas: HTMLCanvasElement;
   destroy(): void;
 }
@@ -43,6 +45,12 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
 
   return {
     canvas: app.canvas,
+    screenToWorld(clientX, clientY) {
+      const rect = app.canvas.getBoundingClientRect();
+      const sx = ((clientX - rect.left) * opts.width) / rect.width;
+      const sy = ((clientY - rect.top) * opts.height) / rect.height;
+      return { x: (sx - scene.position.x) / scene.scale.x, y: (sy - scene.position.y) / scene.scale.y };
+    },
     render(world) {
       const seen = new Set<string>();
       for (const e of world.query(Transform2D, Sprite)) {

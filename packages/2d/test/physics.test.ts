@@ -109,3 +109,15 @@ test('same seed and inputs give the same hash (deterministic Rapier build)', asy
   };
   assert.equal(await run(), await run());
 });
+
+test('friction 0 slides along a wall: pushing into it mid-air does not slow the fall (combine = min)', async () => {
+  const w = new World({ input: controls });
+  w.setPhysics(await createPhysics2D());
+  w.addSystems([Controller]);
+  w.spawn('wall', [Transform2D({ x: 200, y: 0 }), Collider2D.box({ width: 32, height: 600 })]);
+  w.spawn('player', [Transform2D({ x: 172, y: -200 }), RigidBody2D(), Collider2D.box({ width: 24, height: 32, friction: 0 }), Player()]);
+  w.input.set('move', 1); // empurrando contra a parede
+  w.step(30);
+  const vy = w.entity('player').read(RigidBody2D).velocity.y;
+  assert.ok(vy > 980 * 0.5 * 0.9, `free fall while touching the wall, got vy=${vy}`);
+});

@@ -121,12 +121,12 @@ The full reference ships **with the installed engine version**, in `node_modules
 
 ## This project
 
-A two-level platformer: walk, jump, collect coins, stomp enemies, avoid spikes and pits, reach the flag. Three lives; lives and coins carry into level 2; losing every life restarts level 1.
+A two-level platformer: walk, jump, shoot where the mouse points, collect coins, stomp or shoot enemies, avoid spikes and pits, reach the flag. Three lives; lives and coins carry into level 2; losing every life restarts level 1.
 
 - `vibe.config.ts`: dimension, start scene, input file, render size, gravity.
 - `src/scenes/level-1.scene.ts`, `level-2.scene.ts`: each level is an ASCII `MAP` passed to `buildLevel` (`src/level/build.ts`, legend at the top of that file). To change a level, edit the map; `buildLevel` rejects unknown tiles and objects without ground under them.
-- `src/systems/`: `player.controller` (move, jump only when `Grounded`, sprite frame), `enemy.patrol`, `gameplay.contacts` (coin, stomp or hurt, spikes, flag), `player.damage` (lives, invulnerability blink, falling off the map, game over), `animation.flipbook`. The order is in `src/systems/gameplay.ts`.
+- `src/systems/`: `player.controller` (movement with game feel: acceleration, coyote time, jump buffer, variable jump, heavier fall; tunables are `Player` fields), `gun.control` (aim from the `aim` action, fire rate, bullets), `gun.bullet-lifetime`, `enemy.patrol`, `gameplay.contacts` (coin, stomp or hurt, spikes, flag, bullet hits), `player.damage` (lives, invulnerability blink, falling off the map, game over), `animation.flipbook`. The order is in `src/systems/gameplay.ts`.
 - `src/components/`, `src/events/gameplay.events.ts`, `src/controls.input.ts`: data, events, actions.
-- `assets/sprites/*.png`: Kenney Pixel Platformer (CC0, `assets/KENNEY-LICENSE.txt`). A sprite's `asset` is the file name without `.png`.
+- `assets/sprites/*.png`: Kenney Pixel Platformer (CC0, `assets/KENNEY-LICENSE.txt`); `pistol.png` and `bullet.png` are original, also CC0. A sprite's `asset` is the file name without `.png`.
 - `tests/gameplay.test.ts`: headless state tests for every rule. Run `pnpm test` after every change.
 - `main.ts` + `index.html`: browser entry and HUD (`pnpm dev`). Game rules never go there.

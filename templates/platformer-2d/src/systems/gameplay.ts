@@ -4,5 +4,6 @@ import { EnemyPatrol } from './enemy-patrol.system.ts';
 import { Contacts } from './contacts.system.ts';
 import { PlayerDamage } from './player-damage.system.ts';
 import { FlipbookAnimation } from './flipbook.system.ts';
+import { BulletLifetime, GunControl } from './gun.system.ts';
 
-export const gameplay = [PlayerController, EnemyPatrol, Contacts, PlayerDamage, FlipbookAnimation];
+export const gameplay = [PlayerController, GunControl, BulletLifetime, EnemyPatrol, Contacts, PlayerDamage, FlipbookAnimation];

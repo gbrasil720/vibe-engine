@@ -59,6 +59,8 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
       : col.shape === 'capsule' ? RAPIER.ColliderDesc.capsule(Math.max(0, col.height / 2 - col.radius) / ppm, col.radius / ppm)
       : RAPIER.ColliderDesc.cuboid(col.width / 2 / ppm, col.height / 2 / ppm);
     shape.setTranslation(col.offset.x / ppm, col.offset.y / ppm).setSensor(col.trigger).setFriction(col.friction).setRestitution(col.restitution)
+      // Atrito pelo mínimo: `friction: 0` no player desliza em qualquer parede (pela média, raspava devagar).
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setDensity(col.density).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS)
       // Sensores também detectam corpos fixos/cinemáticos (moeda parada × plataforma móvel).
       .setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.DEFAULT | RAPIER.ActiveCollisionTypes.KINEMATIC_FIXED | RAPIER.ActiveCollisionTypes.KINEMATIC_KINEMATIC);

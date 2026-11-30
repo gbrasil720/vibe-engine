@@ -14,6 +14,7 @@ import { Enemy } from '../components/enemy.component.ts';
 import { Coin, Goal, Hazard } from '../components/pickup.component.ts';
 import { Level } from '../components/level.component.ts';
 import { Flipbook } from '../components/flipbook.component.ts';
+import { Gun } from '../components/gun.component.ts';
 
 export const TILE = 18;
 /** Quanto o inimigo anda para cada lado a partir de onde nasceu, no máximo (em tiles). */
@@ -118,6 +119,7 @@ export function buildLevel({ spawn }: SceneSetupContext, map: readonly string[],
     Collider2D.box({ width: 14, height: 18, offset: { x: 0, y: 3 }, friction: 0 }),
     Player({ spawn: spawnAt, lives: params.lives ?? 3, coins: params.coins ?? 0 }),
   ]);
+  spawn('gun', [Transform2D(spawnAt), Sprite({ asset: 'pistol', layer: 4, anchor: { x: 0.25, y: 0.5 } }), Gun({ owner: 'player' })]);
   spawn('level', [Level({ number: level, width: width * TILE, height: map.length * TILE, coinsTotal: coins })]);
   spawn('camera', [Camera2D({ follow: 'player', zoom: 3, bounds: { x: 0, y: 0, width: width * TILE, height: map.length * TILE } })]);
 }

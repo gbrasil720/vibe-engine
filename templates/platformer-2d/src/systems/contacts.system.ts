@@ -4,14 +4,33 @@ import { Player } from '../components/player.component.ts';
 import { Enemy } from '../components/enemy.component.ts';
 import { Coin, Goal, Hazard } from '../components/pickup.component.ts';
 import { Level } from '../components/level.component.ts';
-import { CoinCollected, EnemyStomped, LevelCompleted, PlayerHurt } from '../events/gameplay.events.ts';
+import { Bullet } from '../components/gun.component.ts';
+import { CoinCollected, EnemyDefeated, LevelCompleted, PlayerHurt } from '../events/gameplay.events.ts';
 
-/** O que acontece quando o player encosta em algo: moeda, inimigo, espinho, bandeira. */
+/** O que acontece quando algo encosta: player × moeda/inimigo/espinho/bandeira, bala × inimigo/parede. */
 export const Contacts = defineSystem('gameplay.contacts', {
   stage: 'postPhysics',
   reads: [TriggerEnter],
   update({ world, events, emit, scene }) {
     for (const hit of events.read(TriggerEnter)) {
+      const shot = pairWith(world, hit, Bullet);
+      if (shot) {
+        const [bullet, target] = shot;
+        if (!world.exists(bullet.id) || !world.exists(target.id)) continue;
+        if (target.has(Enemy)) {
+          const en = target.write(Enemy);
+          en.hp = Math.max(0, en.hp - bullet.read(Bullet).damage);
+          en.flash = 12;
+          world.despawn(bullet.id);
+          if (en.hp === 0) {
+            world.despawn(target.id);
+            emit(EnemyDefeated, { enemy: target.id, how: 'shot' });
+          }
+        } else if (target.id.startsWith('solid-')) {
+          world.despawn(bullet.id); // bateu no chão ou numa plataforma
+        }
+        continue;
+      }
       const pair = pairWith(world, hit, Player);
       if (!pair) continue;
       const [player, other] = pair;
@@ -28,7 +47,7 @@ export const Contacts = defineSystem('gameplay.contacts', {
         if (body.velocity.y > 0 && player.read(Transform2D).y < other.read(Transform2D).y) {
           body.velocity.y = -player.read(Player).jump * 0.6;
           world.despawn(other.id);
-          emit(EnemyStomped, { enemy: other.id });
+          emit(EnemyDefeated, { enemy: other.id, how: 'stomp' });
         } else {
           emit(PlayerHurt, { by: other.id, livesLeft: player.read(Player).lives - 1 });
         }

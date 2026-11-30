@@ -26,3 +26,5 @@
 	• Twitter:	twitter.com/KenneyNL
 	• Instagram: 	instagram.com/kenney_nl
 	• Mastodon:	mastodon.gamedev.place/@kenney
+-----
+pistol.png e bullet.png: arte original do vibe-engine, no mesmo estilo, também CC0.

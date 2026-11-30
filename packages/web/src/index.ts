@@ -4,12 +4,14 @@
  * só decide quando chamar.
  */
 import type { InputValue, World } from '@vibe-engine/core';
-import { actionsFromKeys } from './keyboard.ts';
+import { actionsFromKeys, pointerAim } from './keyboard.ts';
 
-export { actionsFromKeys } from './keyboard.ts';
+export { actionsFromKeys, pointerAim } from './keyboard.ts';
 
 export interface WebRenderer {
   render(world: World): void;
+  /** Coordenadas da janela (`clientX/Y`) → mundo. Necessário para bindings `pointer`. */
+  screenToWorld?(clientX: number, clientY: number): { x: number; y: number };
 }
 
 export interface RunningGame {
@@ -22,6 +24,7 @@ const MAX_CATCH_UP = 5;
 export function startGame(world: World, opts: { renderer?: WebRenderer; keyboard?: boolean; onError?: (err: Error) => void; expose?: boolean } = {}): RunningGame {
   const keys = new Set<string>();
   const last = new Map<string, string>();
+  const downAt = new Map<string, number>(); // tick em que cada botão foi apertado
   const syncKeys = () => {
     const map = world.inputMap;
     if (!map) return;
@@ -29,16 +32,43 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; keyboard
       const key = JSON.stringify(value);
       if (last.get(action) === key) continue;
       last.set(action, key);
-      world.input.set(action, value as InputValue);
+      // Toque mais rápido que um tick (clique, tecla batida): vira `press`, que garante um tick apertado.
+      if (value === false && downAt.get(action) === world.frame) world.input.press(action);
+      else world.input.set(action, value as InputValue);
+      if (value === true) downAt.set(action, world.frame);
     }
   };
   const down = (e: KeyboardEvent) => { if (!e.repeat) { keys.add(e.code); syncKeys(); } };
   const up = (e: KeyboardEvent) => { keys.delete(e.code); syncKeys(); };
   const blur = () => { keys.clear(); syncKeys(); }; // trocar de aba solta tudo
+  const BUTTONS = ['left', 'middle', 'right'];
+  const mouseDown = (e: MouseEvent) => { keys.add(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
+  const mouseUp = (e: MouseEvent) => { keys.delete(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
+  let pointer: { x: number; y: number } | null = null;
+  const move = (e: PointerEvent) => { pointer = { x: e.clientX, y: e.clientY }; };
+  // `pointer: { from: 'player' }` num vector2: direção da entidade até o mouse, recalculada todo frame.
+  const aims = Object.entries(world.inputMap?.actions ?? {}).filter(([, s]) => s.type === 'vector2' && (s.pointer as { from?: string } | undefined)?.from)
+    .map(([action, s]) => ({ action, from: (s.pointer as { from: string }).from }));
+  const syncPointer = () => {
+    if (!pointer || !opts.renderer?.screenToWorld) return;
+    const target = opts.renderer.screenToWorld(pointer.x, pointer.y);
+    for (const { action, from } of aims) {
+      const at = world.exists(from) ? world.observe({ entityIds: [from] }).entities[from]?.Transform2D as { x: number; y: number } | undefined : undefined;
+      if (!at) continue;
+      const value = pointerAim(at, target);
+      const key = JSON.stringify(value);
+      if (last.get(action) === key) continue;
+      last.set(action, key);
+      world.input.set(action, value);
+    }
+  };
   if (opts.keyboard !== false) {
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     addEventListener('blur', blur);
+    addEventListener('mousedown', mouseDown);
+    addEventListener('mouseup', mouseUp);
+    addEventListener('pointermove', move);
   }
   // Para agentes e debug no console: window.__vibe.world.observe()
   if (opts.expose) (globalThis as any).__vibe = { world };
@@ -52,6 +82,7 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; keyboard
     acc = Math.min(acc + (now - prev) / 1000, MAX_CATCH_UP * world.dt);
     prev = now;
     try {
+      syncPointer();
       while (acc >= world.dt) {
         world.step(1);
         acc -= world.dt;
@@ -73,6 +104,9 @@ export function startGame(world: World, opts: { renderer?: WebRenderer; keyboard
       removeEventListener('keydown', down);
       removeEventListener('keyup', up);
       removeEventListener('blur', blur);
+      removeEventListener('mousedown', mouseDown);
+      removeEventListener('mouseup', mouseUp);
+      removeEventListener('pointermove', move);
     },
   };
 }
