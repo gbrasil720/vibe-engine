@@ -219,6 +219,28 @@ vibe gen music  "calm exploration loop, 90 bpm" --loop --seconds 60 --out audio/
 - **Safe for agents.** Generation needs the `generate:assets` capability and stays within a budget. `--dry-run` estimates cost, and API keys never reach the game bundle.
 - **Works with no keys.** The built-in `placeholder` provider makes simple shapes and tones offline, so templates and tests never depend on a paid service.
 
+**Setup in one command:**
+
+```text
+$ vibe gen setup
+◇ What do you want to generate?   ◼ Sprites  ◼ Textures  ◼ 3D models  ◼ Sound effects  ◻ Music  ◻ Voice
+◇ 3D models: which provider?      ● tripo  ○ meshy  ○ placeholder (offline)
+◇ Sound effects: which provider?  ● elevenlabs  ○ placeholder (offline)
+◇ Install adapters?               @vibe-engine/gen-tripo  @vibe-engine/gen-elevenlabs …
+◇ tripo API key                   ••••••••   store in: ● OS keychain  ○ .env.local
+◇ Daily budget (US$)              5
+✔ connection test: tripo ok · elevenlabs ok
+```
+
+You can also set it up step by step:
+1. Create an API key with the provider.
+2. Install the adapter: `pnpm add -D @vibe-engine/gen-<provider>`.
+3. Store the key in `VIBE_GEN_<PROVIDER>_KEY`, in `.env.local` or with `vibe gen keys set <provider>`.
+4. Map the asset kind to the provider: `vibe gen use model3d tripo`.
+5. Check everything with `vibe gen doctor`.
+
+Teammates without keys can still play, test and build, because the generated assets are committed.
+
 See [RFC-005](docs/03-architecture/ai-asset-generation.md).
 
 ### Run it without a screen

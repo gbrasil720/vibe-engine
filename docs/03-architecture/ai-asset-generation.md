@@ -38,7 +38,7 @@ $ vibe gen model "low-poly wooden crate" --style lowpoly --out models/crate
   use: Model({ asset: 'models/crate' })
 ```
 
-Outros comandos: `vibe gen variants <asset> --n 4` (variações para escolher), `vibe gen regenerate <asset>` (com o mesmo prompt ou um prompt novo, mantendo o histórico), `vibe gen list` (todos os assets gerados e suas origens), `vibe gen licenses` (relatório de licenças para publicar o jogo), `vibe gen providers` (o que está configurado e o que cada provedor sabe gerar).
+Outros comandos: `vibe gen variants <asset> --n 4` (variações para escolher), `vibe gen regenerate <asset>` (com o mesmo prompt ou um prompt novo, mantendo o histórico), `vibe gen list` (todos os assets gerados e suas origens), `vibe gen licenses` (relatório de licenças para publicar o jogo), `vibe gen providers` (o que está configurado e o que cada provedor sabe gerar). Setup: seção 5.
 
 ## 3. Consistência visual: `*.style.ts`
 
@@ -74,28 +74,113 @@ Pós-processamento por tipo, feito pela engine e não pelo provedor, para o resu
 | `model3d` | escala em metros, pivot, decimação até um limite de triângulos, materiais PBR, colisor simplificado opcional, GLB |
 | `sfx`, `music`, `voice` | normalizar volume, cortar silêncio, ponto de loop, formato e bitrate do target |
 
-## 5. Configuração
+## 5. Setup dos provedores
 
-```ts
-// vibe.config.ts
-generate: {
-  providers: { image: 'flux', sprite: 'flux', texture: 'flux', model3d: 'tripo', sfx: 'elevenlabs', music: 'elevenlabs', voice: 'elevenlabs' },
-  budget: { perDayUsd: 5, confirmAboveUsd: 1 },
-  styles: './src/styles',
-},
+Sem setup nenhum, `vibe gen` já funciona com o `placeholder` (offline, grátis). Para gerar de verdade, cada **tipo** de asset aponta para um provedor, e cada provedor precisa de três coisas: o pacote do adapter, uma chave de API e a linha no `vibe.config.ts`.
+
+### 5.1 Assistente: `vibe gen setup`
+
+O caminho padrão. Também é oferecido no fim do `npm create vibe-engine` ("Configurar geração de assets com IA? agora / depois").
+
+```text
+$ vibe gen setup
+
+◆ vibe-engine · gen setup
+
+◇ O que você quer gerar?
+│ ◼ Sprites e imagens 2D   ◼ Texturas   ◼ Modelos 3D   ◼ Efeitos sonoros   ◻ Música   ◻ Voz
+◇ Modelos 3D: qual provedor?
+│ ● tripo   ○ meshy   ○ placeholder (offline)
+◇ Efeitos sonoros: qual provedor?
+│ ● elevenlabs   ○ placeholder (offline)
+◇ Sprites, imagens e texturas: qual provedor?
+│ ● flux   ○ openai-images   ○ placeholder (offline)
+
+◇ Instalar adapters? (devDependencies)
+│ @vibe-engine/gen-tripo  @vibe-engine/gen-elevenlabs  @vibe-engine/gen-flux
+│ ● sim
+
+◇ tripo: crie uma chave de API no painel do provedor e cole aqui
+│ ••••••••••••••••
+│ Onde guardar?  ● chaveiro do sistema   ○ .env.local (no .gitignore)
+◇ elevenlabs: ...
+◇ flux: ...
+
+◇ Orçamento diário (US$)
+│ 5      Confirmar gerações acima de (US$)  1
+
+✔ adapters instalados
+✔ chaves salvas no chaveiro (vibe-engine/<projeto>/tripo, ...)
+✔ vibe.config.ts > generate atualizado
+✔ .env.example atualizado (só nomes, sem valores)
+✔ teste de conexão: tripo ok · elevenlabs ok · flux ok
+
+  experimente: vibe gen sfx "coin pickup" --dry-run
 ```
 
-```bash
-# .env.local (não versionado)
-VIBE_GEN_TRIPO_KEY=...
-VIBE_GEN_ELEVENLABS_KEY=...
+### 5.2 Passo a passo manual (ou em CI)
+
+Os mesmos passos que o assistente faz, comando por comando:
+
+1. **Crie a conta e a chave de API** no site do provedor. Leia os termos de uso comercial e de preço antes.
+2. **Instale o adapter:** `pnpm add -D @vibe-engine/gen-<provedor>`.
+3. **Guarde a chave**, de um destes jeitos (nesta ordem de prioridade na leitura):
+   - variável de ambiente `VIBE_GEN_<PROVEDOR>_KEY`, o jeito para CI;
+   - `.env.local` na raiz do projeto, que precisa estar no `.gitignore` (`vibe check` falha se não estiver);
+   - chaveiro do sistema com `vibe gen keys set <provedor>`, que lê a chave do stdin e nunca aceita a chave como argumento, para ela não ficar no histórico do shell.
+4. **Aponte o tipo para o provedor** no `vibe.config.ts`:
+
+   ```ts
+   generate: {
+     providers: { image: 'flux', sprite: 'flux', texture: 'flux', model3d: 'tripo', sfx: 'elevenlabs', music: 'elevenlabs', voice: 'elevenlabs' },
+     budget: { perDayUsd: 5, confirmAboveUsd: 1 },
+     styles: './src/styles',
+   },
+   ```
+
+   Ou pela CLI: `vibe gen use model3d tripo`.
+5. **Verifique:** `vibe gen doctor`.
+6. **Primeira geração com estimativa:** `vibe gen sfx "coin pickup" --dry-run`, depois sem `--dry-run`.
+
+```text
+$ vibe gen doctor
+tipo       provedor     adapter                         chave                 conexão   orçamento hoje
+sprite     flux         @vibe-engine/gen-flux 0.1.0     chaveiro              ok        US$ 0.40 / 5.00
+texture    flux         (mesmo)                         chaveiro              ok
+model3d    tripo        @vibe-engine/gen-tripo 0.1.0    VIBE_GEN_TRIPO_KEY    ok
+sfx        elevenlabs   @vibe-engine/gen-elevenlabs     .env.local            ✖ 401: chave inválida ou expirada
+music      placeholder  embutido                        —                     ok
+voice      —            —                               —                     não configurado (vibe gen setup)
 ```
+
+### 5.3 Provedores candidatos por tipo
+
+Os nomes são candidatos para o spike (#71). Quais entram, com que pacote e garantias, sai do ADR. Nenhuma informação de preço ou capacidade dos provedores foi verificada ainda.
+
+| Tipo | Candidatos | Pacote | Variável |
+|---|---|---|---|
+| `sprite`, `image`, `texture` | FLUX, OpenAI Images, Stability | `@vibe-engine/gen-flux`, `-openai`, `-stability` | `VIBE_GEN_FLUX_KEY`, ... |
+| `model3d` | Tripo, Meshy | `@vibe-engine/gen-tripo`, `-meshy` | `VIBE_GEN_TRIPO_KEY`, `VIBE_GEN_MESHY_KEY` |
+| `sfx`, `music`, `voice` | ElevenLabs | `@vibe-engine/gen-elevenlabs` | `VIBE_GEN_ELEVENLABS_KEY` |
+| `video` (cutscenes, P2) | Runway | `@vibe-engine/gen-runway` | `VIBE_GEN_RUNWAY_KEY` |
+| qualquer um | `placeholder` (offline) | embutido | — |
+| auto-hospedado | servidor próprio (ComfyUI, modelos locais) | `@vibe-engine/gen-http` (endpoint configurável) | `VIBE_GEN_HTTP_URL`, `VIBE_GEN_HTTP_KEY` |
+
+Cada adapter declara o que precisa: chave, região, endpoint, modelo padrão. `vibe gen setup` e `vibe gen doctor` leem essa declaração, então um provedor novo da comunidade aparece no assistente sem mudar a engine.
+
+### 5.4 Time, CI e agentes
+
+- **Time:** cada pessoa usa a própria chave. O repositório só tem o `vibe.config.ts` (qual provedor para qual tipo) e o `.env.example` (nomes das variáveis). Os assets gerados entram no Git, então quem não tem chave continua jogando, testando e buildando normalmente.
+- **CI:** não gera assets por padrão. `vibe build` e `vibe test` nunca chamam provedores. Para gerar em CI (pipeline de conteúdo), use as variáveis `VIBE_GEN_*` como secrets e `--yes --budget <US$>`.
+- **Agentes:** quem configura provedores e chaves é o humano. O agente pode rodar `vibe gen doctor` e `vibe gen ... --dry-run`, e gerar com a capability `generate:assets` dentro do orçamento. Ele **não** roda `vibe gen setup` nem `vibe gen keys`, e nunca lê chaves.
 
 ## 6. Adapters
 
 ```ts
 export default defineAssetProvider('tripo', {
   kinds: ['model3d'],
+  requires: { key: { env: 'VIBE_GEN_TRIPO_KEY', help: 'Crie no painel do provedor' }, model: { default: 'v2', optional: true } },  // lido por setup e doctor
+  check: async ({ fetch, secrets }) => { /* chamada barata para validar a chave */ },
   estimate(req) { return { usd: 0.2 }; },
   async generate(req, { fetch, signal, secrets }) { /* chama a API, devolve arquivo(s) brutos + metadados */ },
   license: { url: 'https://…', summary: 'ver termos do provedor' },
