@@ -4,8 +4,8 @@
  * Browser only: o headless nunca importa este pacote.
  */
 import { Application, Assets, Container, Graphics, Rectangle, Sprite as PixiSprite, Texture } from 'pixi.js';
-import { sheetFrameCount, sheetFrameRect, type SpriteSheetMeta, type World } from '@vibe-engine/core';
-import { Camera2D, RigidBody2D, Sprite, Tilemap, Transform2D } from '@vibe-engine/2d';
+import { createRandom, fnv1a, sheetFrameCount, sheetFrameRect, type SpriteSheetMeta, type World } from '@vibe-engine/core';
+import { Camera2D, ParticleEmitter2D, RigidBody2D, Sprite, Tilemap, Transform2D, particleConfig, spawnParticles, stepParticles, type Particle, type ParticleConfig } from '@vibe-engine/2d';
 import { cameraStart, cameraStep, type CamState } from './camera.ts';
 
 export interface Renderer2DOptions {
@@ -83,6 +83,18 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
   let lastMs = performance.now();
   let lastEventFrame = -1;
   const shakes: Array<{ amount: number; until: number; seconds: number }> = [];
+  // Partículas: visuais, simuladas aqui com seed (a mesma rajada sai sempre igual).
+  const groups: Array<{ cfg: ParticleConfig; list: Particle[]; layer: number }> = [];
+  const emitters = new Map<string, { carry: number }>();
+  const particleView = new Graphics();
+  particleView.zIndex = 5;
+  scene.addChild(particleView);
+  const mix = (a: string, b: string, t: number) => {
+    const ca = parseInt(a.slice(1), 16);
+    const cb = parseInt(b.slice(1), 16);
+    const ch = (s: number) => Math.round(((ca >> s) & 255) + ((((cb >> s) & 255) - ((ca >> s) & 255)) * t));
+    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+  };
   let clock = 0; // segundos de render, para o shake
 
   const spriteFrame = (world: World, id: string, s: typeof Sprite.Type): number => {
@@ -123,10 +135,47 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       // Eventos de shake emitidos desde o último frame.
       const from = lastEventFrame < 0 ? 0 : lastEventFrame;
       lastEventFrame = world.frame;
+      let burstIndex = 0;
       for (const ev of world.observe({ entityIds: [], sinceFrame: from }).events) {
-        if (ev.frame >= world.frame || ev.name !== 'camera.shake') continue;
-        const p = ev.payload as { amount: number; seconds: number };
-        shakes.push({ amount: p.amount, seconds: p.seconds, until: clock + p.seconds });
+        if (ev.frame >= world.frame) continue;
+        if (ev.name === 'camera.shake') {
+          const p = ev.payload as { amount: number; seconds: number };
+          shakes.push({ amount: p.amount, seconds: p.seconds, until: clock + p.seconds });
+        } else if (ev.name === 'particles.burst') {
+          const p = ev.payload as { x: number; y: number; preset: string; config?: Partial<ParticleConfig>; angle?: number };
+          const cfg = particleConfig(p.preset, p.config);
+          const rnd = createRandom(ev.frame * 7919 + burstIndex++);
+          groups.push({ cfg, list: spawnParticles(cfg, p.x, p.y, () => rnd.float(), p.angle ?? 0), layer: 5 });
+        }
+      }
+      // Emissores contínuos: acumulam fração de partícula por frame.
+      const liveEmitters = new Set<string>();
+      for (const e of world.query(ParticleEmitter2D, Transform2D)) {
+        const em = e.read(ParticleEmitter2D);
+        liveEmitters.add(e.id);
+        const state = emitters.get(e.id) ?? { carry: 0 };
+        emitters.set(e.id, state);
+        if (!em.active || !uiVisibleEntity(world, e.id)) continue;
+        state.carry += em.rate * dtFrame;
+        const n = Math.floor(state.carry);
+        if (n === 0) continue;
+        state.carry -= n;
+        const cfg = particleConfig(em.preset);
+        const tr = at(e.id, e.read(Transform2D));
+        const rnd = createRandom(fnv1a(e.id) ^ world.frame);
+        groups.push({ cfg, list: spawnParticles(cfg, tr.x + em.offset.x, tr.y + em.offset.y, () => rnd.float(), 0, n), layer: em.layer });
+      }
+      for (const id of emitters.keys()) if (!liveEmitters.has(id)) emitters.delete(id);
+      particleView.clear();
+      for (let i = groups.length - 1; i >= 0; i--) {
+        const g = groups[i]!;
+        g.list = stepParticles(g.list, g.cfg, dtFrame);
+        if (g.list.length === 0) { groups.splice(i, 1); continue; }
+        for (const p of g.list) {
+          const t = p.age / p.life;
+          const size = g.cfg.size[0] + (g.cfg.size[1] - g.cfg.size[0]) * t;
+          particleView.rect(p.x - size / 2, p.y - size / 2, size, size).fill({ color: mix(g.cfg.color[0], g.cfg.color[1], t), alpha: g.cfg.alpha[0] + (g.cfg.alpha[1] - g.cfg.alpha[0]) * t });
+        }
       }
 
       const seen = new Set<string>();
@@ -238,4 +287,8 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       app.destroy(true, { children: true });
     },
   };
+}
+
+function uiVisibleEntity(world: World, id: string): boolean {
+  return world.exists(id) && world.entity(id).visible;
 }

@@ -412,6 +412,24 @@ test('saves: finishing a level records progress; the main menu shows the record'
   assert.equal(menu.entity('records').read(UiText).text, 'recorde: 6 moedas · fase 2');
 });
 
+test('particles: jumping, shooting and stomping request bursts (visual, but checked headless by event)', async () => {
+  const w = await open();
+  w.step(30);
+  w.input.set('jump', true);
+  w.step(2);
+  w.input.set('jump', false);
+  w.input.set('aim', [1, 0]);
+  w.input.press('fire');
+  w.step(1);
+  const presets = () => events(w, 'particles.burst').map((e) => (e.payload as { preset: string }).preset);
+  assert.deepEqual(presets(), ['dust', 'sparks']);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x, e.y - 40);
+  let t = 0;
+  while (w.exists('enemy-1') && t++ < 40) w.step(1);
+  assert.ok(presets().includes('explosion'));
+});
+
 test('same seed and inputs give equal snapshots (replay of a recording)', async () => {
   const play = async (w: World) => {
     w.input.set('move', 1);

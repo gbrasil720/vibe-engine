@@ -6,7 +6,7 @@ export { defineComponent } from './component.ts';
 export type { ComponentDef, ComponentInit } from './component.ts';
 export { defineSystem } from './system.ts';
 export type { Stage, SystemDef, SystemSpec } from './system.ts';
-export { createRandom } from './random.ts';
+export { createRandom, fnv1a } from './random.ts';
 export type { SeededRandom } from './random.ts';
 export { defineEvent, defineListener } from './event.ts';
 export type { EventDef, ListenerDef, ListenerHandler } from './event.ts';

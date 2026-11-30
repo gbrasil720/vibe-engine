@@ -5,11 +5,12 @@ import { gameplay } from '../systems/gameplay.ts';
 import { SoundEffects } from '../listeners/sound-effects.listener.ts';
 import { Feedback } from '../listeners/feedback.listener.ts';
 import { ProgressRecords } from '../listeners/progress.listener.ts';
+import { ParticleEffects } from '../listeners/particles.listener.ts';
 
 
 export default defineScene({
   systems: gameplay,
-  listeners: [SoundEffects, Feedback, ProgressRecords],
+  listeners: [SoundEffects, Feedback, ProgressRecords, ParticleEffects],
   music: 'audio/music-theme',
   setup: (ctx) => buildLevel(ctx, map, 2, ctx.params as Partial<LevelParams> | undefined),
 });

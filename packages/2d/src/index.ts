@@ -5,3 +5,5 @@ export type { Physics2DOptions } from './physics.ts';
 export { tilemapFromTiled } from './tiled.ts';
 export { tilemapFromGrid, edges, autotile, cellCenter, standingY } from './grid.ts';
 export type { TileChooser, EdgeSet } from './grid.ts';
+export { ParticleBurst, ParticleEmitter2D, PARTICLE_PRESETS, particleConfig, spawnParticles, stepParticles } from './particles.ts';
+export type { ParticleConfig, ParticleOverrides, Particle } from './particles.ts';
