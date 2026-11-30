@@ -18,3 +18,6 @@ export type { SceneDef, SceneSetupContext } from './scene.ts';
 export { defineState } from './state.ts';
 export type { StateDef } from './state.ts';
 export type { SceneControl, StateControl } from './world.ts';
+export { defineInput } from './input.ts';
+export type { ActionSpec, InputChange, InputDef, InputMap, InputState, InputValue } from './input.ts';
+export { LOCAL_PLAYER } from './world.ts';

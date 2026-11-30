@@ -328,11 +328,19 @@ interface Observation {
   - `defineState(id, { onEnter, onExit })`, `ctx.state.enter/exit/active`: aplicados no fim do stage. `spawn(id, comps, { scope: Estado })` some quando o estado sai, e `when: [Estado]` no system faz ele só rodar com o estado ativo;
   - snapshot e hash passam a incluir `scene` e `states`;
   - erros de cena citam a cena e o arquivo; id duplicado aponta a linha do `spawn` (`(at test/scene.test.ts:96)`).
+- **Input (#14):**
+  - `defineInput({ ação: { type: 'button' | 'axis' | 'vector2' | 'number', ...bindings, local? } })` e `new World({ input })`;
+  - amostrado uma vez por tick, antes dos stages (inclusive pausado);
+  - `ctx.input` (jogador local, `LOCAL_PLAYER = 'local'`) e `ctx.inputOf(id)`, com `down`, `pressed`, `released`, `axis`, `vector`, `number`;
+  - escrita por `world.input.set(ação, valor, jogador?)` e `press` (fica `down` por exatamente um tick);
+  - valores validados e recortados (eixos em [-1, 1], `number` em `min`/`max`);
+  - `world.input.recorded()` grava só as mudanças por tick, sem ações `local`, e `world.input.schedule(gravação)` reproduz: o replay dá o mesmo hash e os mesmos eventos;
+  - os bindings de teclado e gamepad ficam guardados no mapa: quem os lê é o runtime de browser (#18/#27).
 - **World envenenado (#85):** exceção em system, listener ou troca de cena marca o world (`world.poisoned`); o `step` seguinte falha com `world-poisoned: ...` em vez de seguir com estado pela metade. `observe` continua funcionando, e `start` de uma cena limpa o estado.
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**
-- `ctx` ainda não tem `input`/`inputOf` (#14), `resource` (#55), `local`, `metrics` nem `app`.
+- `ctx` ainda não tem `resource` (#55), `local`, `metrics` nem `app`.
 - O stage `render` é aceito na definição, mas não roda: não há renderer (#18).
 - Também não há passo de física entre os stages (#18), nem `world.ensure`.
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.

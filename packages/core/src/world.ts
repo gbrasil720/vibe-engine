@@ -10,6 +10,10 @@ import { jsonProblem, type EventDef, type ListenerDef } from './event.ts';
 import { callSite, type SceneDef } from './scene.ts';
 import type { StateDef } from './state.ts';
 import type { PrefabOutput } from './prefab.ts';
+import { InputBuffer, type InputChange, type InputDef, type InputState, type InputValue } from './input.ts';
+
+/** Jogador desta máquina enquanto não há rede (RFC-004). */
+export const LOCAL_PLAYER = 'local';
 
 type Delay = { seconds: number } | { ticks: number };
 
@@ -61,6 +65,10 @@ export interface SystemContext {
   emit<P>(event: EventDef<P>, payload: P): void;
   scene: SceneControl;
   state: StateControl;
+  /** Input do jogador local. */
+  input: InputState;
+  /** Input de um jogador específico (systems que rodam para vários jogadores). */
+  inputOf(playerId: string): InputState;
   time: { tick: number; dt: number; elapsed: number; sinceLastRun: number };
   random: SeededRandom;
 }
@@ -145,9 +153,18 @@ export class World {
   private poison: { error: Error; frame: number } | null = null;
   private readonly states = new Map<string, StateDef>();
   readonly sceneControl: SceneControl;
+  private readonly inputBuffer: InputBuffer | null;
+  /** Escrita de input por dispositivos, testes e agentes. Amostrado no início de cada tick. */
+  readonly input: {
+    set(action: string, value: InputValue, player?: string): void;
+    press(action: string, player?: string): void;
+    schedule(changes: readonly InputChange[]): void;
+    /** Mudanças gravadas por tick (sem ações `local`): é o que um replay reproduz. */
+    recorded(): InputChange[];
+  };
   readonly stateControl: StateControl;
 
-  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number; scenes?: Record<string, SceneDef> } = {}) {
+  constructor(opts: { tickRate?: number; seed?: number; eventRetentionTicks?: number; scenes?: Record<string, SceneDef>; input?: InputDef } = {}) {
     this.tickRate = opts.tickRate ?? 60;
     if (!Number.isInteger(this.tickRate) || this.tickRate <= 0) throw new RangeError(`tickRate must be a positive integer, got ${this.tickRate}`);
     this.seed = opts.seed ?? 1;
@@ -156,6 +173,17 @@ export class World {
     this.eventRetentionTicks = opts.eventRetentionTicks ?? 600;
     if (!Number.isInteger(this.eventRetentionTicks) || this.eventRetentionTicks < 1) throw new RangeError(`eventRetentionTicks must be a positive integer, got ${this.eventRetentionTicks}`);
     this.scenes = opts.scenes ?? {};
+    this.inputBuffer = opts.input ? new InputBuffer(opts.input) : null;
+    const buffer = () => {
+      if (!this.inputBuffer) throw new Error('this world has no input map: pass `input: defineInput({...})` to new World');
+      return this.inputBuffer;
+    };
+    this.input = {
+      set: (action, value, player = LOCAL_PLAYER) => buffer().set(player, action, value),
+      press: (action, player = LOCAL_PLAYER) => buffer().press(player, action),
+      schedule: (changes) => buffer().schedule(changes),
+      recorded: () => buffer().recorded(),
+    };
     for (const id of Object.keys(this.scenes)) if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) throw new Error(`scene id '${id}' must be kebab-case (the file name without .scene.ts)`);
     const world = this;
     this.sceneControl = {
@@ -354,6 +382,7 @@ export class World {
   }
 
   private tick(): void {
+    this.inputBuffer?.sample(this._frame); // uma amostra por tick, antes de qualquer stage (inclusive pausado)
     for (const stage of TICK_STAGES) {
       if (this._paused && stage !== 'update') continue;
       this.runStage(stage);
@@ -375,6 +404,7 @@ export class World {
         const from = this.cursors.get(system.id) ?? 0;
         const until = this.seq;
         const reads = new Set(system.reads.map((e) => e.id));
+        const world = this;
         const ctx: SystemContext = {
           world: this,
           entities: this.query(...system.query),
@@ -387,6 +417,8 @@ export class World {
           emit: (event, payload) => this.emit(event, payload),
           scene: this.sceneControl,
           state: this.stateControl,
+          get input() { return world.inputState(LOCAL_PLAYER); },
+          inputOf: (playerId) => this.inputState(playerId),
           time: { tick: this._frame, dt: this.dt, elapsed: this._frame * this.dt, sinceLastRun: (this._frame - last) * this.dt },
           random: systemRandom(this.seed, system.id, this._frame),
         };
@@ -455,6 +487,11 @@ export class World {
         ev.heardBy.push(listener);
       }
     }
+  }
+
+  private inputState(player: string): InputState {
+    if (!this.inputBuffer) throw new Error('this world has no input map: pass `input: defineInput({...})` to new World');
+    return this.inputBuffer.state(player);
   }
 
   private listenerContext(random: SeededRandom): ListenerContext {
