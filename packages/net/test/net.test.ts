@@ -160,3 +160,15 @@ test('regression: releasing or tapping a key on a tick where a snapshot arrives 
     assert.equal(r.serverWorld.entity('avatar-p1').read(Avatar).shots, 6, `offset ${offset}: every tap reached the server`);
   }
 });
+
+test('regression: an action held for the first time is not replayed into earlier ticks (no early jump, no stuck/teleport loop)', async () => {
+  // Antes, o histórico só tinha as ações já usadas: ao re-simular, o botão segurado agora vazava para ticks antigos.
+  const r = await room({ latencyMs: 40, jitterMs: 10 });
+  const a = await r.join();
+  r.run(40);
+  a.client.input.set('move', 1); // primeira vez que 'move' aparece
+  const predicted = new Map<number, string>();
+  for (let i = 0; i < 12; i++) { r.run(1); predicted.set(a.world.frame, a.world.hash()); }
+  r.run(30); // o servidor alcança todos esses ticks
+  for (const [frame, hash] of predicted) assert.equal(hash, r.hashes.get(frame), `tick ${frame}: the client prediction disagrees with the server`);
+});

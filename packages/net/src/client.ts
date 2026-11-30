@@ -51,7 +51,8 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
     world.restoreNetState(snap.state, { keepLiveInput: [player!] });
     for (const t of [...history.keys()]) if (t < snap.tick - 1) history.delete(t); // o servidor já tem esses
     for (let t = snap.tick; t < now; t++) {
-      for (const [action, value] of Object.entries(history.get(t) ?? {})) world.input.set(action, value, player!);
+      // O input do tick inteiro, do zero: ação que não estava na amostra é neutra (não herda o que está apertado agora).
+      world.input.restoreLive({ values: history.get(t) ?? {}, taps: [] }, player!);
       world.step(1);
       stats.resimTicks++;
     }
