@@ -4,7 +4,7 @@
  * som, UI e saves. Quem gera a chamada é o plugin da CLI, a partir da descoberta;
  * o jogo não precisa de `main.ts`.
  */
-import { World, type AssetKind, type InputDef, type PhysicsStep, type SceneDef, type SpriteSheetMeta, type VibeConfig } from '@vibe-engine/core';
+import { World, shadersFromModules, type AssetKind, type InputDef, type PhysicsStep, type SceneDef, type ShaderDef, type ShaderOrigin, type SpriteSheetMeta, type VibeConfig } from '@vibe-engine/core';
 import { startGame, type RunningGame, type WebRenderer } from './index.ts';
 import { createAudioPlayer } from './audio.ts';
 import { createUiOverlay } from './ui.ts';
@@ -21,8 +21,11 @@ export interface BootOptions {
   /** Fontes (`assets/**\/*.woff2|ttf`), para o tema da UI. */
   fonts?: Record<string, string>;
   meta: Record<string, SpriteSheetMeta>;
+  /** Módulos `src/**\/*.shader.ts` (glob eager) e o texto de cada um (`?raw`, para o erro de compilação apontar a linha). */
+  shaders?: Record<string, unknown>;
+  shaderSources?: Record<string, string>;
   physics?: (config: VibeConfig) => Promise<PhysicsStep>;
-  renderer: (opts: { parent: HTMLElement; width: number; height: number; background?: string; pixelPerfect: boolean; images: Record<string, string>; models: Record<string, string>; meta: Record<string, SpriteSheetMeta> }) => Promise<WebRenderer>;
+  renderer: (opts: { parent: HTMLElement; width: number; height: number; background?: string; pixelPerfect: boolean; images: Record<string, string>; models: Record<string, string>; meta: Record<string, SpriteSheetMeta>; shaders: { defs: ShaderDef[]; origins: Record<string, ShaderOrigin> } }) => Promise<WebRenderer>;
   parent?: HTMLElement;
   seed?: number;
   /** Multiplayer: conecta e devolve o passo do relógio fixo (`client.tick`). Sem isto, o jogo roda local. */
@@ -42,7 +45,7 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
   await world.start(start);
 
   const { width = 960, height = 540, background } = config.render ?? {};
-  const renderer = await o.renderer({ parent, width, height, ...(background ? { background } : {}), pixelPerfect: config.render?.scale === 'integer', images: o.images, models: o.models, meta: o.meta });
+  const renderer = await o.renderer({ parent, width, height, ...(background ? { background } : {}), pixelPerfect: config.render?.scale === 'integer', images: o.images, models: o.models, meta: o.meta, shaders: shadersFromModules(o.shaders ?? {}, o.shaderSources) });
   const audio = createAudioPlayer({ assets: o.sounds, ...(config.audio?.volumes ? { volumes: config.audio.volumes } : {}) });
   await audio.load();
   const ui = createUiOverlay({ parent, world, assets: o.images, meta: o.meta, fonts: o.fonts ?? {}, ...(config.ui ? { theme: config.ui } : {}) });

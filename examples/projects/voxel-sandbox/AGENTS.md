@@ -38,6 +38,7 @@ This project is a game built with **vibe-engine**: TypeScript, code-first, headl
 | `*.listener.ts` | `defineListener('domain.name', (on) => { ... })` | when a scene lists it |
 | `*.prefab.ts`, `*.ui.ts` | `definePrefab('id', (params) => [components])` | by import |
 | `*.map.ts` | `export default defineMap('level-1', { legend, rows })`: a level as text | automatically |
+| `*.shader.ts` | `export default defineShader('id', { fragment, uniforms })`: GLSL ES 3.0 for sprites, post effects or 3D surfaces | automatically |
 | `*.input.ts` | `defineInput({ action: { type, keyboard, gamepad } })` | `vibe.config.ts` |
 | `*.test.ts` | `gameTest`, `test`, `netTest`, `perfTest` | `vibe test` |
 | no suffix | plain TypeScript: pure logic and helpers (no state of their own) | by import |
@@ -85,6 +86,7 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 - UI look lives in `vibe.config.ts` → `ui: { font, color, styles }`: named styles with `hover`/`pressed`/`focused`/`disabled` variants. Buttons use `button` and texts use `text` automatically; apply others with `UiStyle({ use: 'panel title' })`. For 9-slice skins, set `skin: 'ui/button'` and put `{ "slice": 3 }` in `assets/ui/button.meta.json`. Fonts go in `assets/fonts/*.woff2|ttf`, referenced by id (`font: 'fonts/pixel'`). The style is visual only; test the state, not the look.
 - **Showing a value** (HUD, labels): derive it from state every tick (a system in `update`, or `bindText`). It can never go stale, whatever changed the state.
 - **Instant hits** (hitscan gun, knife, punch, explosion, line of sight): `raycast(world, { from, dir, range, by, ignore, filter })` and `overlap(world, { at, radius, dir?, angle?, by })` from `@vibe-engine/2d` (`raycast3D`/`overlap3D` in 3D). They read components, so call them inside a system. Pass `by: playerId` when a player's action does it: in multiplayer the server then accepts what that player saw on screen, within limits (lag compensation; `net.lagCompensation` in `vibe.config.ts`, `false` turns it off). Leave `by` out for things nobody aims (explosions, AI sight).
+- **Shaders** (GLSL ES 3.0): `SpriteShader({ shader: 'flash' })` on a sprite, `PostEffect({ shader: 'vignette' })` on any entity for a full-screen pass, `Mesh({ material: 'toon' })` / `MeshShader` in 3D. Presets: `flash`, `outline`, `dissolve`, `palette`, `crt`, `bloom`, `shockwave`, `vignette`, `toon`; your own go in `*.shader.ts` (`defineShader('id', { fragment, uniforms: { amount: t.number() } })`). Systems write `uniforms` (state, testable headless); `time` comes for free. `vibe check` reports unknown shader ids and bad uniforms; compile errors point at file and line.
 - **Reacting to something that happened** (sound, shake, particles, a "+1" popup): emit an event and handle it in a listener.
 
 ### Hard rules (the engine and `vibe check` enforce them)

@@ -44,3 +44,6 @@ export type { GridMap, MapCell, Match } from './map.ts';
 export { createEventFeed } from './event-feed.ts';
 export { resolveHits, seenOffset } from './hits.ts';
 export type { HitAuthority, HitClaim, HitQuery, Vec3 } from './hits.ts';
+export { defineShader, isShaderDef, PostEffect, uniformsField, shaderUseProblem, shaderProblems, uniformValues, uniformDeclarations, colorToVec4, shaderSourceLine, mapShaderLog, compileGlsl, shadersFromModules, GLSL_TYPES } from './shader.ts';
+export type { ShaderDef, ShaderSpec, ShaderKind, ShaderOrigin, UniformValue, GlslCompiler } from './shader.ts';
+export { SHADER_PRESETS } from './shader-presets.ts';

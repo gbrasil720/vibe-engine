@@ -12,7 +12,8 @@ import { openScene } from '@vibe-engine/cli';
 import { memorySaveStore } from '@vibe-engine/core';
 import { Progress } from '../src/saves/progress.save.ts';
 import { UiImage, UiText, type World } from '@vibe-engine/core';
-import { Grounded, RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
+import { Grounded, RigidBody2D, Sprite, SpriteShader, Transform2D } from '@vibe-engine/2d';
+import { PostEffect } from '@vibe-engine/core';
 import { Player } from '../src/components/player.component.ts';
 import { Level } from '../src/components/level.component.ts';
 import { Enemy } from '../src/components/enemy.component.ts';
@@ -324,6 +325,43 @@ test('feel: getting hurt knocks the player away from the source and takes contro
   w.step(1);
   assert.ok(player(w).read(RigidBody2D).velocity.x < -100, 'thrown back, away from the enemy, even holding right');
   assert.ok(player(w).read(Player).stun > 0, 'no control while stunned');
+});
+
+test('shaders: getting hurt flashes the player white (flash uniform from state), fading in a few ticks', async () => {
+  const w = await open();
+  w.step(30);
+  const flash = () => player(w).read(SpriteShader).uniforms.amount as number;
+  assert.equal(flash(), 0);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x - 30, GROUND_Y);
+  w.input.set('move', 1);
+  let t = 0;
+  while (player(w).read(Player).lives === 3 && t++ < 60) w.step(1);
+  assert.equal(flash(), 1, 'full flash on the hit tick');
+  assert.deepEqual(w.observe({ entityIds: ['player'] }).entities.player!.SpriteShader, { shader: 'flash', uniforms: { amount: 1 } });
+  w.step(5 + 3); // o hit-stop do dano segura 5 ticks; depois apaga
+  assert.ok(flash() > 0 && flash() < 1, 'fading');
+  w.step(10);
+  assert.equal(flash(), 0, 'gone after the flash ticks');
+});
+
+test('shaders: defeating an enemy spawns a shockwave post effect at it, which expands and goes away', async () => {
+  const w = await open();
+  w.step(30);
+  const e = pos(w, 'enemy-1');
+  teleport(w, e.x, e.y - 40);
+  let t = 0;
+  while (w.exists('enemy-1') && t++ < 40) w.step(1);
+  w.step(1);
+  const wave = w.entity('shockwave-enemy-1').read(PostEffect);
+  assert.equal(wave.shader, 'shockwave');
+  const center = wave.uniforms.center as { x: number; y: number };
+  assert.ok(Math.abs(center.x - e.x) < 40, 'centered near the enemy');
+  const p0 = wave.uniforms.progress as number;
+  w.step(5);
+  assert.ok((w.entity('shockwave-enemy-1').read(PostEffect).uniforms.progress as number) > p0, 'expands');
+  w.step(40);
+  assert.equal(w.exists('shockwave-enemy-1'), false, 'removed at the end');
 });
 
 test('feel: a shot pushes the enemy in the bullet direction, within its patrol range', async () => {

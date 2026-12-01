@@ -52,6 +52,7 @@ test('dev: with no index.html, the page and the entry are generated from vibe.co
     assert.match(entry, /createRenderer2D/);
     assert.match(entry, /bootGame/);
     assert.match(entry, /controls\.input\.ts/);
+    assert.match(entry, /shaderSources:/);
   } finally {
     await server.close();
   }
