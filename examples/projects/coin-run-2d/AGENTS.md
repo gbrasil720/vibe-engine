@@ -86,6 +86,7 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 - **Showing a value** (HUD, labels): derive it from state every tick (a system in `update`, or `bindText`). It can never go stale, whatever changed the state.
 - **Instant hits** (hitscan gun, knife, punch, explosion, line of sight): `raycast(world, { from, dir, range, by, ignore, filter })` and `overlap(world, { at, radius, dir?, angle?, by })` from `@vibe-engine/2d` (`raycast3D`/`overlap3D` in 3D). They read components, so call them inside a system. Pass `by: playerId` when a player's action does it: in multiplayer the server then accepts what that player saw on screen, within limits (lag compensation; `net.lagCompensation` in `vibe.config.ts`, `false` turns it off). Leave `by` out for things nobody aims (explosions, AI sight).
 - **Reacting to something that happened** (sound, shake, particles, a "+1" popup): emit an event and handle it in a listener.
+- **Sound from a place:** `audio.play('audio/shot', { at: entityId })` (or `at: { x, y, z? }`) plays it positioned: stereo pan + distance in 2D, 3D sound around the camera in 3D (`audio: { refDistance, maxDistance, rolloff }` in `vibe.config.ts`). Loops stuck to an entity (engine, campfire): add `AudioSource({ sound, playing })`. Test it through the `audio.played` event, which carries `at` as a point.
 
 ### Hard rules (the engine and `vibe check` enforce them)
 

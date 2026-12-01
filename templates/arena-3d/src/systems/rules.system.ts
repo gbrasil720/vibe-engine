@@ -3,17 +3,18 @@ import { RigidBody3D, Transform3D, TriggerEnter, pairWith } from '@vibe-engine/3
 import { Player } from '../components/player.component.ts';
 import { Coin, Game } from '../components/game.component.ts';
 
-/** Moeda pega, queda da arena (perde vida, volta ao início), vitória e game over. */
+/** Moeda pega (com som posicional), queda da arena (perde vida, volta ao início), vitória e game over. */
 export const Rules = defineSystem('game.rules', {
   stage: 'postPhysics',
   reads: [TriggerEnter],
-  update({ world, events, scene }) {
+  update({ world, events, scene, audio }) {
     const game = world.entity('game').write(Game);
     const player = world.entity('player');
     for (const hit of events.read(TriggerEnter)) {
       const pair = pairWith(world, hit, Player);
       if (!pair?.[1].has(Coin) || !world.exists(pair[1].id)) continue;
       player.write(Player).coins++;
+      audio.play('audio/coin', { at: pair[1].id, volume: 0.6 }); // posicional: sai de onde a moeda estava
       world.despawn(pair[1].id);
     }
     if (game.status !== 'playing') return;

@@ -15,6 +15,10 @@ test('defineConfig validates keys, dimension, tickRate, startScene, input and gr
   defineConfig({ dimension: '2d', net: { lagCompensation: { maxTicks: 20, tolerance: { px: 24 } } } });
   assert.throws(() => defineConfig({ dimension: '2d', net: { lagCompensation: { maxTicks: -1 } } }), /net\.lagCompensation: expected false or/);
   assert.throws(() => defineConfig({ dimension: '2d', net: { lagCompensation: true as never } }), /net\.lagCompensation/);
+  defineConfig({ dimension: '3d', audio: { volumes: { sfx: 0.8 }, refDistance: 4, maxDistance: 40, rolloff: 1.5 } });
+  assert.throws(() => defineConfig({ dimension: '2d', audio: { volumes: { sfx: 2 } } }), /audio: expected/);
+  assert.throws(() => defineConfig({ dimension: '2d', audio: { refDistance: 100, maxDistance: 50 } }), /maxDistance\?: number ≥ refDistance/);
+  assert.throws(() => defineConfig({ dimension: '2d', audio: { rollof: 1 } as never }), /audio: expected/);
 });
 
 test('ui theme: known keys and props, states one level deep', () => {

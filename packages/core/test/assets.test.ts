@@ -86,4 +86,20 @@ test('audio: play and music become events (headless-testable); ids and values ar
   assert.throws(bad('audio/coyn'), /unknown audio asset \(did you mean 'audio\/coin'\?\)/);
   assert.throws(bad('sprites/coin'), /is a image, not audio/);
   assert.throws(bad('audio/coin', { volume: 2 }), /volume must be in \[0, 1\]/);
+  assert.throws(bad('audio/coin', { at: { x: 1, y: Number.NaN } }), /at must be an entity id or \{ x, y, z\? \}/);
+});
+
+test('audio: an explicit point goes into the event; a missing entity plays global; an entity without transform fails', () => {
+  const w = new World({ assets: { 'audio/coin': 'audio' } });
+  w.spawn('bare', []);
+  let call = 0;
+  const calls = [{ at: { x: 3, y: 4 } }, { at: { x: 1, y: 2, z: -5 } }, { at: 'gone' }];
+  w.addSystems([defineSystem('test.at', { update: ({ audio }) => { if (call < calls.length) audio.play('audio/coin', calls[call++]); } })]);
+  w.step(3);
+  const at = w.observe({ entityIds: [] }).events.filter((e) => e.name === 'audio.played').map((e) => (e.payload as { at?: unknown }).at);
+  assert.deepEqual(at, [{ x: 3, y: 4 }, { x: 1, y: 2, z: -5 }, undefined]);
+  const x = new World({ assets: { 'audio/coin': 'audio' } });
+  x.spawn('bare', []);
+  x.addSystems([defineSystem('test.bare', { update: ({ audio }) => audio.play('audio/coin', { at: 'bare' }) })]);
+  assert.throws(() => x.step(1), /entity 'bare' has no Transform2D or Transform3D/);
 });
