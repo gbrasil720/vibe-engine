@@ -22,7 +22,7 @@ for (const p of ORDER) {
 }
 const out = join(root, 'packages', 'cli', 'templates');
 rmSync(out, { recursive: true, force: true });
-for (const t of TEMPLATES) {
+for (const t of [...TEMPLATES, 'agents']) { // agents/: o bloco da engine que `vibe create` e `vibe agents update` escrevem no AGENTS.md
   if (!existsSync(join(root, 'templates', t))) continue;
   cpSync(join(root, 'templates', t), join(out, t), { recursive: true, filter: (src) => !SKIP.has(src.split(/[\\/]/).pop()!) });
 }
