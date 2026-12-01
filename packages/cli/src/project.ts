@@ -62,11 +62,17 @@ export const PROJECT_ERRORS: Record<string, string> = {
   'asset-invalid': 'a file under assets/ has a bad name or is not a valid PNG/JPEG/WebP/GLB/glTF',
 };
 
-export async function loadProject(root: string): Promise<Project> {
+/** Só o `vibe.config.ts`, sem a descoberta de `src/`. */
+export async function loadConfig(root: string): Promise<VibeConfig> {
   const configPath = join(root, CONFIG_FILE);
   if (!existsSync(configPath)) throw new CliError('config-not-found', `no ${CONFIG_FILE} in ${root}`, { expected: `a ${CONFIG_FILE} with export default defineConfig({ dimension, ... })`, hint: 'run the command from the project root' });
   const config = (await importOrFail(configPath, root, 'config-invalid')).default as VibeConfig | undefined;
   if (!config || typeof config !== 'object' || !('dimension' in config)) throw new CliError('config-invalid', `${CONFIG_FILE} must export default defineConfig({...})`, { expected: "export default defineConfig({ dimension: '2d' | '3d', ... })", source: CONFIG_FILE });
+  return config;
+}
+
+export async function loadProject(root: string): Promise<Project> {
+  const config = await loadConfig(root);
 
   let input: Project['input'] = null;
   if (config.input) {
