@@ -130,7 +130,8 @@ export function vibePlugin(root: string, config: VibeConfig, hooks: { onCodeChan
       if (own) return;
       // Sem index.html em disco: serve o gerado (passando pelas transformações do Vite).
       server.middlewares.use(async (req, res, next) => {
-        if (req.url !== '/' && req.url !== '/index.html') return next();
+        const path = req.url?.split('?')[0];
+        if (path !== '/' && path !== '/index.html') return next(); // com query (?debug, ?vibe-agent) também
         res.setHeader('content-type', 'text/html');
         res.end(await server.transformIndexHtml('/index.html', htmlCode(config)));
       });

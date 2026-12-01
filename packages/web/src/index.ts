@@ -29,10 +29,16 @@ export interface WebRenderer {
   screenToWorld?(clientX: number, clientY: number): { x: number; y: number };
   /** Ouvinte do áudio posicional: a câmera do último frame desenhado (null = sem câmera). */
   listener?(): AudioListenerState | null;
+  /** Resolve quando o próximo `render` desenha tudo (shaders compilados). Usado no modo manual antes de capturar a tela. */
+  ready?(): Promise<void>;
 }
 
 export interface RunningGame {
   stop(): void;
+  /** Modo manual (`manual: true`): avança N ticks fixos e desenha o resultado. */
+  advance(frames: number): void;
+  /** Espera o renderer ficar pronto e desenha de novo o estado atual (sem andar a simulação). */
+  settle(): Promise<void>;
 }
 
 /** Ticks no máximo por frame: depois de uma aba em segundo plano, não tenta "recuperar" segundos de uma vez. */
@@ -42,6 +48,8 @@ export function startGame(world: World, opts: {
   renderer?: WebRenderer; audio?: AudioPlayer; keyboard?: boolean; onError?: (err: Error) => void; expose?: boolean;
   /** Um tick do relógio fixo. Padrão `world.step(1)`; o cliente de rede passa `() => client.tick()`. */
   step?: () => void;
+  /** Sem relógio: nada anda até `advance(n)` (screenshot de um tick exato, #38). Desliga teclado e mouse. */
+  manual?: boolean;
 } = {}): RunningGame {
   const keys = new Set<string>();
   const last = new Map<string, string>();
@@ -91,7 +99,7 @@ export function startGame(world: World, opts: {
       world.input.set(action, value, world.localPlayer);
     }
   };
-  if (opts.keyboard !== false) {
+  if (opts.keyboard !== false && !opts.manual) {
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     addEventListener('blur', blur);
@@ -129,9 +137,25 @@ export function startGame(world: World, opts: {
     }
     raf = requestAnimationFrame(frame);
   };
-  raf = requestAnimationFrame(frame);
+  if (opts.manual) {
+    running = false;
+    opts.renderer?.render(world, 1);
+    opts.audio?.update(world, opts.renderer?.listener?.());
+  } else raf = requestAnimationFrame(frame);
 
   return {
+    advance(frames) {
+      for (let i = 0; i < frames; i++) {
+        opts.renderer?.beforeTick?.(world);
+        if (opts.step) opts.step(); else world.step(1);
+      }
+      opts.renderer?.render(world, 1);
+    },
+    async settle() {
+      await opts.renderer?.ready?.();
+      opts.renderer?.render(world, 1);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // o frame desenhado chega à tela
+    },
     stop() {
       running = false;
       cancelAnimationFrame(raf);

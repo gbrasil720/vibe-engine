@@ -134,6 +134,7 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | inspect a live session | `vibe session status`, `vibe session inspect <entity> [--components A,B]`, `vibe session query --with A,B`, `vibe session events --since N --filter 'physics.*'`, `vibe session state` |
 | evidence of a run (out of Git) | every `vibe run`, `vibe test` and `vibe session save` writes `.vibe/runs/<runId>/` (`run.json`, `events.ndjson`, `logs.ndjson`, `inputs.json`, `trace.json`, `assertions.json` for tests); `vibe runs` lists them |
 | did my change alter behavior? | `vibe replay <runId>`: same scene, seed and inputs with the current code; fails with `replay-diverged` at the first different tick, with the field diff (`counter Counter.value was 69, now 128`) |
+| see the screen at an exact tick | `vibe screenshot --scene <id> --frames N [--inputs file]` → PNG in `.vibe/runs/<runId>/` and the state hash (same as `vibe run`); `--compare ref.png [--tolerance 0.001]` fails with `screenshot-mismatch` and a `diff.png`; `--update` writes the reference. Needs Playwright (`pnpm add -D playwright && pnpm exec playwright install chromium`) |
 | test | `vibe test [filter] [--name <regex>]` |
 | replay a run | `vibe replay <runId>` |
 | check TypeScript errors (file:line:column), scenes, ids and asset references | `vibe check` (`--no-types` skips the typecheck) |

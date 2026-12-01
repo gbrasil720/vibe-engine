@@ -61,6 +61,8 @@ export interface Renderer3D {
   screenToWorld(clientX: number, clientY: number, planeY?: number): { x: number; y: number; z: number } | null;
   /** Ouvinte do áudio posicional: posição e direção da câmera do último frame (null sem Camera3D). Coordenadas do mundo. */
   listener(): { kind: '3d'; position: { x: number; y: number; z: number }; forward: { x: number; y: number; z: number } } | null;
+  /** Resolve quando materiais e shaders estão compilados (o Babylon compila em paralelo; antes disso o frame sai sem eles). */
+  ready(): Promise<void>;
   readonly canvas: HTMLCanvasElement;
   destroy(): void;
 }
@@ -214,6 +216,7 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
       const p = ray.origin.add(ray.direction.scale(t));
       return { x: p.x, y: p.y, z: p.z };
     },
+    ready: () => scene.whenReadyAsync(),
     render(world, alpha = 1) {
       const seen = new Set<string>();
       for (const e of world.query(Transform3D)) {

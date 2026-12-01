@@ -36,6 +36,19 @@ export interface BootOptions {
   seed?: number;
   /** Multiplayer: conecta e devolve o passo do relógio fixo (`client.tick`). Sem isto, o jogo roda local. */
   connect?: (world: World) => Promise<() => void>;
+  /**
+   * Modo agente (`?vibe-agent` na URL, usado pelo `vibe screenshot`): cena e seed da URL
+   * (`scene`, `seed`), sem relógio, sem rede, sem saves persistentes; `__vibe.advance(n)` avança.
+   */
+  agent?: { scene?: string; seed?: number };
+}
+
+/** Lê `?vibe-agent&scene=...&seed=...` da URL da página. */
+export function agentParams(search = globalThis.location?.search ?? ''): BootOptions['agent'] {
+  const q = new URLSearchParams(search);
+  if (!q.has('vibe-agent')) return undefined;
+  const seed = Number(q.get('seed'));
+  return { ...(q.get('scene') ? { scene: q.get('scene')! } : {}), ...(q.get('seed') !== null && Number.isInteger(seed) ? { seed } : {}) };
 }
 
 export async function bootGame(o: BootOptions): Promise<{ world: World; game: RunningGame }> {
@@ -43,10 +56,11 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
   const parent = o.parent ?? document.getElementById('game')!;
   const kinds = (urls: Record<string, string>, kind: AssetKind) => Object.keys(urls).map((id) => [id, kind] as const);
   const assets = Object.fromEntries([...kinds(o.images, 'image'), ...kinds(o.sounds, 'audio'), ...kinds(o.models, 'model'), ...kinds(o.fonts ?? {}, 'font')]);
-  const saves = await indexedDbSaveStore(config.name ?? 'vibe-game');
-  const world = new World({ seed: o.seed ?? 1, assets, saves, tickRate: config.tickRate ?? 60, ...(o.input ? { input: o.input } : {}), scenes: o.scenes });
+  const agent = o.agent ?? agentParams();
+  const saves = agent ? undefined : await indexedDbSaveStore(config.name ?? 'vibe-game'); // agente: saves em memória (mesmo estado do headless)
+  const world = new World({ seed: agent?.seed ?? o.seed ?? 1, assets, ...(saves ? { saves } : {}), tickRate: config.tickRate ?? 60, ...(o.input ? { input: o.input } : {}), scenes: o.scenes });
   if (config.physics !== false && o.physics) world.setPhysics(await o.physics(config));
-  const start = config.startScene ?? Object.keys(o.scenes)[0];
+  const start = agent?.scene ?? config.startScene ?? Object.keys(o.scenes)[0];
   if (!start) throw new Error('vibe: the project has no scenes (add src/<id>.scene.ts)');
   await world.start(start);
 
@@ -57,18 +71,21 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
   const audio = createAudioPlayer({ assets: o.sounds, ...(volumes ? { volumes } : {}), spatial });
   await audio.load();
   const ui = createUiOverlay({ parent, world, assets: o.images, meta: o.meta, fonts: o.fonts ?? {}, ...(config.ui ? { theme: config.ui } : {}) });
-  const step = o.connect ? await o.connect(world) : undefined;
+  const step = o.connect && !agent ? await o.connect(world) : undefined;
   const game = startGame(world, {
     expose: true,
+    ...(agent ? { manual: true } : {}),
     ...(step ? { step } : {}),
     audio,
     renderer: {
       ...(renderer.screenToWorld ? { screenToWorld: (x: number, y: number) => renderer.screenToWorld!(x, y) } : {}),
       beforeTick: (w) => renderer.beforeTick?.(w),
       listener: () => renderer.listener?.() ?? null,
+      ready: async () => { await renderer.ready?.(); },
       render(w, alpha) { renderer.render(w, alpha); ui.render(w); },
     },
   });
+  if (agent) Object.assign((globalThis as any).__vibe, { advance: (n: number) => { game.advance(n); ui.render(world); }, settle: () => game.settle(), ready: true });
   if (o.debug) createDebugPanel(parent, o.debug, { storageKey: `vibe:${config.name ?? 'game'}:debug` });
   return { world, game };
 }

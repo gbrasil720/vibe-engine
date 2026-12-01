@@ -34,7 +34,8 @@
   },
   "devDependencies": {
     "@vibe-engine/2d": "workspace:*",
-    "@vibe-engine/net": "workspace:*"
+    "@vibe-engine/net": "workspace:*",
+    "playwright": "1.65.1"
   },
   "files": [
     "dist",

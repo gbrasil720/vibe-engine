@@ -27,7 +27,7 @@ type Entities = Record<string, Record<string, unknown>>;
 export interface RunMeta {
   schema: 'vibe.run/1';
   runId: string;
-  kind: 'run' | 'session' | 'test';
+  kind: 'run' | 'session' | 'test' | 'screenshot';
   createdAt: string;
   engineVersion: string;
   git: { commit: string; dirty: boolean } | null;
@@ -83,7 +83,7 @@ export function createRecorder(world: World): Recorder {
   };
 }
 
-export function writeRun(root: string, meta: Omit<RunMeta, 'schema' | 'createdAt' | 'engineVersion' | 'git' | 'files'>, data: { recorder?: Recorder; world?: World; inputs?: InputChange[]; assertions?: unknown }): string {
+export function writeRun(root: string, meta: Omit<RunMeta, 'schema' | 'createdAt' | 'engineVersion' | 'git' | 'files'>, data: { recorder?: Recorder; world?: World; inputs?: InputChange[]; assertions?: unknown; blobs?: Record<string, Uint8Array> }): string {
   const dir = join(runsDir(root), meta.runId);
   mkdirSync(dir, { recursive: true });
   const files: string[] = [];
@@ -100,6 +100,10 @@ export function writeRun(root: string, meta: Omit<RunMeta, 'schema' | 'createdAt
   }
   if (data.inputs) put('inputs.json', JSON.stringify(data.inputs, null, 2));
   if (data.assertions !== undefined) put('assertions.json', JSON.stringify(data.assertions, null, 2));
+  for (const [name, bytes] of Object.entries(data.blobs ?? {})) {
+    writeFileSync(join(dir, name), bytes);
+    files.push(name);
+  }
   const full: RunMeta = { schema: 'vibe.run/1', ...meta, createdAt: new Date().toISOString(), engineVersion: engineVersion(), git: gitInfo(root), files: ['run.json', ...files] };
   writeFileSync(join(dir, 'run.json'), JSON.stringify(full, null, 2));
   prune(root);

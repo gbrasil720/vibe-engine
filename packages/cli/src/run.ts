@@ -139,7 +139,7 @@ export function pickScene(world: World, scene: string | undefined): string {
   return scene;
 }
 
-function readInputs(file: string, cwd: string): InputChange[] {
+export function readInputs(file: string, cwd: string): InputChange[] {
   let data: unknown;
   try {
     data = JSON.parse(readFileSync(file, 'utf8'));
