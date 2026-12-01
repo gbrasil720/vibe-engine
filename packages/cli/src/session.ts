@@ -261,5 +261,11 @@ export const SESSION_COMMANDS: CommandSpec<any>[] = [
     payload: (f) => toPayload(f, ['inputs']),
     human: (o) => `${head(o)} · ${o.scene} · states ${(o.states as string[]).join(', ') || 'none'}\nresources ${JSON.stringify(o.resources)}\ninputs ${JSON.stringify(o.inputs)}`,
   }),
+  sessionCommand({
+    verb: 'save',
+    summary: 'Write what happened since the last start/reset as a run (.vibe/runs/<runId>/: inputs, events, logs, trace), replayable with vibe replay',
+    output: { ...HEAD, runId: 'run id (vibe replay <runId>)', artifacts: 'run folder' },
+    human: (o) => `${head(o)}\nsaved ${o.runId} → ${o.artifacts} (vibe replay ${o.runId})`,
+  }),
   sessionCommand({ verb: 'stop', summary: 'Close the session and its process', output: { session: 'session id', stopped: 'true' }, human: (o) => `${o.session} stopped` }),
 ];

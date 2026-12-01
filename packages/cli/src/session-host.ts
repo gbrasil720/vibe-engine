@@ -13,6 +13,8 @@ import { createWorld, loadProject, type Project } from './project.ts';
 import { withSource } from './source.ts';
 import { fileSaveStore } from './save-store.ts';
 import { pickScene } from './run.ts';
+import { createRecorder, writeRun, type Recorder } from './artifacts.ts';
+import { randomUUID } from 'node:crypto';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -61,6 +63,7 @@ export async function createSessionHost(opts: SessionOptions): Promise<SessionHo
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastError: { frame: number; message: string; source?: string } | null = null;
   const log: SessionEvent[] = [];
+  let rec: Recorder | null = null;
 
   const fail = (err: unknown): never => {
     const e = err as Error;
@@ -77,7 +80,10 @@ export async function createSessionHost(opts: SessionOptions): Promise<SessionHo
     scene = s;
     log.length = 0;
     lastError = null;
+    rec?.stop();
+    rec = null;
     await world.start(s).catch(fail);
+    rec = createRecorder(world);
   }
 
   function step(frames: number) {
@@ -90,6 +96,7 @@ export async function createSessionHost(opts: SessionOptions): Promise<SessionHo
         fail(err);
       }
       for (const e of world.observe({ entityIds: [], sinceFrame: from }).events) log.push({ frame: e.frame, name: e.name, payload: e.payload });
+      rec?.afterStep();
     }
     if (log.length > EVENT_LOG_MAX) log.splice(0, log.length - EVENT_LOG_MAX);
     revision++;
@@ -190,6 +197,11 @@ export async function createSessionHost(opts: SessionOptions): Promise<SessionHo
       const found = log.filter((e) => e.frame >= since && match(e.name));
       return { ...head(), total: found.length, oldest: log[0]?.frame ?? null, events: found.slice(-limit) };
     },
+    save() {
+      const runId = `r_${randomUUID().slice(0, 8)}`;
+      const artifacts = writeRun(opts.root, { runId, kind: 'session', project: project.config.name ?? '', scene, seed, frames: world.frame, hash: world.hash(), status: lastError ? 'error' : 'passed', ...(lastError && { error: lastError }), ...(opts.saveDir ? { saveDir: opts.saveDir } : {}) }, { recorder: rec!, world, inputs: world.input.recorded() });
+      return { ...head(), runId, artifacts };
+    },
     state(p) {
       const obs = world.observe({});
       return { ...head(), scene: obs.scene, states: obs.states, resources: obs.resources, inputs: world.input.recorded().slice(-Number(p.inputs ?? 20)) };
@@ -238,7 +250,10 @@ export async function createSessionHost(opts: SessionOptions): Promise<SessionHo
       }
       return fn(payload);
     },
-    close: pause,
+    close() {
+      pause();
+      rec?.stop();
+    },
   };
 }
 

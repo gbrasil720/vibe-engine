@@ -9,6 +9,7 @@ import { availableParallelism } from 'node:os';
 import { run as runTests } from 'node:test';
 import { CliError, defineCommand } from './registry.ts';
 import { PROJECT_ERRORS, loadProject } from './project.ts';
+import { writeRun } from './artifacts.ts';
 
 export interface TestResult {
   file: string;
@@ -26,6 +27,7 @@ export interface TestOutput {
   skipped: number;
   durationMs: number;
   tests: TestResult[];
+  artifacts: string;
 }
 
 export const testCmd = defineCommand<TestOutput>({
@@ -43,6 +45,7 @@ export const testCmd = defineCommand<TestOutput>({
     skipped: 'tests skipped or todo',
     durationMs: 'wall time of the run',
     tests: 'every test: file, name, status, ms and the error message on failure',
+    artifacts: 'run folder with run.json and assertions.json (.vibe/runs/<runId>)',
   },
   errors: {
     ...PROJECT_ERRORS,
@@ -83,14 +86,17 @@ export const testCmd = defineCommand<TestOutput>({
     };
     await Promise.all(Array.from({ length: Math.min(availableParallelism(), files.length) }, worker));
     const tests = perFile.flat();
+    const runId = `r_${randomUUID().slice(0, 8)}`;
+    const failed = tests.some((t) => t.status === 'fail');
     const out: TestOutput = {
-      runId: `r_${randomUUID().slice(0, 8)}`,
+      runId,
       files,
       passed: tests.filter((t) => t.status === 'pass').length,
       failed: tests.filter((t) => t.status === 'fail').length,
       skipped: tests.filter((t) => t.status === 'skip').length,
       durationMs: Math.round(performance.now() - t0),
       tests,
+      artifacts: writeRun(project.root, { runId, kind: 'test', project: project.config.name ?? '', status: failed ? 'failed' : 'passed' }, { assertions: tests }),
     };
     if (out.failed) {
       const list = tests.filter((t) => t.status === 'fail').map((t) => `✖ ${t.file} › ${t.name}\n    ${t.error?.replaceAll('\n', '\n    ')}`).join('\n');

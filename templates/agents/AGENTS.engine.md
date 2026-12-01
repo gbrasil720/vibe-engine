@@ -128,6 +128,8 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | run once without a screen | `vibe run --headless --scene <id> --frames N [--inputs file]` |
 | drive a live session (paused at tick 0, background process) | `vibe session start [--scene <id>] [--seed 1]` → `vibe session step 60`, `vibe session input jump --press` (or `move 1 --frames 30`, `--at <tick>`, `--file inputs.json`), `reset`, `resume`/`pause`, `stop`. With several sessions open, add `--session <id>`; `--revision <n>` refuses to act on a state you have not seen |
 | inspect a live session | `vibe session status`, `vibe session inspect <entity> [--components A,B]`, `vibe session query --with A,B`, `vibe session events --since N --filter 'physics.*'`, `vibe session state` |
+| evidence of a run (out of Git) | every `vibe run`, `vibe test` and `vibe session save` writes `.vibe/runs/<runId>/` (`run.json`, `events.ndjson`, `logs.ndjson`, `inputs.json`, `trace.json`, `assertions.json` for tests); `vibe runs` lists them |
+| did my change alter behavior? | `vibe replay <runId>`: same scene, seed and inputs with the current code; fails with `replay-diverged` at the first different tick, with the field diff (`counter Counter.value was 69, now 128`) |
 | test | `vibe test [filter] [--name <regex>]` |
 | replay a run | `vibe replay <runId>` |
 | check TypeScript errors (file:line:column), scenes, ids and asset references | `vibe check` (`--no-types` skips the typecheck) |
