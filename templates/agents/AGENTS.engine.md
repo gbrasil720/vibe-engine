@@ -36,7 +36,7 @@ This project is a game built with **vibe-engine**: TypeScript, code-first, headl
 | `*.map.ts` | `export default defineMap('level-1', { legend, rows })`: a level as text | automatically |
 | `*.shader.ts` | `export default defineShader('id', { fragment, uniforms })`: GLSL ES 3.0 for sprites, post effects or 3D surfaces | automatically |
 | `*.input.ts` | `defineInput({ action: { type, keyboard, gamepad } })` | `vibe.config.ts` |
-| `*.test.ts` | `gameTest`, `test`, `netTest`, `perfTest` | `vibe test` |
+| `*.test.ts` | `gameTest`, `test` | `vibe test` |
 | no suffix | plain TypeScript: pure logic and helpers (no state of their own) | by import |
 
 Every `define*` takes **the id as the first argument**, and ids must be unique. Keep one thing per file. A new thing means a new file with the right suffix, plus adding it to the scene if it's a system or listener.
@@ -101,6 +101,18 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 ### Workflow: test first, prove with state
 
 1. Write or adjust a test in `tests/` that describes the behavior. Run it and see it fail.
+
+   ```ts
+   import { gameTest } from '@vibe-engine/cli/test';
+   gameTest('jump lands', async ({ game }) => {
+     await game.start({ scene: 'level-1', seed: 1 }); // paused at tick 0
+     game.input.press('jump');                         // also: set, hold(action, value, { frames } | { until, maxFrames })
+     game.step(10);                                    // also: until(() => ..., { maxFrames })
+     assert.equal(game.events(PlayerJumped).length, 1); // game.entity(id), game.world
+   });
+   ```
+
+   A failure prints the tick, scene, seed, last inputs and last events.
 2. Implement the smallest change.
 3. Run `vibe check` and `vibe test`, then report the `runId` as evidence.
 4. Prove behavior with state and events (`vibe session inspect`, `vibe session events`, asserts). Screenshots add to that, but never replace it.
@@ -115,7 +127,7 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | run once without a screen | `vibe run --headless --scene <id> --frames N [--inputs file]` |
 | drive a live session | `vibe session start --scene <id> --seed 1 --headless` → `step <s> N`, `input <s> jump --press`, `pause`, `stop` |
 | inspect state | `vibe session inspect <s> <entity> [--components A,B]`, `vibe session query <s> ...`, `vibe session events <s> --since N` |
-| test | `vibe test [filter] [--render] [--net] [--perf]` |
+| test | `vibe test [filter] [--name <regex>]` |
 | see the screen | `vibe session screenshot <s>` (needs a renderer) |
 | replay a run | `vibe replay <runId>` |
 | check scenes, ids and asset references | `vibe check` |
