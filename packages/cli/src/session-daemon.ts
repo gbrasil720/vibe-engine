@@ -9,16 +9,20 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { CliError } from './registry.ts';
-import { PROTOCOL_VERSION, createSessionHost, sessionsDir, type SessionFile, type SessionOptions } from './session-host.ts';
+import { PROTOCOL_VERSION, createSessionHost, sessionsDir, type SessionFile, type SessionHost, type SessionOptions } from './session-host.ts';
+import { startBudget, type Limits } from './limits.ts';
 
 const MAX_BODY = 1 << 20;
 
-const opts = JSON.parse(process.argv[2]!) as SessionOptions & { idleMinutes: number };
+const opts = JSON.parse(process.argv[2]!) as SessionOptions & { idleMinutes: number; limits: Limits };
 const ipc = (m: object) => process.send?.(m);
 
-let host;
+// Limites da sessão (#43): o step que estoura responde `limit-exceeded`; parada ou rodando em
+// tempo real, a checagem a cada segundo pega. Nos dois casos a sessão grava o run e fecha.
+const budget = startBudget(opts.limits, opts.root, 'session');
+let host: SessionHost;
 try {
-  host = await createSessionHost(opts);
+  host = await createSessionHost({ ...opts, check: (frame) => budget.check(frame) });
 } catch (err) {
   const e = err instanceof CliError ? err : new CliError('internal', (err as Error).message);
   ipc({ error: e.toJSON().error });
@@ -33,6 +37,7 @@ const touch = () => {
   idle = setTimeout(() => shutdown(), opts.idleMinutes * 60_000);
 };
 const shutdown = () => {
+  budget.stop();
   host.close();
   rmSync(file, { force: true });
   rmSync(file.replace(/\.json$/, '.log'), { force: true }); // fechou limpo: o log só fica quando o processo morre
@@ -80,10 +85,27 @@ const server = createServer((req, res) => {
       reply(200, { requestId, ok: true, result: await host.call(msg.method, (msg.payload ?? {}) as Record<string, unknown>) });
     } catch (err) {
       const e = err instanceof CliError ? err : new CliError('internal', (err as Error).message);
+      if (e.code === 'limit-exceeded') return closeOnLimit(e, (fields) => reply(200, { requestId, ok: false, error: { ...e.toJSON().error, ...fields } }));
       reply(200, { requestId, ok: false, error: e.toJSON().error });
     }
   });
 });
+
+/** Grava o que aconteceu como run (evidência parcial) e fecha a sessão. */
+async function closeOnLimit(e: CliError, answer?: (fields: { detail: object }) => void) {
+  clearInterval(watch);
+  const saved = (await host.call('save', { error: e.message }).catch(() => ({}))) as { runId?: string; artifacts?: string };
+  answer?.({ detail: { ...(e.fields.detail as object), runId: saved.runId, artifacts: saved.artifacts, closed: true } });
+  setImmediate(shutdown);
+}
+
+const watch = setInterval(() => {
+  try {
+    budget.check();
+  } catch (err) {
+    void closeOnLimit(err as CliError);
+  }
+}, 1000);
 
 let port = 0;
 server.listen(0, '127.0.0.1', () => {

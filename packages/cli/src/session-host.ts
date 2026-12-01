@@ -37,6 +37,8 @@ export interface SessionOptions {
   scene?: string;
   seed?: number;
   saveDir?: string;
+  /** Chamado depois de cada tick; lança `limit-exceeded` quando o limite da sessão acaba (#43). */
+  check?: (frame: number) => void;
 }
 
 export interface SessionEvent {
@@ -97,6 +99,13 @@ export async function createSessionHost(opts: SessionOptions): Promise<SessionHo
       }
       for (const e of world.observe({ entityIds: [], sinceFrame: from }).events) log.push({ frame: e.frame, name: e.name, payload: e.payload });
       rec?.afterStep();
+      try {
+        opts.check?.(world.frame);
+      } catch (err) {
+        revision++;
+        lastError = { frame: world.frame, message: (err as Error).message };
+        throw err;
+      }
     }
     if (log.length > EVENT_LOG_MAX) log.splice(0, log.length - EVENT_LOG_MAX);
     revision++;
@@ -197,7 +206,8 @@ export async function createSessionHost(opts: SessionOptions): Promise<SessionHo
       const found = log.filter((e) => e.frame >= since && match(e.name));
       return { ...head(), total: found.length, oldest: log[0]?.frame ?? null, events: found.slice(-limit) };
     },
-    save() {
+    save(p) {
+      if (typeof p.error === 'string') lastError = { frame: world.frame, message: p.error };
       const runId = `r_${randomUUID().slice(0, 8)}`;
       const artifacts = writeRun(opts.root, { runId, kind: 'session', project: project.config.name ?? '', scene, seed, frames: world.frame, hash: world.hash(), status: lastError ? 'error' : 'passed', ...(lastError && { error: lastError }), ...(opts.saveDir ? { saveDir: opts.saveDir } : {}) }, { recorder: rec!, world, inputs: world.input.recorded() });
       return { ...head(), runId, artifacts };

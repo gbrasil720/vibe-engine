@@ -9,7 +9,8 @@ import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { CliError, defineCommand, type Capability, type CommandSpec, type FlagSpec, type FlagValues, type PositionalSpec } from './registry.ts';
-import { CONFIG_FILE, PROJECT_ERRORS } from './project.ts';
+import { CONFIG_FILE, PROJECT_ERRORS, loadConfig } from './project.ts';
+import { LIMIT_ERRORS, limitFlags, resolveLimits } from './limits.ts';
 import { PROTOCOL_VERSION, sessionsDir, type SessionFile } from './session-host.ts';
 
 const SESSION_ERRORS: Record<string, string> = {
@@ -51,7 +52,7 @@ function findSession(root: string, id: string | undefined): SessionFile {
     return s;
   }
   if (open.length === 1) return open[0]!;
-  throw new CliError('session-not-found', open.length ? `${open.length} sessions are open: pass --session` : 'no session is open in this project', { detail: { open: ids }, hint: open.length ? `--session ${ids[0]}` : 'vibe session start [--scene <id>] [--seed <n>]' });
+  throw new CliError('session-not-found', open.length ? `${open.length} sessions are open: pass --session` : 'no session is open in this project', { detail: { open: ids }, hint: open.length ? `--session ${ids[0]}` : 'vibe session start [--scene <id>] [--seed <n>] (a session closed by a limit is in .vibe/policy.ndjson)' });
 }
 
 export async function callSession(s: SessionFile, method: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
@@ -118,10 +119,12 @@ const start = defineCommand<Record<string, unknown>>({
     seed: { type: 'number', default: 1, doc: 'session seed' },
     'save-dir': { type: 'string', writes: true, doc: 'read and write saves as files in this folder (default: in memory)' },
     idle: { type: 'number', default: 30, doc: 'minutes without commands before the session closes itself' },
+    ...limitFlags('session'),
   },
   output: { ...STATUS, log: 'file with the session process output (console.log of the game)' },
   errors: { ...PROJECT_ERRORS, ...SESSION_ERRORS, 'scene-not-found': 'the scene id is not registered', 'world-error': 'the scene setup threw; source points at the game file' },
   async run({ flags, io }) {
+    const limits = resolveLimits('session', flags, await loadConfig(io.cwd), io.agent);
     if (!existsSync(join(io.cwd, CONFIG_FILE))) throw new CliError('config-missing', `no ${CONFIG_FILE} in ${io.cwd}`, { hint: 'run vibe session start in the project folder' });
     const seed = flags.seed as number;
     const idle = flags.idle as number;
@@ -134,7 +137,7 @@ const start = defineCommand<Record<string, unknown>>({
     const log = openSync(logFile, 'w');
     const here = fileURLToPath(import.meta.url);
     const daemon = resolve(here, '..', `session-daemon${extname(here)}`);
-    const opts = { id, root: io.cwd, seed, idleMinutes: idle, ...(flags.scene !== undefined && { scene: flags.scene }), ...(flags['save-dir'] !== undefined && { saveDir: flags['save-dir'] }) };
+    const opts = { id, root: io.cwd, seed, idleMinutes: idle, limits, ...(flags.scene !== undefined && { scene: flags.scene }), ...(flags['save-dir'] !== undefined && { saveDir: flags['save-dir'] }) };
     const child = spawn(process.execPath, [daemon, JSON.stringify(opts)], { cwd: io.cwd, detached: true, stdio: ['ignore', log, log, 'ipc'] });
     const msg = await new Promise<{ ready?: SessionFile; error?: { code: string; message: string } }>((ok) => {
       const timer = setTimeout(() => ok({ error: { code: 'session-unreachable', message: 'the session did not start in 60 s' } }), 60_000);
@@ -193,7 +196,7 @@ export const SESSION_COMMANDS: CommandSpec<any>[] = [
     positionals: [{ name: 'frames', doc: 'ticks to advance (default 1)' }],
     mutating: true,
     output: { ...STATUS, stepped: 'ticks advanced', events: 'count of each event name emitted in these ticks' },
-    errors: { 'session-running': 'the session is resumed; pause it first', 'session-revision-stale': 'the session changed since --revision', 'world-error': 'a system threw; source points at the game file' },
+    errors: { 'session-running': 'the session is resumed; pause it first', 'session-revision-stale': 'the session changed since --revision', 'world-error': 'a system threw; source points at the game file', ...LIMIT_ERRORS },
     payload: (_f, [frames]) => ({ frames: frames === undefined ? 1 : Number(frames) }),
     human: (o) => `${statusLine(o)}\nevents: ${Object.entries(o.events as Record<string, number>).map(([n, c]) => `${n} ${c}`).join(', ') || 'none'}`,
   }),
