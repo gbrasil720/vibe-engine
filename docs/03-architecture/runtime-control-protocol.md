@@ -1,25 +1,25 @@
 # RFC-003 — Runtime Control Protocol & Test Harness
 
-**Status:** PROPOSTO. Contrato transport-agnostic para operar mundos locais/servidores, tanto por CLI quanto MCP/preview; decidir na implementação se stdio, IPC ou WebSocket loopback autenticado são preferíveis por cenário.
+**Status:** ACEITO em parte (2026-12-01, #4). **Implementado e descrito aqui:** envelope da CLI (`vibe.cli/1`) e códigos de erro fechados por comando; transporte da sessão (HTTP em loopback com token); semântica de `step(N)`; input, `query`/`inspect`/`events`/`state`; test harness (`gameTest`, `vibe test`); artefatos, replay e screenshot. **Continua PROPOSTO** (marcado em cada seção): `events.subscribe` em stream, `trace.start/stop`, `runtime.metrics`, `session screenshot`, capability handshake, cancelamento e rate limit, `vibe dev` hospedando sessão e o adaptador MCP (#41).
 
 ## Operações mínimas
 
-| Método | Payload | Resposta |
-|---|---|---|
-| `session.start` | project, target, scene, seed, mode | sessionId, capabilities, version |
-| `session.pause/resume/stop` | sessionId | ack/status |
-| `session.step` | sessionId, frames | newFrame, simTimeMs |
-| `session.reset` | sessionId, seed? | frame=0, metadata |
-| `scene.load` | sessionId, sceneId | scene metadata, entity count |
-| `entity.query` | filter, limit/cursor | stable entity IDs |
-| `entity.inspect` | entityId, components[] | typed state snapshot |
-| `events.subscribe` | categories, sinceTick | event channel |
-| `input.send` | player, action, value, atFrame | accepted/rejected |
-| `input.schedule` | sequence of controls | inputSequenceId |
-| `render.capture` | camera, size, format | artifact ID |
-| `trace.start/stop` | sessionId, filters | trace ID/summary |
-| `runtime.metrics` | window, filters | CPU, tick, render, net stats |
-| `replay.run` | trace ID, seed, target | differences/assert results |
+| Método | Payload | Resposta | Hoje |
+|---|---|---|---|
+| `session.start` | project, target, scene, seed, mode | sessionId, capabilities, version | `vibe session start [--scene] [--seed] [--save-dir] [--idle]` → `status` + `log`; sem `capabilities`/`version` (PROPOSTO) |
+| `session.pause/resume/stop` | sessionId | ack/status | `vibe session pause/resume/stop` |
+| `session.step` | sessionId, frames | newFrame, simTimeMs | `vibe session step [N]` (ver "Semântica de `step(N)`") |
+| `session.reset` | sessionId, seed? | frame=0, metadata | `vibe session reset [--seed] [--scene]` |
+| `scene.load` | sessionId, sceneId | scene metadata, entity count | é `reset --scene` |
+| `entity.query` | filter, limit/cursor | stable entity IDs | `vibe session query --with --limit --cursor` |
+| `entity.inspect` | entityId, components[] | typed state snapshot | `vibe session inspect <id> [--components]` |
+| `events.subscribe` | categories, sinceTick | event channel | PROPOSTO; hoje consulta: `vibe session events --since --filter` |
+| `input.send` | player, action, value, atFrame | accepted/rejected | `vibe session input <ação> <valor> [--at] [--player] [--press] [--frames]` |
+| `input.schedule` | sequence of controls | inputSequenceId | `vibe session input --file` (sem id de sequência) |
+| `render.capture` | camera, size, format | artifact ID | `vibe screenshot` (fora da sessão); `session screenshot` PROPOSTO |
+| `trace.start/stop` | sessionId, filters | trace ID/summary | PROPOSTO; hoje `vibe session save` grava o run com `trace.json` |
+| `runtime.metrics` | window, filters | CPU, tick, render, net stats | PROPOSTO |
+| `replay.run` | trace ID, seed, target | differences/assert results | `vibe replay <runId>` |
 
 ## Envelope e versionamento
 
@@ -165,9 +165,9 @@ gameTest('player jumps and lands', async ({ game }) => {
 
 **Implementado (#36):** `gameTest` vem de `@vibe-engine/cli/test` (não `@vibe-engine/engine/test`), roda sobre `node:test` e usa `node:assert` (sem `expect` próprio). `game` tem `start`, `step`, `until`, `input.set/press/hold`, `entity`, `events` e `world`; os métodos são síncronos, exceto `start`. A falha leva tick, cena, seed, últimos inputs e eventos. `vibe test [filtro] [--name regex]` roda `tests/**/*.test.ts` (um processo por arquivo) e devolve cada teste em `--json`; falha sai com `tests-failed`. `--render`, `--net` e `--perf` ainda não existem.
 
-**Implementado (#31, #32, #33, #34):** `vibe session start` sobe um processo separado do terminal com o World do projeto parado no tick 0. Ele escuta só em `127.0.0.1` (porta livre), exige `Authorization: Bearer <token>` e confere o `Host` (contra DNS rebinding). Porta, pid e token ficam em `.vibe/sessions/<id>.json` (modo 600). O envelope é o desta RFC (`protocolVersion: 1`, `requestId`, `method`, `payload` → `ok`/`result`/`error` com `code`, `message`, `hint`, `source`), corpo de no máximo 1 MiB. Comandos: `start`, `list`, `status`, `step [N]`, `pause`, `resume` (tempo real; erro pausa), `reset [--seed] [--scene]`, `input` (valor agendado por tick, `--press`, `--frames` segura e solta, `--at`, `--file` no formato de `world.input.recorded()`), `query --with A,B` (página com cursor, ordem de spawn), `inspect <entidade>`, `events --since --filter 'physics.*'` (log da sessão com os últimos 5000 eventos, incluindo contatos de física), `state` (cena, estados, resources, últimos inputs) e `stop`. Toda resposta traz `frame` e `revision`; `--revision` antiga em comando que muda o estado falha com `session-revision-stale`. A mesma sequência de inputs dá o mesmo hash do `vibe run --inputs`. Sem chamadas por `--idle` minutos (padrão 30), a sessão fecha sozinha; `stop` encerra o processo e apaga o arquivo.
+**Implementado (#31, #32, #33, #34):** `vibe session start` sobe a sessão (ver "Transporte"); `step`, `pause`, `resume`, `reset`, `input` (valor agendado por tick, `--press`, `--frames` segura e solta, `--at`, `--file` no formato de `world.input.recorded()`), `query`, `inspect`, `events`, `state`, `save` e `stop`. Toda resposta traz `frame` e `revision`; `--revision` antiga em comando que muda o estado (`step`, `resume`, `reset`, `input`) falha com `session-revision-stale`. A mesma sequência de inputs dá o mesmo hash do `vibe run --inputs`.
 
-Diferenças do ADR-0009: o id da sessão é `--session <id>` (opcional quando só há uma aberta), não posicional; não há `scene.load` separado (é `reset --scene`); `vibe dev` ainda não hospeda sessão; `screenshot` (#38), trace/replay (#37), `run.json` (#39) e métricas ainda não.
+Diferenças do ADR-0009: o id da sessão é `--session <id>` (opcional quando só há uma aberta), não posicional; o arquivo é `.vibe/sessions/<id>.json`, não `.vibe/session`; não há `scene.load` separado (é `reset --scene`); `vibe dev` ainda não hospeda sessão; `vibe session screenshot` e métricas ainda não (screenshot, replay e `run.json` existem fora da sessão: #37, #38, #39).
 
 ## Test artifacts
 
@@ -181,4 +181,11 @@ Diferenças do ADR-0009: o id da sessão é `--session <id>` (opcional quando s�
 
 ## Critérios de aceite
 
-Teste com mesma seed/input reproduz snapshots equivalentes conforme contrato; diferença com alteração de mecânica produz falha específica. CLI e MCP devolvem o mesmo estado; protocolo não permite acesso a arquivos fora de escopo; `step(60)` avança exatamente 60 fixed ticks em sessão pausada; artifacts acessíveis para revisão; screenshot só requerido quando existe backend gráfico.
+- [x] Mesma seed e inputs reproduzem o mesmo hash por tick; mudança de mecânica dá `replay-diverged` com o primeiro tick e o campo diferentes (`replay.test.ts`).
+- [x] `step(60)` avança exatamente 60 fixed ticks em sessão pausada (`session.test.ts`).
+- [x] Envelope e códigos de erro definidos e testados (`cli.test.ts`, `session.test.ts`).
+- [x] Transporte decidido com justificativa (loopback autenticado, seção "Transporte").
+- [x] Artefatos acessíveis para revisão (`.vibe/runs/<runId>/`, `vibe runs`).
+- [x] Screenshot só exigido quando há backend gráfico (`vibe screenshot`; os testes headless não precisam).
+- [ ] CLI e MCP devolvem o mesmo estado (PROPOSTO, depende do adaptador #41).
+- [ ] Protocolo não acessa arquivos fora do escopo: nenhum método recebe caminho, mas `--save-dir` ainda não é confinado ao projeto (ver "Transporte").
