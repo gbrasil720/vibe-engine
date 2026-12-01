@@ -4,6 +4,7 @@
  * som, UI e saves. Quem gera a chamada é o plugin da CLI, a partir da descoberta;
  * o jogo não precisa de `main.ts`.
  */
+import { fitToWindow } from './fit.ts';
 import { World, type AssetKind, type InputDef, type PhysicsStep, type SceneDef, type SpriteSheetMeta, type VibeConfig } from '@vibe-engine/core';
 import { startGame, type RunningGame, type WebRenderer } from './index.ts';
 import { createAudioPlayer } from './audio.ts';
@@ -24,6 +25,8 @@ export interface BootOptions {
   physics?: (config: VibeConfig) => Promise<PhysicsStep>;
   renderer: (opts: { parent: HTMLElement; width: number; height: number; background?: string; pixelPerfect: boolean; images: Record<string, string>; models: Record<string, string>; meta: Record<string, SpriteSheetMeta> }) => Promise<WebRenderer>;
   parent?: HTMLElement;
+  /** Escala o contêiner para caber na janela (padrão true; a página gerada pelo `vibe dev`/`build` conta com isso). */
+  fit?: boolean;
   seed?: number;
   /** Multiplayer: conecta e devolve o passo do relógio fixo (`client.tick`). Sem isto, o jogo roda local. */
   connect?: (world: World) => Promise<() => void>;
@@ -42,6 +45,7 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
   await world.start(start);
 
   const { width = 960, height = 540, background } = config.render ?? {};
+  if (o.fit !== false) fitToWindow(parent, width, height, config.render?.scale === 'integer');
   const renderer = await o.renderer({ parent, width, height, ...(background ? { background } : {}), pixelPerfect: config.render?.scale === 'integer', images: o.images, models: o.models, meta: o.meta });
   const { volumes, ...spatial } = config.audio ?? {};
   const audio = createAudioPlayer({ assets: o.sounds, ...(volumes ? { volumes } : {}), spatial });
