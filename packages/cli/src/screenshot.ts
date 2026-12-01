@@ -84,7 +84,7 @@ export const screenshot = defineCommand<ScreenshotOutput>({
     let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
     try {
       await server.listen();
-      const port = (server.httpServer?.address() as { port: number }).port;
+      const port = (server.httpServer!.address() as { port: number }).port;
       try {
         browser = await chromium.launch();
       } catch (err) {
