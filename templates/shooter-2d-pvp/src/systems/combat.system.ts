@@ -1,29 +1,11 @@
-import { defineSystem, type EntityRef, type World } from '@vibe-engine/core';
+import { defineSystem } from '@vibe-engine/core';
 import { RigidBody2D, Sprite, Tilemap, Transform2D, TriggerEnter, pairWith } from '@vibe-engine/2d';
 import { Fighter } from '../components/fighter.component.ts';
 import { Arena, Bullet } from '../components/gun.component.ts';
-import { BulletImpact, FighterHit, FighterKilled, FighterRespawned, MatchOver } from '../events/combat.events.ts';
+import { BulletImpact, FighterRespawned, MatchOver } from '../events/combat.events.ts';
+import { hurt, kill } from '../rules/damage.ts';
 
 const SPAWN_SHIELD = 90;
-
-function kill(world: World, e: EntityRef, by: string, emit: (ev: typeof FighterKilled, p: typeof FighterKilled.Payload) => void) {
-  const f = e.write(Fighter);
-  const arena = world.entity('arena').read(Arena);
-  const at = e.read(Transform2D);
-  emit(FighterKilled, { fighter: e.id, by, x: at.x, y: at.y });
-  f.hp = 0;
-  f.deaths++;
-  f.respawn = arena.respawnTicks;
-  if (by && world.exists(`fighter-${by}`) && by !== f.owner) world.entity(`fighter-${by}`).write(Fighter).kills++;
-  // Morto: fora do mapa, sem gravidade, invisível (as balas o ignoram pelo `respawn`).
-  const t = e.write(Transform2D);
-  t.x = f.spawn.x;
-  t.y = -200;
-  const body = e.write(RigidBody2D);
-  body.velocity = { x: 0, y: 0 };
-  body.gravityScale = 0;
-  e.write(Sprite).alpha = 0;
-}
 
 /** Bala × lutador (dano, knockback, morte, placar) e bala × cenário. Autoritativo no servidor; o cliente prevê e é corrigido. */
 export const Combat = defineSystem('combat.hits', {
@@ -43,18 +25,10 @@ export const Combat = defineSystem('combat.hits', {
         continue;
       }
       if (!target.has(Fighter)) continue;
-      const f = target.write(Fighter);
+      const f = target.read(Fighter);
       if (f.owner === b.owner || f.respawn > 0) continue; // a própria bala e quem já morreu
+      hurt(world, target, b.owner, b.damage, bullet.read(RigidBody2D).velocity.x, emit);
       world.despawn(bullet.id);
-      if (f.invulnerable > 0) continue;
-      f.hp = Math.max(0, f.hp - b.damage);
-      f.lastHitBy = b.owner;
-      const v = bullet.read(RigidBody2D).velocity;
-      const body = target.write(RigidBody2D);
-      body.velocity = { x: Math.sign(v.x) * 160, y: -140 };
-      f.stun = 8;
-      emit(FighterHit, { fighter: target.id, by: b.owner, hpLeft: f.hp });
-      if (f.hp === 0) kill(world, target, b.owner, emit);
     }
   },
 });

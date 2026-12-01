@@ -23,7 +23,8 @@ export interface VibeConfig {
    * Multiplayer (RFC-004): com isto, `vibe dev` sobe o servidor do jogo junto e o
    * browser vira cliente (predição + reconciliação). `vibe serve` roda o servidor.
    */
-  net?: { port?: number; url?: string; snapshotEvery?: number; maxPlayers?: number };
+  /** `lagCompensation`: ajuste da lag compensation das consultas com `by` (ver NetServerOptions); `false` desliga. */
+  net?: { port?: number; url?: string; snapshotEvery?: number; maxPlayers?: number; lagCompensation?: { maxTicks?: number; tolerance?: { px?: number; m?: number } } | false };
   /** Tema da UI: fonte, cor e estilos nomeados com estados (`ui.styles.button`, `UiStyle({ use })`). */
   ui?: UiTheme;
   /** Capabilities do agente (ainda não aplicadas pela CLI). */
@@ -42,7 +43,12 @@ export function defineConfig(config: VibeConfig): VibeConfig {
   if (config.input !== undefined && !String(config.input).endsWith('.input.ts')) fail(`input: expected a path to a *.input.ts file, got ${JSON.stringify(config.input)}`);
   const g = config.physics ? config.physics.gravity : undefined;
   if (g !== undefined && (!Array.isArray(g) || g.length !== (config.dimension === '2d' ? 2 : 3) || !g.every(Number.isFinite))) fail(`physics.gravity: expected [${config.dimension === '2d' ? 'x, y' : 'x, y, z'}], got ${JSON.stringify(g)}`);
-  if (config.net !== undefined && (typeof config.net !== 'object' || (config.net.port !== undefined && !Number.isInteger(config.net.port)))) fail(`net: expected { port?, url?, snapshotEvery?, maxPlayers? }, got ${JSON.stringify(config.net)}`);
+  if (config.net !== undefined && (typeof config.net !== 'object' || (config.net.port !== undefined && !Number.isInteger(config.net.port)))) fail(`net: expected { port?, url?, snapshotEvery?, maxPlayers?, lagCompensation? }, got ${JSON.stringify(config.net)}`);
+  const lag = config.net?.lagCompensation;
+  if (lag !== undefined && lag !== false && (typeof lag !== 'object' || lag === null
+    || (lag.maxTicks !== undefined && !(Number.isInteger(lag.maxTicks) && lag.maxTicks >= 0))
+    || (lag.tolerance !== undefined && (typeof lag.tolerance !== 'object' || [lag.tolerance.px, lag.tolerance.m].some((v) => v !== undefined && !(typeof v === 'number' && v >= 0))))))
+    fail(`net.lagCompensation: expected false or { maxTicks?: integer ≥ 0, tolerance?: { px?: number ≥ 0, m?: number ≥ 0 } }, got ${JSON.stringify(lag)}`);
   const ui = config.ui === undefined ? null : uiThemeProblem(config.ui);
   if (ui) fail(`ui: ${ui}`);
   return config;

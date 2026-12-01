@@ -4,8 +4,9 @@
  * o servidor chega nesse tick. A cada `snapshotEvery` ticks, todos recebem o
  * estado oficial. Não importa transporte: recebe `Link`s.
  */
-import type { InputValue, NetState, World } from '@vibe-engine/core';
+import type { HitClaim, InputValue, NetState, Vec3, World } from '@vibe-engine/core';
 import { diffState, type NetDelta } from './delta.ts';
+import { positions, type Position } from './positions.ts';
 
 /** Quantos ticks de snapshots o servidor guarda como base de diferença (~2 s a 60 Hz). */
 const HISTORY_TICKS = 120;
@@ -22,12 +23,45 @@ export interface NetServerOptions {
   reconnectGraceTicks?: number;
   /** O cliente pediu para sair da sala: a conexão volta para quem a deu (o lobby). */
   onRelease?: (link: Link) => void;
+  /**
+   * Lag compensation das consultas com `by` (`raycast`/`overlap` do 2d/3d): o servidor refaz a
+   * consulta com os alvos onde o jogador os viu, se essa posição estiver a até `tolerance` do
+   * caminho real do alvo entre o snapshot que o jogador tinha e o tick do input, e não mais
+   * velho que `maxTicks`. Padrão: 30 ticks (0,5 s a 60 Hz), 32 px / 1 m. `false` desliga.
+   */
+  lagCompensation?: { maxTicks?: number; tolerance?: { px?: number; m?: number } } | false;
+}
+
+/** Limites do que o servidor aceita de um cliente por tick (entrada não confiável). */
+const MAX_HIT_QUERIES = 16;
+const MAX_HITS_PER_QUERY = 32;
+const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+function validHits(v: unknown): v is HitClaim[][] {
+  return Array.isArray(v) && v.length <= MAX_HIT_QUERIES && v.every((q) => Array.isArray(q) && q.length <= MAX_HITS_PER_QUERY
+    && q.every((h) => h && typeof h.entity === 'string' && h.at && finite(h.at.x) && finite(h.at.y) && finite(h.at.z)));
+}
+
+/** Menor distância de `p` à linha que passa pelas posições, em ordem. */
+function distanceToPath(p: Vec3, path: Position[]): number {
+  let best = Infinity;
+  for (let i = 0; i < path.length; i++) {
+    const a = path[i]!, b = path[i + 1] ?? a;
+    const ab = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+    const l2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - (a.x + ab.x * t), p.y - (a.y + ab.y * t), p.z - (a.z + ab.z * t)));
+  }
+  return best;
 }
 
 interface Connection {
   link: Link;
   player: string | null;
-  queue: Array<{ tick: number; values: Record<string, InputValue> }>;
+  queue: Array<{ tick: number; values: Record<string, InputValue>; snap: number; hits?: HitClaim[][] }>;
+  /** Acertos que o jogador viu nos inputs aplicados neste tick (consumidos em ordem pelas consultas com `by`). */
+  claims: HitClaim[][];
+  /** Janela do que ele via: do snapshot que tinha até o tick do input. */
+  view: { from: number; to: number };
   ack: number;
   latest: number;
   /** Último snapshot que o cliente confirmou ter inteiro. */
@@ -42,14 +76,36 @@ export interface NetServer {
   readonly players: string[];
   /** Os que caíram e estão no tempo de tolerância. */
   readonly away: string[];
-  /** `full` / `deltas`: snapshots mandados inteiros ou por diferença. */
-  readonly stats: { lateInputs: number; snapshots: number; full: number; deltas: number };
+  /** `full` / `deltas`: snapshots mandados inteiros ou por diferença. `hitsAccepted`/`hitsRejected`: posições vistas pelos jogadores que a lag compensation aceitou ou recusou. */
+  readonly stats: { lateInputs: number; snapshots: number; full: number; deltas: number; hitsAccepted: number; hitsRejected: number };
 }
 
 export function createNetServer(world: World, opts: NetServerOptions = {}): NetServer {
   const every = opts.snapshotEvery ?? 3;
   const conns: Connection[] = [];
-  const stats = { lateInputs: 0, snapshots: 0, full: 0, deltas: 0 };
+  const stats = { lateInputs: 0, snapshots: 0, full: 0, deltas: 0, hitsAccepted: 0, hitsRejected: 0 };
+  const lag = opts.lagCompensation === false ? null : { maxTicks: opts.lagCompensation?.maxTicks ?? 30, px: opts.lagCompensation?.tolerance?.px ?? 32, m: opts.lagCompensation?.tolerance?.m ?? 1 };
+  const trail = new Map<number, Map<string, Position>>(); // tick → posições (o caminho real de cada alvo)
+  if (lag) {
+    trail.set(world.frame, positions(world));
+    world.hitAuthority = {
+      resolve(w, by, query) {
+        const c = conns.find((x) => x.player === by);
+        const claim = c?.claims.shift();
+        if (!c || !claim) return query(new Map());
+        const overrides = new Map<string, Vec3>();
+        const from = Math.max(c.view.from - 1, w.frame - lag.maxTicks);
+        const to = Math.min(c.view.to + 1, w.frame);
+        for (const h of claim) {
+          const path: Position[] = [];
+          for (let f = from; f <= to; f++) { const p = trail.get(f)?.get(h.entity); if (p) path.push(p); }
+          if (path.length && distanceToPath(h.at, path) <= (path[0]!.m ? lag.m : lag.px)) { overrides.set(h.entity, h.at); stats.hitsAccepted++; }
+          else stats.hitsRejected++;
+        }
+        return query(overrides);
+      },
+    };
+  }
   const history = new Map<number, NetState>();
   let next = 1;
   let lastSnapshot = 0;
@@ -104,7 +160,7 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
         opts.onRelease?.(rest.length ? prefixed(c.link, rest) : c.link);
         return;
       } else if (m.t === 'input' && c.player && Number.isInteger(m.tick)) {
-        c.queue.push({ tick: m.tick, values: m.values });
+        c.queue.push({ tick: m.tick, values: m.values, snap: typeof m.snap === 'number' ? m.snap : -1, ...(validHits(m.hits) ? { hits: m.hits } : {}) });
         if (typeof m.snap === 'number') c.snap = m.snap;
         c.latest = Math.max(c.latest, m.tick);
       }
@@ -125,11 +181,14 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
       } catch { /* ação desconhecida ou valor inválido: ignora a ação, não derruba a sala */ }
     }
     c.ack = Math.max(c.ack, due.at(-1)!.tick);
+    c.claims = due.flatMap((q) => q.hits ?? []);
+    const snaps = due.map((q) => q.snap).filter((x) => x >= 0);
+    c.view = { from: snaps.length ? Math.min(...snaps) : due.at(-1)!.tick, to: due.at(-1)!.tick };
   }
 
   return {
     connect(link) {
-      conns.push({ link, player: null, queue: [], ack: -1, latest: -1, snap: -1 });
+      conns.push({ link, player: null, queue: [], ack: -1, latest: -1, snap: -1, claims: [], view: { from: 0, to: 0 } });
     },
     tick() {
       for (const c of [...conns]) {
@@ -148,6 +207,11 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
       for (const [p, until] of [...away]) if (world.frame >= until) { away.delete(p); tokens.delete(p); world.inject(NetPlayerLeft, { player: p }); }
       for (const c of conns) if (c.player) apply(c);
       world.step(1);
+      for (const c of conns) c.claims = []; // o que não foi usado neste tick não vale para o próximo
+      if (lag) {
+        trail.set(world.frame, positions(world));
+        for (const f of trail.keys()) if (f < world.frame - lag.maxTicks - 2) trail.delete(f);
+      }
       if (world.frame % every === 0) {
         const state = world.netState();
         // Eventos do intervalo (menos os internos da física e dos resources): o cliente toca o som do tiro dos outros.

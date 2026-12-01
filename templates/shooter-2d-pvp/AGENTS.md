@@ -84,6 +84,7 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 - UI elements are entities (`UiAnchor`, `UiStack`, `UiText`, `UiButton`, `UiImage`, `UiFocus`); children are `panel/name` from a prefab with `children`. Handle clicks by id: `reads: [UiClicked]` and `switch (entity)`. In tests: `world.ui.click('menu/play')`, `world.ui.navigate('next')`, `world.ui.confirm()`, `world.ui.focused()`, then `step`.
 - UI look lives in `vibe.config.ts` → `ui: { font, color, styles }`: named styles with `hover`/`pressed`/`focused`/`disabled` variants. Buttons use `button` and texts use `text` automatically; apply others with `UiStyle({ use: 'panel title' })`. For 9-slice skins, set `skin: 'ui/button'` and put `{ "slice": 3 }` in `assets/ui/button.meta.json`. Fonts go in `assets/fonts/*.woff2|ttf`, referenced by id (`font: 'fonts/pixel'`). The style is visual only; test the state, not the look.
 - **Showing a value** (HUD, labels): derive it from state every tick (a system in `update`, or `bindText`). It can never go stale, whatever changed the state.
+- **Instant hits** (hitscan gun, knife, punch, explosion, line of sight): `raycast(world, { from, dir, range, by, ignore, filter })` and `overlap(world, { at, radius, dir?, angle?, by })` from `@vibe-engine/2d` (`raycast3D`/`overlap3D` in 3D). They read components, so call them inside a system. Pass `by: playerId` when a player's action does it: in multiplayer the server then accepts what that player saw on screen, within limits (lag compensation; `net.lagCompensation` in `vibe.config.ts`, `false` turns it off). Leave `by` out for things nobody aims (explosions, AI sight).
 - **Reacting to something that happened** (sound, shake, particles, a "+1" popup): emit an event and handle it in a listener.
 
 ### Hard rules (the engine and `vibe check` enforce them)
@@ -137,14 +138,15 @@ The full reference ships **with the installed engine version**, in `node_modules
 <!-- vibe-engine:end -->
 ## This project
 
-Online PvP in one arena: up to 4 players run, jump and shoot where the mouse points. Each hit takes 1 of 5 hp with knockback; at 0 the player dies, the shooter scores a kill, and the dead player respawns after 2 s with a short shield. Falling off the map also kills (credit to the last hitter).
+Online PvP in one arena: up to 4 players run, jump and shoot where the mouse points. Q swaps the pistol (bullets) for the rifle (instant shot, 2 damage, slower), and K or the right mouse button swings a knife (short arc, 2 damage). A bullet takes 1 of 5 hp; every hit knocks back; at 0 the player dies, the shooter scores a kill, and the dead player respawns after 2 s with a short shield. Falling off the map also kills (credit to the last hitter).
 
 **How multiplayer works here.** The server is authoritative: it runs this same game headless (`vibe serve`; `vibe dev` starts it next to the browser preview and restarts it when code changes). Each browser tab is a client: it sends only input, predicts its own moves on the same tick, and reconciles with the server snapshot (restore + re-simulate). So:
 
 - Game rules are **shared** code and run on both sides. Read input with `inputOf(owner)`, never `input`: every fighter belongs to a player id (`p1`, `p2`...).
 - Players appear through the `NetPlayerJoined` event (`src/listeners/players.listener.ts`), which spawns `fighter-<player>` and `gun-<player>`; `NetPlayerLeft` removes them.
 - Camera and UI are local to each client (`net: 'local'` components are not replicated). `view.local` points the camera at `fighter-<localPlayer>` and writes the HUD and the scoreboard. `localPlayer` is in the system context.
-- Ids created during play must be the same on client and server: bullets are `bullet-<player>-<n>` from a counter in `Gun`.
+- Ids created during play must be the same on client and server: bullets are `bullet-<player>-<n>` and rifle tracers `tracer-<player>-<n>`, from a counter in `Gun`.
+- Rifle and knife use `raycast`/`overlap` with `by: gun.owner`: the server accepts what that player saw (lag compensation), so a hit on a target that just turned around still counts, within limits. Bullets are simulated on the server and need nothing extra.
 - Health, kills and deaths are decided by the server; a client that edits them locally is overwritten by the next snapshot.
 
 Files:
@@ -154,8 +156,8 @@ Files:
 - Connection: a dropped player keeps their seat for 10 s and comes back as the same player (`NetPlayerAway` / `NetPlayerBack` on the server, `NetConnection` on the client, shown in the HUD from the local `connection` entity). Esc (`leave`, a `local` action) emits `NetLeaveRoom`: the seat is freed and the client goes back to the lobby. The session is kept in the tab, so a reload returns to the same room.
 - `match.rules`: reaching `killLimit` sets `Arena.status = 'over'` with the winner, and a new match starts 4 s later.
 - `src/maps/arena.map.ts`: the arena as text; `S` cells are spawn points (player `pN` uses the (N-1)th). `src/level/build.ts` builds the `Tilemap`, camera and HUD.
-- `src/systems/`: `fighter.controller` (platformer movement with game feel, squash & stretch), `gun.control` (aim, fire rate, recoil, bullets), `gun.bullet-lifetime`, `combat.hits` (bullet × fighter: damage, knockback, death, score; bullet × walls), `fighter.respawn` (falling off, respawn, shield blink), `view.local` (camera, HUD, scoreboard).
+- `src/systems/`: `fighter.controller` (platformer movement with game feel, squash & stretch), `gun.control` (aim, weapon swap, fire rate, recoil, bullets, rifle raycast, knife arc), `gun.tracer-fade`, `gun.bullet-lifetime`, `combat.hits` (bullet × fighter and bullet × walls; damage, knockback, death and score live in `src/rules/damage.ts`, shared by bullet, rifle and knife), `fighter.respawn` (falling off, respawn, shield blink), `view.local` (camera, HUD, scoreboard).
 - `src/listeners/effects.listener.ts`: sound, particles, camera shake and hit-stop for jumps, shots, hits, deaths and respawns (shake only when the local player is involved).
 - `assets/`: Kenney Pixel Platformer sheets (CC0) with one animation set per color (`green-walk`, `blue-idle`...); sounds generated by code (CC0).
-- `tests/pvp.test.ts`: 1 server + 2 clients over an emulated network (100 ms RTT), headless: join and spawn, shooting until a kill, score, respawn, authority. Run `pnpm test` after every change.
+- `tests/pvp.test.ts`: 1 server + 2 clients over an emulated network (100 ms RTT), headless: join and spawn, shooting until a kill, score, respawn, authority, rifle and knife hits. Run `pnpm test` after every change.
 - Play: `pnpm dev`, open the URL in two tabs (or two machines with `vibe serve --host 0.0.0.0` and `net.url`).

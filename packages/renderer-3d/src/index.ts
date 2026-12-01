@@ -93,6 +93,7 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
   };
 
   let prevPos = new Map<string, { p: Vector3; r: Quaternion }>();
+  let prevOff = new Map<string, { x: number; y: number; z: number }>();
   const snapshot = (world: World) => {
     const out = new Map<string, { p: Vector3; r: Quaternion }>();
     for (const e of world.query(Transform3D)) { const t = e.read(Transform3D); out.set(e.id, { p: new Vector3(t.position.x, t.position.y, t.position.z), r: new Quaternion(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w) }); }
@@ -102,8 +103,10 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
     const b = { p: new Vector3(t.position.x, t.position.y, t.position.z), r: new Quaternion(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w) };
     const a = prevPos.get(id);
     const p = !a || Vector3.Distance(a.p, b.p) > 4 ? b : { p: Vector3.Lerp(a.p, b.p, alpha), r: Quaternion.Slerp(a.r, b.r, alpha) }; // salto grande: teletransporte
-    const off = world.visualOffsets.get(id); // correção da rede deslizando até zero
-    if (off) p.p = p.p.add(new Vector3(off.x, off.y, off.z));
+    // Correção da rede: o cliente de rede a diminui a cada tick; aqui só interpola entre ticks.
+    const ob = world.visualOffsets.get(id);
+    const oa = prevOff.get(id);
+    if (oa || ob) p.p = p.p.add(Vector3.Lerp(new Vector3(oa?.x ?? 0, oa?.y ?? 0, oa?.z ?? 0), new Vector3(ob?.x ?? 0, ob?.y ?? 0, ob?.z ?? 0), alpha));
     return p;
   };
   let camPrev: Cam3 | null = null;
@@ -114,7 +117,7 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
 
   return {
     canvas,
-    beforeTick(world) { prevPos = snapshot(world); },
+    beforeTick(world) { prevPos = snapshot(world); prevOff = new Map([...world.visualOffsets].map(([id, o]) => [id, { ...o }])); },
     screenToWorld(clientX, clientY, planeY = 0) {
       const rect = canvas.getBoundingClientRect();
       const ray = scene.createPickingRay(((clientX - rect.left) * opts.width) / rect.width, ((clientY - rect.top) * opts.height) / rect.height, Matrix.Identity(), camera);
@@ -125,7 +128,6 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
       return { x: p.x, y: p.y, z: p.z };
     },
     render(world, alpha = 1) {
-      for (const [id, o] of world.visualOffsets) { o.x *= 0.82; o.y *= 0.82; o.z *= 0.82; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.005) world.visualOffsets.delete(id); }
       const seen = new Set<string>();
       for (const e of world.query(Transform3D)) {
         const hasMesh = e.has(Mesh);

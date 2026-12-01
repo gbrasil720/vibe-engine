@@ -37,6 +37,7 @@ export const serve = defineCommand<{ url: string; port: number; rooms: string[];
       server = await mod.startRoomServer({
         rooms, port, host: flags.host as string, version, tickRate: project.config.tickRate ?? 60,
         ...(net.snapshotEvery ? { snapshotEvery: net.snapshotEvery } : {}),
+        ...(net.lagCompensation !== undefined ? { lagCompensation: net.lagCompensation } : {}),
         createWorld: async (def: { scene: string }, params: unknown) => { const w = await createWorld(project, 1); await w.start(def.scene, params); return w; },
       });
     } catch (err) {

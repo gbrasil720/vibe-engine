@@ -42,3 +42,5 @@ export type { SaveDef, SaveStore, SavesApi } from './save.ts';
 export { defineMap } from './map.ts';
 export type { GridMap, MapCell, Match } from './map.ts';
 export { createEventFeed } from './event-feed.ts';
+export { resolveHits, seenOffset } from './hits.ts';
+export type { HitAuthority, HitClaim, HitQuery, Vec3 } from './hits.ts';

@@ -1,5 +1,5 @@
 /** Mensagens cliente ↔ servidor (RFC-004, perfil realtime-authoritative). JSON; o transporte é trocável. */
-import type { InputValue, NetState } from '@vibe-engine/core';
+import type { HitClaim, InputValue, NetState } from '@vibe-engine/core';
 import type { RoomInfo, RoomParams } from './room.ts';
 import type { NetDelta } from './delta.ts';
 
@@ -15,7 +15,8 @@ export type ClientMessage =
   | { t: 'join'; protocol: number; version: string; room?: string; type?: string; create?: { type: string; name?: string; rules?: Record<string, unknown> }; rejoin?: { room: string; token: string } }
   /** Input amostrado de um tick do cliente (o cliente roda à frente do servidor). */
   /** `snap`: último snapshot que o cliente tem inteiro (base para a diferença; -1 = mande o estado completo). */
-  | { t: 'input'; tick: number; values: Record<string, InputValue>; snap?: number };
+  /** `hits`: o que o jogador viu acertar neste tick (uma lista por consulta com `by`, em ordem) — lag compensation. */
+  | { t: 'input'; tick: number; values: Record<string, InputValue>; snap?: number; hits?: HitClaim[][] };
 
 export type ServerMessage =
   | { t: 'welcome'; player: string; tick: number; tickRate: number; token: string; rejoined: boolean }

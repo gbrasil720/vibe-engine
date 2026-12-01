@@ -5,7 +5,8 @@
  * re-simula os ticks que o servidor ainda não viu com o input que guardou. Os
  * outros jogadores seguem o último input conhecido até o próximo snapshot.
  */
-import { componentById, type InputValue, type NetState, type World } from '@vibe-engine/core';
+import type { HitClaim, InputValue, NetState, Vec3, World } from '@vibe-engine/core';
+import { positions } from './positions.ts';
 import { PROTOCOL, type Link, type RemoteEvent, type ServerMessage } from './protocol.ts';
 import { applyDelta } from './delta.ts';
 
@@ -48,28 +49,39 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
   let token = opts.token ?? '';
   link.send({ t: 'hello', protocol: PROTOCOL, version: opts.version ?? '', ...(opts.token ? { token: opts.token } : {}) });
 
+  // Lag compensation: o que o jogador local acertou em cada tick (por consulta, em ordem) vai junto do input.
+  // Na re-simulação, a mesma consulta repete o que ele viu (os alvos onde estavam na tela dele).
+  const claims = new Map<number, HitClaim[][]>();
+  let resimulating = false;
+  let calls = { frame: -1, n: 0 };
+  world.hitAuthority = {
+    resolve(w, by, query) {
+      if (by !== player) return query(new Map());
+      if (calls.frame !== w.frame) calls = { frame: w.frame, n: 0 };
+      const i = calls.n++;
+      const list = claims.get(w.frame) ?? [];
+      if (resimulating) return query(new Map((list[i] ?? []).map((c): [string, Vec3] => [c.entity, c.at])));
+      const hits = query(new Map());
+      list[i] = hits.map((h) => ({ entity: h.entity, at: { x: h.at.x, y: h.at.y, z: h.at.z } }));
+      claims.set(w.frame, list);
+      return hits;
+    },
+  };
+  const step = () => { calls = { frame: -1, n: 0 }; world.step(1); };
+
   const stepOnce = () => {
     const tick = world.frame;
     for (const [action, value] of pending.splice(0)) value === 'press' ? world.input.press(action, player!) : world.input.set(action, value, player!);
-    world.step(1);
+    step();
     const values = world.input.sampled(player!);
     history.set(tick, values);
-    link.send({ t: 'input', tick, values, snap: snapAck });
+    const hits = claims.get(tick);
+    link.send({ t: 'input', tick, values, snap: snapAck, ...(hits?.length ? { hits } : {}) });
   };
 
   // Posições antes e depois da reconciliação: a diferença vira deslocamento visual que some em ~0,1 s.
-  const positions = () => {
-    const T2 = componentById('Transform2D');
-    const T3 = componentById('Transform3D');
-    const out = new Map<string, { x: number; y: number; z: number; m: boolean }>();
-    for (const e of world.query()) {
-      if (T2 && e.has(T2)) { const t = e.read(T2) as { x: number; y: number }; out.set(e.id, { x: t.x, y: t.y, z: 0, m: false }); }
-      else if (T3 && e.has(T3)) { const p = (e.read(T3) as { position: { x: number; y: number; z: number } }).position; out.set(e.id, { ...p, m: true }); }
-    }
-    return out;
-  };
   const smooth = (before: ReturnType<typeof positions>) => {
-    for (const [id, now] of positions()) {
+    for (const [id, now] of positions(world)) {
       const was = before.get(id);
       if (!was) continue;
       const d = { x: was.x - now.x, y: was.y - now.y, z: was.z - now.z };
@@ -83,16 +95,19 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
 
   const reconcile = (snap: NonNullable<typeof latest>) => {
     const now = world.frame;
-    const before = positions();
+    const before = positions(world);
     const live = world.input.live(player!); // teclas apertadas desde o último tick: não podem se perder na re-simulação
     world.restoreNetState(snap.state, { keepLiveInput: [player!] });
-    for (const t of [...history.keys()]) if (t < snap.tick - 1) history.delete(t); // o servidor já tem esses
-    for (let t = snap.tick; t < now; t++) {
-      // O input do tick inteiro, do zero: ação que não estava na amostra é neutra (não herda o que está apertado agora).
-      world.input.restoreLive({ values: history.get(t) ?? {}, taps: [] }, player!);
-      world.step(1);
-      stats.resimTicks++;
-    }
+    for (const t of [...history.keys()]) if (t < snap.tick - 1) { history.delete(t); claims.delete(t); } // o servidor já tem esses
+    resimulating = true;
+    try {
+      for (let t = snap.tick; t < now; t++) {
+        // O input do tick inteiro, do zero: ação que não estava na amostra é neutra (não herda o que está apertado agora).
+        world.input.restoreLive({ values: history.get(t) ?? {}, taps: [] }, player!);
+        step();
+        stats.resimTicks++;
+      }
+    } finally { resimulating = false; }
     world.input.restoreLive(live, player!);
     smooth(before);
     world.addRemoteEvents(pendingEvents.splice(0));
@@ -143,6 +158,8 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
         latest = null;
       }
       for (let i = 0; i < steps; i++) stepOnce();
+      // Correção visual some em ~0,1 s (×0,82 por tick a 60 Hz), com ou sem tela: a mira (raycast com `by`) usa a posição da tela.
+      for (const [id, o] of world.visualOffsets) { o.x *= 0.82; o.y *= 0.82; o.z *= 0.82; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.01) world.visualOffsets.delete(id); }
     },
     input: {
       set: (action, value) => { if (player) world.input.set(action, value, player); else pending.push([action, value]); },

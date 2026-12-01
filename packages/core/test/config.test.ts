@@ -11,6 +11,10 @@ test('defineConfig validates keys, dimension, tickRate, startScene, input and gr
   assert.throws(() => defineConfig({ dimension: '2d', startScene: 'Level1' }), /startScene: expected a kebab-case/);
   assert.throws(() => defineConfig({ dimension: '2d', input: './keys.ts' }), /\*\.input\.ts/);
   assert.throws(() => defineConfig({ dimension: '2d', physics: { gravity: [0, 1, 2] } }), /physics\.gravity: expected \[x, y\]/);
+  defineConfig({ dimension: '2d', net: { lagCompensation: false } });
+  defineConfig({ dimension: '2d', net: { lagCompensation: { maxTicks: 20, tolerance: { px: 24 } } } });
+  assert.throws(() => defineConfig({ dimension: '2d', net: { lagCompensation: { maxTicks: -1 } } }), /net\.lagCompensation: expected false or/);
+  assert.throws(() => defineConfig({ dimension: '2d', net: { lagCompensation: true as never } }), /net\.lagCompensation/);
 });
 
 test('ui theme: known keys and props, states one level deep', () => {

@@ -75,6 +75,15 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
   let camFrame = 0;
   /** Posições no tick anterior e no atual, para interpolar (render a mais de 60 Hz fica liso). */
   let prevPos = new Map<string, { x: number; y: number; r: number }>();
+  // Correção da rede: o cliente de rede a diminui a cada tick; aqui só interpola entre ticks.
+  let prevOff = new Map<string, { x: number; y: number; z: number }>();
+  const offsetAt = (world: World, id: string, alpha: number) => {
+    const b = world.visualOffsets.get(id);
+    const a = prevOff.get(id);
+    if (!a && !b) return null;
+    const lerp = (k: 'x' | 'y') => (a?.[k] ?? 0) + ((b?.[k] ?? 0) - (a?.[k] ?? 0)) * alpha;
+    return { x: lerp('x'), y: lerp('y') };
+  };
   const positions = (world: World) => {
     const out = new Map<string, { x: number; y: number; r: number }>();
     for (const e of world.query(Transform2D)) { const t = e.read(Transform2D); out.set(e.id, { x: t.x, y: t.y, r: t.rotation }); }
@@ -119,6 +128,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
     },
     beforeTick(world) {
       prevPos = positions(world);
+      prevOff = new Map([...world.visualOffsets].map(([id, o]) => [id, { ...o }]));
     },
     render(world, alpha = 1) {
       const now = performance.now();
@@ -129,12 +139,10 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
         const a = prevPos.get(id);
         const b = { x: tr.x, y: tr.y, r: tr.rotation };
         // Sem posição anterior ou com salto grande (teletransporte, respawn): sem interpolar.
-        const off = world.visualOffsets.get(id); // correção da rede deslizando até zero
+        const off = offsetAt(world, id, alpha); // correção da rede deslizando até zero
         const p = !a || Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 48 ? b : { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, r: a.r + (b.r - a.r) * alpha };
         return off ? { x: p.x + off.x, y: p.y + off.y, r: p.r } : p;
       };
-      const decay = Math.exp(-dtFrame / 0.08);
-      for (const [id, o] of world.visualOffsets) { o.x *= decay; o.y *= decay; o.z *= decay; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.05) world.visualOffsets.delete(id); }
       // Eventos de shake emitidos desde o último frame.
       let burstIndex = 0;
       for (const ev of feed(world)) {

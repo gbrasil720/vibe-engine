@@ -6,7 +6,7 @@
  */
 import type { World } from '@vibe-engine/core';
 import { PROTOCOL, prefixed, type ClientMessage, type Link, type ServerMessage } from './protocol.ts';
-import { createNetServer, type NetServer } from './server.ts';
+import { createNetServer, type NetServer, type NetServerOptions } from './server.ts';
 import type { RoomDef, RoomInfo, RoomParams } from './room.ts';
 
 export interface RoomHubOptions {
@@ -14,6 +14,7 @@ export interface RoomHubOptions {
   createWorld: (def: RoomDef<any>, params: RoomParams) => Promise<World>;
   version?: string;
   snapshotEvery?: number;
+  lagCompensation?: NetServerOptions['lagCompensation'];
   /** Ticks vazia até fechar (salas além das `open`). Padrão 30 s a 60 Hz. */
   emptyTicks?: number;
 }
@@ -58,7 +59,7 @@ export function createRoomHub(opts: RoomHubOptions): RoomHub {
     instances.push(r);
     creating.push(opts.createWorld(def, params(r)).then((world) => {
       worlds.set(r.id, world);
-      r.net = createNetServer(world, { maxPlayers: def.maxPlayers, onRelease: (link) => lobby.push(link), ...(opts.version !== undefined ? { version: opts.version } : {}), ...(opts.snapshotEvery ? { snapshotEvery: opts.snapshotEvery } : {}) });
+      r.net = createNetServer(world, { maxPlayers: def.maxPlayers, onRelease: (link) => lobby.push(link), ...(opts.version !== undefined ? { version: opts.version } : {}), ...(opts.snapshotEvery ? { snapshotEvery: opts.snapshotEvery } : {}), ...(opts.lagCompensation !== undefined ? { lagCompensation: opts.lagCompensation } : {}) });
     }, (err: Error) => { r.failed = err.message; }));
     return r;
   }

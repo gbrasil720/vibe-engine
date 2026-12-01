@@ -1,6 +1,6 @@
 import { defineListener, type World } from '@vibe-engine/core';
 import { CameraShake, ParticleBurst, Transform2D } from '@vibe-engine/2d';
-import { BulletImpact, FighterHit, FighterJumped, FighterKilled, FighterLanded, FighterRespawned, ShotFired } from '../events/combat.events.ts';
+import { BulletImpact, FighterHit, FighterJumped, FighterKilled, FighterLanded, FighterRespawned, KnifeSwung, RifleFired, ShotFired, WeaponSwapped } from '../events/combat.events.ts';
 
 const pos = (world: World, id: string) => (world.exists(id) ? world.entity(id).read(Transform2D) : null);
 /** Tremor só para quem está envolvido: o seu tiro, você levando ou dando dano. */
@@ -23,6 +23,18 @@ export const Effects = defineListener('arena.effects', (on) => {
     if (g) emit(ParticleBurst, { x: g.x + e.dir.x * 10, y: g.y + e.dir.y * 10, preset: 'sparks', config: { count: 4, angle: [-25, 25], speed: [60, 120], gravity: 0 }, angle: (Math.atan2(e.dir.y, e.dir.x) * 180) / Math.PI });
     if (mine(world, e.gun)) emit(CameraShake, { amount: 0.6, seconds: 0.06 });
   });
+  on(RifleFired, (e, { world, audio, emit }) => {
+    audio.play('audio/shoot', { volume: 0.55, pitch: 0.6 });
+    const deg = (Math.atan2(e.to.y - e.from.y, e.to.x - e.from.x) * 180) / Math.PI;
+    emit(ParticleBurst, { x: e.from.x, y: e.from.y, preset: 'sparks', config: { count: 6, angle: [-15, 15], speed: [80, 160], gravity: 0 }, angle: deg });
+    if (!e.hit.startsWith('fighter-')) emit(ParticleBurst, { x: e.to.x, y: e.to.y, preset: 'sparks', config: { count: 6 } });
+    if (mine(world, e.gun)) emit(CameraShake, { amount: 1.5, seconds: 0.1 });
+  });
+  on(KnifeSwung, (e, { audio, emit }) => {
+    audio.play('audio/jump', { volume: 0.35, pitch: 1.8 }); // shortcut: assobio do golpe com o som do pulo até ter um som próprio
+    emit(ParticleBurst, { x: e.x, y: e.y, preset: 'dust', config: { count: 5, angle: [-40, 40], speed: [40, 90], gravity: 0 }, angle: (Math.atan2(e.dir.y, e.dir.x) * 180) / Math.PI });
+  });
+  on(WeaponSwapped, (_e, { audio }) => audio.play('audio/jump', { volume: 0.25, pitch: 0.7 }));
   on(FighterHit, (e, { world, audio, emit, hitStop }) => {
     audio.play('audio/enemy-hit', { volume: 0.6 });
     const p = pos(world, e.fighter);

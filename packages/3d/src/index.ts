@@ -3,3 +3,5 @@ export type { ContactPayload } from './components.ts';
 export { createPhysics3D } from './physics.ts';
 export type { Physics3DOptions } from './physics.ts';
 export { blockGridFromMap, cellCenter3D, standingY3D } from './grid.ts';
+export { raycast3D, overlap3D } from './query.ts';
+export type { Raycast3DOptions, RayHit3D, Overlap3DOptions, OverlapHit3D } from './query.ts';

@@ -61,6 +61,9 @@ export function startGame(world: World, opts: {
   const BUTTONS = ['left', 'middle', 'right'];
   const mouseDown = (e: MouseEvent) => { keys.add(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
   const mouseUp = (e: MouseEvent) => { keys.delete(`Mouse:${BUTTONS[e.button]}`); syncKeys(); };
+  // Botão direito ligado a uma ação (ex.: faca): sem o menu do browser por cima do jogo.
+  const usesRight = Object.values(world.inputMap?.actions ?? {}).some((s) => (s as { mouse?: string[] }).mouse?.includes('right'));
+  const noMenu = (e: MouseEvent) => e.preventDefault();
   let pointer: { x: number; y: number } | null = null;
   const move = (e: PointerEvent) => { pointer = { x: e.clientX, y: e.clientY }; };
   // `pointer: { from: 'player' }` num vector2: direção da entidade até o mouse, recalculada todo frame.
@@ -86,6 +89,7 @@ export function startGame(world: World, opts: {
     addEventListener('blur', blur);
     addEventListener('mousedown', mouseDown);
     addEventListener('mouseup', mouseUp);
+    if (usesRight) addEventListener('contextmenu', noMenu);
     addEventListener('pointermove', move);
     addEventListener('pointerdown', unlock, { capture: true });
     addEventListener('keydown', unlock, { capture: true });
@@ -128,6 +132,7 @@ export function startGame(world: World, opts: {
       removeEventListener('blur', blur);
       removeEventListener('mousedown', mouseDown);
       removeEventListener('mouseup', mouseUp);
+    removeEventListener('contextmenu', noMenu);
       removeEventListener('pointermove', move);
       removeEventListener('pointerdown', unlock, { capture: true });
       removeEventListener('keydown', unlock, { capture: true });

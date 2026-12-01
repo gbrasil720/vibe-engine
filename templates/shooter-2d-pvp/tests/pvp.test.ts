@@ -7,7 +7,7 @@ import { UiButton, type World } from '@vibe-engine/core';
 import { Transform2D, RigidBody2D } from '@vibe-engine/2d';
 import { NetJoinRoom, NetJoined, NetPlayerJoined, createRoomClient, createRoomHub, createClock, createLoopback, createNetClient, createNetServer, type NetClient } from '@vibe-engine/net';
 import { Fighter } from '../src/components/fighter.component.ts';
-import { Arena } from '../src/components/gun.component.ts';
+import { Arena, Gun, Tracer } from '../src/components/gun.component.ts';
 import ArenaRoom from '../src/rooms/arena.room.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -67,6 +67,34 @@ test('shooting: p1 hits p2 on the server (damage, knockback), kills it, scores, 
   assert.ok(fighter(m.sw, 'p2').invulnerable > 0, 'spawn shield');
   m.run(30);
   assert.equal(fighter(m.b.world, 'p1').kills, 1, 'p2 sees the score from the server');
+});
+
+test('rifle (instant shot, lag compensated) and knife: p1 hits p2 on the server with each', async () => {
+  const m = await match();
+  m.run(120); // escudo de nascimento acaba
+  const place = (p: string, x: number) => { const t = m.sw.entity(`fighter-${p}`).write(Transform2D); t.x = x; t.y = 12 * 18 + 6; m.sw.entity(`fighter-${p}`).write(RigidBody2D).velocity = { x: 0, y: 0 }; };
+  place('p1', 360);
+  place('p2', 420); // os dois no mesmo poço do meio (colunas 18–23), sem bloco entre eles
+  m.run(30);
+  m.a.client.input.press('swap');
+  m.run(20);
+  assert.equal(m.sw.entity('gun-p1').read(Gun).weapon, 'rifle');
+  m.a.client.input.set('aim', [1, 0]);
+  m.a.client.input.press('fire');
+  m.run(3);
+  assert.ok(m.a.world.query(Tracer).length === 1, 'the shooter sees the tracer right away (predicted)');
+  m.run(20);
+  assert.equal(fighter(m.sw, 'p2').hp, 3, `rifle took 2 hp (hp ${fighter(m.sw, 'p2').hp})`);
+  assert.ok(m.server.stats.hitsAccepted >= 1, 'the server accepted what p1 saw');
+  m.run(150); // knockback e escudo nenhum: só esperar parar
+  place('p1', 360);
+  place('p2', 375);
+  m.run(10);
+  const before = fighter(m.sw, 'p2').hp;
+  m.a.client.input.press('knife');
+  m.run(20);
+  assert.equal(fighter(m.sw, 'p2').hp, before - 2, 'knife took 2 hp');
+  assert.equal(fighter(m.b.world, 'p2').hp, before - 2, 'p2 sees it too');
 });
 
 test('a client cannot give itself kills: the server state wins', async () => {

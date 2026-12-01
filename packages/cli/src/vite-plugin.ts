@@ -187,7 +187,7 @@ const arg = (name) => { const i = process.argv.indexOf('--' + name); return i > 
 const port = Number(process.env.PORT ?? arg('port') ?? config.net?.port ?? 8787);
 const host = process.env.HOST ?? arg('host') ?? '0.0.0.0';
 const server = await startRoomServer({
-  rooms, port, host, version: ${version}, tickRate: config.tickRate ?? 60,${config.net?.snapshotEvery ? ` snapshotEvery: ${config.net.snapshotEvery},` : ''}
+  rooms, port, host, version: ${version}, tickRate: config.tickRate ?? 60,${config.net?.snapshotEvery ? ` snapshotEvery: ${config.net.snapshotEvery},` : ''}${config.net?.lagCompensation !== undefined ? ` lagCompensation: ${JSON.stringify(config.net.lagCompensation)},` : ''}
   staticDir: join(dirname(fileURLToPath(import.meta.url)), '..', 'client'),
   createWorld: async (def, params) => {
     const world = new World({ seed: 1, tickRate: config.tickRate ?? 60, scenes, ...(input ? { input } : {}) });

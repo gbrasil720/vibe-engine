@@ -3,6 +3,7 @@
  * loop próprio. Loop em tempo real, sessões e pause de debug são do Runtime
  * Controller (Fase 2).
  */
+import type { HitAuthority } from './hits.ts';
 import { componentById, type ComponentDef, type ComponentInit } from './component.ts';
 import { orderSystems, TICK_STAGES, type Stage, type SystemDef } from './system.ts';
 import { fnv1a, systemRandom, type SeededRandom } from './random.ts';
@@ -176,10 +177,13 @@ export class World {
   localPlayer: string = LOCAL_PLAYER;
   /**
    * Só visual (não é estado, não entra no hash): deslocamento de desenho por entidade, que o
-   * renderer soma à posição e faz sumir em ~0,1 s. O cliente de rede põe aqui o tamanho de
-   * cada correção do servidor, para a tela deslizar em vez de pular.
+   * renderer soma à posição. O cliente de rede põe aqui o tamanho de cada correção do servidor
+   * e o diminui a cada tick (some em ~0,1 s), para a tela deslizar em vez de pular. Consultas
+   * com `by` do jogador local (raycast/overlap) usam a posição da tela: posição + este deslocamento.
    */
   readonly visualOffsets = new Map<EntityId, { x: number; y: number; z: number }>();
+  /** Lag compensation: o cliente/servidor de rede pluga aqui (ver `hits.ts`). Sem rede, null. */
+  hitAuthority: HitAuthority | null = null;
   readonly dt: number;
   readonly seed: number;
   private _frame = 0;

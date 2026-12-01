@@ -50,12 +50,12 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
 - **Template `shooter-2d-pvp`:** arena com até 4 jogadores, testes de 1 servidor + 2 clientes. Verificado no Chrome com duas abas.
 
 **Parte 3 (polimento):**
-- **Correções suaves:** o cliente mede quanto cada entidade com `Transform2D`/`Transform3D` mudou na reconciliação e põe a diferença em `world.visualOffsets`. Os renderers somam isso ao desenho e fazem o deslocamento sumir em ~0,1 s. Correção maior que 48 px / 2 m é teletransporte (respawn) e não desliza. `client.stats.corrections` conta as correções.
+- **Correções suaves:** o cliente mede quanto cada entidade com `Transform2D`/`Transform3D` mudou na reconciliação e põe a diferença em `world.visualOffsets`. Os renderers somam isso ao desenho. O deslocamento some em ~0,1 s: desde a parte 8, o cliente de rede o diminui a cada tick (×0,82) e os renderers só interpolam entre ticks, então ele some igual sem tela. Correção maior que 48 px / 2 m é teletransporte (respawn) e não desliza. `client.stats.corrections` conta as correções.
 - **Eventos dos outros jogadores:** o servidor manda, com cada snapshot, os eventos do intervalo (menos `physics.*` e `resource.op`). O cliente põe esses eventos no log com `world.addRemoteEvents`; systems não os leem.
 - **`createEventFeed()` (core):** entrega cada evento uma vez, inclusive os que a rede trouxe para frames passados. O evento previsto e o confirmado pelo servidor casam: o tiro toca uma vez. Áudio, partículas e tremor do renderer usam o feed.
 - **Testes:** o outro cliente ouve cada tiro remoto uma vez e o atirador não ouve em dobro; correção pequena desliza, grande teleporta. Verificado no browser: um cliente de teste atira, e a aba de outro jogador recebe os tiros e os sons pelo servidor.
 
-**Lag compensation:** o cliente usa predição do mundo inteiro, e os outros jogadores aparecem extrapolados (no "presente" estimado), não interpolados no passado. Assim, o que você vê já fica perto do que o servidor tem, e projéteis simulados no servidor não precisam de rewind. Rewind de histórico no servidor fica para quando houver hitscan ou golpe corpo a corpo instantâneo.
+**Lag compensation:** o cliente usa predição do mundo inteiro, e os outros jogadores aparecem extrapolados (no "presente" estimado), não interpolados no passado. Assim, o que você vê já fica perto do que o servidor tem, e projéteis simulados no servidor não precisam de rewind. Para tiro instantâneo e golpe corpo a corpo, ver a parte 8.
 
 **Parte 4 (salas e lobby):**
 - **`defineRoom(id, { scene, maxPlayers, rules, open, name })`** em `src/*.room.ts`, descoberto pela CLI. As regras usam o mesmo schema `t.*` e são validadas na criação: valor inválido é recusado com o campo (`rules-invalid`). A cena da sala recebe `params = { room: { id, type, name }, rules }`, igual no servidor e no cliente.
@@ -104,7 +104,33 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
 
 **Parte 7 (deploy):** `vibe build` gera o servidor em um arquivo, com cliente e WebSocket na mesma porta, Dockerfile e guia (ver `build-distribution.md`).
 
-Falta: rewind para hitscan/melee (quando houver o caso).
+**Parte 8 (lag compensation para tiro instantâneo e corpo a corpo):**
+- **O problema no nosso modelo:** o servidor já aplica o tiro no mesmo tick em que o cliente atirou. O erro vem da extrapolação: se o alvo mudou de direção nos últimos ~100 ms, a tela de quem atira o mostrou no lugar errado. O rewind clássico (voltar o servidor ao passado interpolado) não se aplica. Em vez dele, o servidor favorece quem atira, dentro de limites.
+- **Consultas instantâneas** (`@vibe-engine/2d`: `raycast`, `overlap`; `@vibe-engine/3d`: `raycast3D`, `overlap3D`):
+  - leem o ECS (`Transform*`, `Collider*`, `Tilemap`/`BlockGrid`), não o Rapier, então valem no meio de um system e iguais nos dois lados;
+  - formas: círculo/esfera, caixa com rotação e cápsula exata; a parede vem do tilemap/grade por DDA;
+  - `overlap` aceita arco/cone (`dir` + `angle`), e parede entre o centro e o alvo protege;
+  - `ignore` e `filter` controlam quem conta; colliders `trigger` não contam.
+- **`by: jogador`** liga a compensação. Sem rede, ou sem `by`, a consulta roda como está. O core só tem o gancho (`world.hitAuthority`, `resolveHits`), e o net pluga o cliente e o servidor.
+- **No cliente:** a consulta do jogador local usa a posição da tela (simulação + `visualOffsets`). O cliente anota o que acertou, `{ entity, at }` por consulta e em ordem, e manda junto do input do tick (`hits`). Na re-simulação, a mesma consulta repete o que ele viu.
+- **No servidor:**
+  - guarda o caminho de cada entidade (posições por tick, `maxTicks`);
+  - para cada consulta com `by`, pega o que o jogador disse ter acertado;
+  - aceita a posição `at` se ela estiver a até `tolerance` do caminho real do alvo entre o snapshot que o jogador tinha (`snap`) e o tick do input;
+  - refaz a mesma consulta com esses alvos nessas posições: mira, alcance e paredes continuam valendo do lado do servidor;
+  - posição longe do caminho é recusada, e vale o que o servidor calcular. `stats.hitsAccepted`/`hitsRejected` contam as duas.
+- **Entrada não confiável:** no máximo 16 consultas por tick e 32 alvos por consulta; números finitos. Lista malformada é ignorada.
+- **Config:** `net.lagCompensation` no `vibe.config.ts` (`{ maxTicks?: 30, tolerance?: { px?: 32, m?: 1 } }`) ou `false` para desligar. Chega ao `createNetServer` pelo `vibe serve`, pelo `vibe dev` e pelo servidor do `vibe build`.
+- **Limites conhecidos:**
+  - o arco testa o ponto mais perto e o centro do alvo, não a forma inteira;
+  - a tolerância é de posição, não de velocidade: quem trapaceia pode "acertar" um alvo que esteve a até 32 px da linha da mira nos últimos 0,5 s;
+  - a rotação dos alvos vem do presente;
+  - a consulta com `by` fora de um system, no cliente, conta como uma consulta do tick.
+- **Testes:**
+  - geometria 2D/3D;
+  - rede com 160 ms de RTT: o alvo inverte a direção antes da linha; o acerto que o atirador viu vale; sem compensação, erra; acerto forjado é recusado;
+  - template: rifle e faca acertam pelo servidor.
+- **Template `shooter-2d-pvp`:** Q troca pistola (bala) ↔ rifle (instantâneo, 2 de dano, traço que esmaece); faca com K ou botão direito (arco curto, 2 de dano). Botão direito ligado a uma ação desliga o menu do browser.
 
 ## Código ilustrativo
 
