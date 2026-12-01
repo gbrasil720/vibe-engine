@@ -189,7 +189,7 @@ agente   "Corrigido. O slime é kinematic e o PatrolSystem só invertia a direç
 
 Os grupos de comandos seguem `docs/03-architecture/agent-runtime.md` (project, code, world, runtime, input, visual, test, multiplayer, build, git), com a forma da CLI definida no ADR-0009. Resources podem declarar **queries custom** do próprio jogo (ex.: `voxel_get` no voxel-sandbox, via `vibe session query`).
 
-Permissões ficam em `vibe.config.ts > agent.capabilities`. Por padrão, o agente **não** instala pacotes, não publica, não acessa rede externa e não escreve fora do projeto.
+Permissões ficam em `vibe.config.ts > agent.capabilities` e valem quando a CLI roda em modo agente (`VIBE_AGENT=1`, #43; detalhes em `engine-core.md` §16). Por padrão, o agente **não** instala pacotes, não publica, não acessa rede externa e não escreve fora do projeto. Comando bloqueado sai com `capability-denied` e o motivo fica em `.vibe/policy.ndjson`; `vibe run`, `vibe test` e `vibe session` têm limite de tempo e CPU (`--timeout`, `--max-cpu`, `agent.limits`).
 
 ## 7. Rodar sem tela
 
