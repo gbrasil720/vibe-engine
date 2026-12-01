@@ -105,6 +105,18 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 ### Workflow: test first, prove with state
 
 1. Write or adjust a test in `tests/` that describes the behavior. Run it and see it fail.
+
+   ```ts
+   import { gameTest } from '@vibe-engine/cli/test';
+   gameTest('jump lands', async ({ game }) => {
+     await game.start({ scene: 'level-1', seed: 1 }); // paused at tick 0
+     game.input.press('jump');                         // also: set, hold(action, value, { frames } | { until, maxFrames })
+     game.step(10);                                    // also: until(() => ..., { maxFrames })
+     assert.equal(game.events(PlayerJumped).length, 1); // game.entity(id), game.world
+   });
+   ```
+
+   A failure prints the tick, scene, seed, last inputs and last events.
 2. Implement the smallest change.
 3. Run `vibe check` and `vibe test`, then report the `runId` as evidence.
 4. Prove behavior with state and events (`vibe session inspect`, `vibe session events`, asserts). Screenshots add to that, but never replace it.
