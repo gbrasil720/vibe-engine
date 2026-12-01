@@ -43,7 +43,8 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
 
   const { width = 960, height = 540, background } = config.render ?? {};
   const renderer = await o.renderer({ parent, width, height, ...(background ? { background } : {}), pixelPerfect: config.render?.scale === 'integer', images: o.images, models: o.models, meta: o.meta });
-  const audio = createAudioPlayer({ assets: o.sounds, ...(config.audio?.volumes ? { volumes: config.audio.volumes } : {}) });
+  const { volumes, ...spatial } = config.audio ?? {};
+  const audio = createAudioPlayer({ assets: o.sounds, ...(volumes ? { volumes } : {}), spatial });
   await audio.load();
   const ui = createUiOverlay({ parent, world, assets: o.images, meta: o.meta, fonts: o.fonts ?? {}, ...(config.ui ? { theme: config.ui } : {}) });
   const step = o.connect ? await o.connect(world) : undefined;
@@ -54,6 +55,7 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
     renderer: {
       ...(renderer.screenToWorld ? { screenToWorld: (x: number, y: number) => renderer.screenToWorld!(x, y) } : {}),
       beforeTick: (w) => renderer.beforeTick?.(w),
+      listener: () => renderer.listener?.() ?? null,
       render(w, alpha) { renderer.render(w, alpha); ui.render(w); },
     },
   });

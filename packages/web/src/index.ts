@@ -8,6 +8,8 @@ import { actionsFromKeys, pointerAim } from './keyboard.ts';
 
 export { actionsFromKeys, pointerAim } from './keyboard.ts';
 export { createAudioPlayer } from './audio.ts';
+export { distanceGain, spatial2D, toWebAudio, SPATIAL_DEFAULTS } from './spatial.ts';
+export type { AudioListenerState, SpatialOptions } from './spatial.ts';
 export { createUiOverlay } from './ui.ts';
 export type { UiOverlayOptions } from './ui.ts';
 export { themeCss, mergeTheme, DEFAULT_THEME } from './ui-theme.ts';
@@ -16,6 +18,7 @@ export { bootGame, type BootOptions } from './boot.ts';
 export type { UiOverlay } from './ui.ts';
 export type { AudioPlayer } from './audio.ts';
 import type { AudioPlayer } from './audio.ts';
+import type { AudioListenerState } from './spatial.ts';
 
 export interface WebRenderer {
   /** `alpha`: fração do próximo tick já decorrida (0..1), para interpolar. */
@@ -24,6 +27,8 @@ export interface WebRenderer {
   beforeTick?(world: World): void;
   /** Coordenadas da janela (`clientX/Y`) → mundo. Necessário para bindings `pointer`. */
   screenToWorld?(clientX: number, clientY: number): { x: number; y: number };
+  /** Ouvinte do áudio posicional: a câmera do último frame desenhado (null = sem câmera). */
+  listener?(): AudioListenerState | null;
 }
 
 export interface RunningGame {
@@ -113,7 +118,7 @@ export function startGame(world: World, opts: {
         acc -= world.dt;
       }
       opts.renderer?.render(world, acc / world.dt);
-      opts.audio?.update(world);
+      opts.audio?.update(world, opts.renderer?.listener?.());
     } catch (err) {
       running = false;
       (opts.onError ?? showError)(err as Error);
