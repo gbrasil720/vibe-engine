@@ -93,6 +93,32 @@ Requisitos ainda **PROPOSTOS** do desenho original: cancelamento de chamada em a
 
 **Limite atual:** a lista é fechada por convenção e por teste (`cli.test.ts`, "error codes"; `session.test.ts`, "closed list"), não por checagem em tempo de execução: um código novo lançado sem ser declarado passa. **PROPOSTO:** o `main` trocar código não declarado por `internal` em desenvolvimento, e `detail` com tipo declarado por código no registro (hoje só a descrição).
 
+## Transporte
+
+**Decisão (implementada em #157):** HTTP em `127.0.0.1`, um `POST /rpc` por chamada, com token Bearer. Cada sessão é um processo Node separado do terminal; os comandos `vibe session <verbo>` são processos curtos que acham a sessão por arquivo, fazem uma chamada e saem.
+
+**Por que não stdio:** stdio exige que quem chama seja dono do processo durante toda a sessão. O agente roda comandos de shell curtos (ADR-0009): `vibe session step 60` termina, e a sessão precisa continuar viva entre um comando e outro, com o estado no processo. Um pai segurando o stdio do filho morreria com o primeiro comando.
+
+**Por que não IPC (socket Unix / named pipe):** muda por sistema (caminho de socket no macOS/Linux, `\\.\pipe\` no Windows, limites de tamanho de caminho), e o `fetch` do Node não fala socket Unix sem dependência ou `undici` direto. Loopback é igual nos três sistemas, usa só `node:http` e `fetch`, dá para depurar com `curl`, e é o mesmo transporte que o preview no browser e o `vibe dev` vão usar para hospedar sessão (PROPOSTO). O canal IPC do Node existe, mas só na subida: o filho avisa `ready` (ou o erro de setup) e o pai desconecta.
+
+**Por que não WebSocket:** nenhum comando de hoje precisa de push; `events --since` é consulta. Um stream (`events.subscribe`, logs ao vivo) entra como rota nova no mesmo servidor quando for preciso (PROPOSTO), sem trocar o transporte.
+
+**Segurança.** Loopback não é privado: qualquer processo da máquina e qualquer página aberta no browser alcançam a porta. Por isso:
+- escuta só em `127.0.0.1`, porta livre escolhida pelo sistema (`listen(0)`);
+- token de 24 bytes aleatórios (48 hex) por sessão, comparado em tempo constante (`timingSafeEqual`); sem token ou errado → 401 `session-unauthorized`;
+- `Host` precisa ser exatamente `127.0.0.1:<porta>`, senão 404: uma página de outro site que resolve o próprio domínio para 127.0.0.1 (DNS rebinding) manda outro `Host`;
+- só `POST /rpc`; qualquer outra rota ou método → 404 sem corpo útil;
+- corpo de no máximo 1 MiB (acima disso a conexão é cortada);
+- porta, pid e token ficam em `.vibe/sessions/<id>.json` com modo 600 (só o usuário lê); `vibe session list` nunca mostra token nem porta;
+- o processo da sessão roda o código do próprio projeto com as permissões do usuário, como `vibe run`. Nenhum método do protocolo recebe caminho de arquivo: `session save` grava em `.vibe/runs/`, e `input --file` é lido pela CLI, não pela sessão. Exceção: `--save-dir` do `start` é resolvido a partir da raiz, mas não é confinado a ela (`../x` ou caminho absoluto funcionam); **PROPOSTO:** recusar caminho fora do projeto.
+
+**Ciclo de vida.**
+1. `vibe session start` cria o id (`s_` + 6 hex), abre `.vibe/sessions/<id>.log` e sobe `session-daemon` com `detached: true` (stdout e stderr do jogo vão para o log). Espera até 60 s pelo `ready` pelo canal IPC; se o filho sai antes ou manda erro, o `start` falha com o erro do setup (ex.: `world-error` com `source`) ou `session-unreachable`, apontando o log.
+2. O daemon carrega o projeto, monta o World parado no tick 0, começa a escutar e só então grava o arquivo da sessão (quem acha o arquivo acha uma sessão pronta). O `start` devolve o `status`.
+3. Cada chamada autenticada adia o fechamento por inatividade (`--idle`, padrão 30 min).
+4. `stop` responde primeiro e depois encerra: fecha o host, apaga o `.json` e o `.log` e sai. Inatividade, `SIGTERM` e `SIGINT` fazem o mesmo. Se o processo morre de outro jeito, o `.log` fica para diagnóstico e o `.json` órfão é apagado pelo próximo comando que listar as sessões (`process.kill(pid, 0)` falha).
+5. Com uma só sessão aberta no projeto, `--session` é opcional; com várias, é obrigatório (`session-not-found` lista as abertas).
+
 ## Semântica do teste
 
 Duas classes: **headless deterministic** (rápido, simulação, estado, física, sem screenshot) e **visual headful** (browser/renderer, captura pixel, interação real). O Test Runner decide adaptador, combina evidências e inclui asserts de side effects e UI quando necessário.
