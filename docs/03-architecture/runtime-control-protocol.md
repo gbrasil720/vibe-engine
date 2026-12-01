@@ -119,6 +119,32 @@ Requisitos ainda **PROPOSTOS** do desenho original: cancelamento de chamada em a
 4. `stop` responde primeiro e depois encerra: fecha o host, apaga o `.json` e o `.log` e sai. Inatividade, `SIGTERM` e `SIGINT` fazem o mesmo. Se o processo morre de outro jeito, o `.log` fica para diagnóstico e o `.json` órfão é apagado pelo próximo comando que listar as sessões (`process.kill(pid, 0)` falha).
 5. Com uma só sessão aberta no projeto, `--session` é opcional; com várias, é obrigatório (`session-not-found` lista as abertas).
 
+## Semântica de `step(N)` em sessão pausada
+
+**Implementado** (`session-host.ts`; provado em `packages/cli/test/session.test.ts`, testes "step(60) advances exactly 60 ticks" e "step(N) on a paused session").
+
+`vibe session step [N]` → método `step` com `{ frames: N, revision? }`:
+
+1. **Pré-condições.** A sessão nasce pausada no tick 0 e volta a pausar com `pause` ou com um erro durante o `resume`. Rodando em tempo real → `session-running`, nada acontece. `N` é inteiro `>= 0`, padrão 1; outro valor → `usage`. Com `revision` diferente da atual → `session-revision-stale`, nada acontece.
+2. **N ticks fixos, sem relógio.** São N chamadas de `world.step(1)`. Cada tick: amostra o input agendado para aquele tick, roda a UI, os stages `fixedUpdate` → física → `postPhysics` → `update`, soma 1 em `frame` e troca de cena no fim, se pedida. `dt` é sempre `1 / tickRate`; o tempo da máquina não entra. `step(60)` é o mesmo que `vibe run --frames 60` com a mesma seed e os mesmos inputs, com o mesmo hash.
+3. **`frame` sempre anda N.** Pause do jogo (`world.pause()`, menu) ou hit stop congelam os stages de simulação, mas o tick conta: `frame` final = `frame` inicial + N. `frame` é o número de ticks já simulados; o próximo tick a rodar é o de índice `frame` (é ali que cai um `input` sem `--at`).
+4. **Resposta.** O `status` depois do último tick (`frame`, `simTimeMs = frame × 1000 / tickRate`, `hash`, `revision`...), mais `stepped: N` e `events`: quantos eventos de cada nome saíram nesses ticks. Os eventos completos entram no log da sessão (`events`).
+5. **Revision.** Um `step(N)` bem-sucedido sobe a `revision` em 1, não em N. `step(0)` não roda tick nenhum mas também sobe a `revision` (conta como mudança).
+6. **Erro no meio.** Se um system ou listener lança no tick k, os ticks antes de k ficam aplicados, `frame` para em k (o tick k não terminou), a `revision` sobe e a resposta é só o erro `world-error` com `source` e `detail.frame`. Os eventos do tick k não entram no log. O World fica envenenado: todo `step` seguinte falha (`world-poisoned`) até `vibe session reset`. `status.error` guarda `{ frame, message, source }`.
+7. **Limite:** se uma troca de cena no meio do `step(N)` vai para uma cena com `setup` async, o tick seguinte falha com `world-error` ("still loading"), porque a sessão não espera `world.ready()` entre ticks (o `vibe run` também não). **PROPOSTO:** esperar o setup e seguir.
+
+`resume` roda o mesmo `step(1)` num `setInterval` de `1000 / tickRate` ms, subindo a `revision` a cada tick; só `step` garante a contagem exata.
+
+## Observação: `inspect`, `query`, `events`, `state`
+
+**Implementado.** Leituras não mudam nada, não sobem a `revision`, não aceitam `--revision` e funcionam com a sessão rodando (leem o tick corrente). Toda resposta traz `session`, `frame` e `revision`, para o agente saber de que estado a leitura veio.
+
+- **`inspect <entidade> [--components A,B]`:** valores dos componentes no fim do último tick completo, como JSON (o mesmo snapshot de `world.observe`), mais `hidden`. Componente pedido que a entidade não tem é ignorado. Id inexistente → `entity-not-found`.
+- **`query [--with A,B] [--limit 50] [--cursor c]`:** ids em ordem de spawn das entidades que têm **todos** os componentes, com a lista de componentes de cada uma, `total` e `next` (`null` no fim). O cursor é um deslocamento: se a `revision` mudou entre duas páginas, o resultado pode pular ou repetir entidades; refaça a consulta do início.
+- **`events [--since T] [--filter a,b.*] [--limit 100]`:** o log da sessão guarda todo evento emitido em cada tick (eventos do jogo, contatos de física...) com `{ frame, name, payload }`, em ordem de emissão. `since` é inclusivo; `filter` casa o nome exato ou o prefixo antes de `*`; `limit` devolve os **mais novos**; `total` conta todos os que casam. Guarda os últimos 5000 eventos; `oldest` diz o tick mais antigo ainda no log. `reset` limpa o log. Não é stream: o agente consulta com `--since` (**PROPOSTO:** `events.subscribe`).
+- **`state [--inputs 20]`:** cena, estados ativos, resources (`inspect()` de cada um) e as últimas mudanças de input gravadas, no formato de `vibe run --inputs`.
+- **`status`:** cabeçalho, cena, seed, `running`, `simTimeMs`, `tickRate`, `hash`, número de entidades e o último erro.
+
 ## Semântica do teste
 
 Duas classes: **headless deterministic** (rápido, simulação, estado, física, sem screenshot) e **visual headful** (browser/renderer, captura pixel, interação real). O Test Runner decide adaptador, combina evidências e inclui asserts de side effects e UI quando necessário.
