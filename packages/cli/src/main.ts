@@ -13,6 +13,7 @@ import { SESSION_COMMANDS } from './session.ts';
 import { replay, runs } from './replay.ts';
 import { screenshot } from './screenshot.ts';
 import { agentsCheck, agentsUpdate } from './agents.ts';
+import { docsSearch, docsShow } from './docs.ts';
 
 const describe = (c: CommandSpec) => ({
   name: c.name,
@@ -46,7 +47,7 @@ const help = defineCommand<{ commands: ReturnType<typeof describe>[] }>({
   },
 });
 
-export const COMMANDS: CommandSpec<any>[] = [create, run, replay, runs, screenshot, testCmd, dev, serve, build, info, assets, check, map, ...SESSION_COMMANDS, agentsUpdate, agentsCheck, help];
+export const COMMANDS: CommandSpec<any>[] = [create, run, replay, runs, screenshot, testCmd, dev, serve, build, info, assets, check, map, ...SESSION_COMMANDS, agentsUpdate, agentsCheck, docsShow, docsSearch, help];
 
 function unknownCommand(name: string) {
   const group = COMMANDS.filter((c) => c.name.startsWith(`${name} `));
