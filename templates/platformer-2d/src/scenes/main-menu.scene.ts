@@ -21,7 +21,7 @@ export default defineScene({
   music: 'audio/music-theme',
   setup({ spawn, saves }) {
     const progress = saves.load(Progress);
-    spawn('title', [UiAnchor({ corner: 'top', margin: 90 }), UiText({ text: 'platformer 2d', size: 44 }), UiStyle({ use: 'title' })]);
+    spawn('title', [UiAnchor({ corner: 'top', margin: 90 }), UiText({ text: 'platformer 2d', size: 72 }), UiStyle({ use: 'title' })]);
     spawn('subtitle', [UiAnchor({ corner: 'top', margin: 150 }), UiText({ text: 'feito com vibe-engine' }), UiStyle({ use: 'muted' })]);
     spawn('menu', mainMenu());
     if (saves.exists(Progress)) {

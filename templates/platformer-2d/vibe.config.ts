@@ -11,21 +11,22 @@ export default defineConfig({
   // Tema da UI: skins 9-slice em pixel art (assets/ui/*.png + .meta.json com "slice") e estilos nomeados.
   // Botões e textos usam `button` e `text` sozinhos; o resto entra com UiStyle({ use: 'panel' }).
   ui: {
-    font: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    font: 'fonts/kenney-pixel', // Kenney Fonts (CC0), assets/fonts/
     color: '#1a1a1a',
     styles: {
+      text: { size: 20 },
       button: {
-        skin: 'ui/button', skinScale: 3, size: 14, weight: 'bold', uppercase: true, letterSpacing: 1, padding: '0 10px 2px', minWidth: 240, transition: 60,
+        skin: 'ui/button', skinScale: 3, size: 22, uppercase: true, letterSpacing: 1, padding: '0 10px 2px', minWidth: 240, transition: 60,
         hover: { skin: 'ui/button-hover' },
         focused: { skin: 'ui/button-focus', color: '#f4f4f2' },
         pressed: { skin: 'ui/button-pressed', padding: '4px 10px 0' },
         disabled: { opacity: 0.45 },
       },
       panel: { skin: 'ui/panel', skinScale: 3, padding: '6px 10px', enter: 'pop' },
-      title: { textAlign: 'center', size: 30, weight: 'bold', uppercase: true, letterSpacing: 3 },
-      muted: { textAlign: 'center', size: 12, color: '#5a5a5a', letterSpacing: 1 },
-      hud: { size: 14, weight: 'bold' },
-      banner: { skin: 'ui/panel', skinScale: 3, padding: '8px 18px', size: 28, weight: 'bold', uppercase: true, letterSpacing: 2, enter: 'pop' },
+      title: { textAlign: 'center', size: 48, uppercase: true, letterSpacing: 2 },
+      muted: { textAlign: 'center', size: 18, color: '#5a5a5a' },
+      hud: { size: 22 },
+      banner: { skin: 'ui/panel', skinScale: 3, padding: '8px 18px', size: 40, uppercase: true, letterSpacing: 2, enter: 'pop' },
     },
   },
 });

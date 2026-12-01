@@ -74,6 +74,7 @@ export function createUiOverlay(opts: UiOverlayOptions): UiOverlay {
       n?.el.remove();
       const el = document.createElement(key === 'button' ? 'button' : 'div');
       el.dataset.ui = id;
+      if (key === 'image') el.dataset.image = '';
       if (key === 'button') {
         el.addEventListener('click', (ev) => { ev.preventDefault(); if (world.exists(id)) opts.world.ui.click(id); });
         el.addEventListener('mousedown', (ev) => ev.stopPropagation()); // clique no menu não vira tiro

@@ -1,11 +1,11 @@
-import { UiAnchor, UiStack, UiText, definePrefab } from '@vibe-engine/core';
+import { UiAnchor, UiStack, UiStyle, UiText, definePrefab } from '@vibe-engine/core';
 
 export const hud = definePrefab('hud', () => ({
-  components: [UiAnchor({ corner: 'top-left', margin: 12 }), UiStack({ direction: 'row', gap: 14, padding: 8, background: '#f4f4f2d9' })],
-  children: { coins: [UiText({ size: 15 })], lives: [UiText({ size: 15 })], time: [UiText({ size: 15 })] },
+  components: [UiAnchor({ corner: 'top-left', margin: 12 }), UiStack({ direction: 'row', gap: 16 }), UiStyle({ use: 'panel' })],
+  children: { coins: [UiText(), UiStyle({ use: 'hud' })], lives: [UiText(), UiStyle({ use: 'hud' })], time: [UiText(), UiStyle({ use: 'hud' })] },
 }));
 
-export const banner = definePrefab('banner', () => [UiAnchor({ corner: 'center' }), UiText({ size: 34 })]);
+export const banner = definePrefab('banner', () => [UiAnchor({ corner: 'center' }), UiText(), UiStyle({ use: 'banner' })]);
 
 /** Dica de controles no rodapé (antes ficava no index.html; agora a página é gerada pelo vibe dev). */
-export const controlsHint = definePrefab('controls-hint', () => [UiAnchor({ corner: 'bottom', margin: 10 }), UiText({ text: 'WASD andar · espaço pular (segure para ir mais alto) · pegue todas as moedas', size: 12, color: '#3a3a3a' })]);
+export const controlsHint = definePrefab('controls-hint', () => [UiAnchor({ corner: 'bottom', margin: 10 }), UiText({ text: 'WASD andar · espaço pular (segure para ir mais alto) · pegue todas as moedas' }), UiStyle({ use: 'hint' })]);

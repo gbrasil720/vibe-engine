@@ -26,7 +26,7 @@ export interface UiStyleProps {
   textAlign?: 'left' | 'center' | 'right';
   /** Imagem em `assets/` com `slice` no `.meta.json`: desenhada em 9-slice, cantos sem esticar. */
   skin?: string;
-  /** Escala da skin (pixel art: 2, 3, 4). Padrão 1. */
+  /** Escala da skin. Padrão 1. Inteira ≥ 2 desenha pixelado (pixel art); 1 ou fracionária, suave. */
   skinScale?: number;
   /** Escala do elemento (`pressed: { scale: 0.96 }`). */
   scale?: number;

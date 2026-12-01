@@ -78,7 +78,8 @@ function declarations(p: UiStyleProps, a: ThemeAssets): string {
       const [t, r, b, l] = typeof slice === 'number' ? [slice, slice, slice, slice] : slice;
       const s = p.skinScale ?? 1;
       const w = [t, r, b, l].map((n) => px(n * s)).join(' ');
-      d.push('border-style:solid', 'border-color:transparent', `border-width:${w}`, `border-image:url("${url}") ${t} ${r} ${b} ${l} fill / ${w} stretch`, 'image-rendering:pixelated');
+      d.push('border-style:solid', 'border-color:transparent', `border-width:${w}`, `border-image:url("${url}") ${t} ${r} ${b} ${l} fill / ${w} stretch`);
+      if (Number.isInteger(s) && s >= 2) d.push('image-rendering:pixelated'); // pixel art ampliada; arte lisa (escala 1 ou fracionária) fica suave
       if (p.background === undefined) d.push('background:transparent');
     }
   }
@@ -99,6 +100,7 @@ export function themeCss(theme: UiTheme, assets: ThemeAssets = {}): string {
     `.vibe-ui{font-family:${resolveFont(th.font, assets)};color:${th.color}}`,
     '.vibe-ui button{pointer-events:auto;font:inherit;color:inherit;cursor:pointer;white-space:pre}',
     '.vibe-ui button:disabled{cursor:default}',
+    '.vibe-ui div:empty:not([data-image]){display:none}', // texto vazio não mostra o fundo/skin do estilo
     '@keyframes vibe-fade{from{opacity:0}}',
     '@keyframes vibe-pop{from{opacity:0;scale:.92}}',
     '@keyframes vibe-rise{from{opacity:0;translate:0 10px}}',
