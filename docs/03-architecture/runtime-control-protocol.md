@@ -59,6 +59,8 @@ gameTest('player jumps and lands', async ({ game }) => {
 });
 ```
 
+**Implementado (#36):** `gameTest` vem de `@vibe-engine/cli/test` (não `@vibe-engine/engine/test`), roda sobre `node:test` e usa `node:assert` (sem `expect` próprio). `game` tem `start`, `step`, `until`, `input.set/press/hold`, `entity`, `events` e `world`; os métodos são síncronos, exceto `start`. A falha leva tick, cena, seed, últimos inputs e eventos. `vibe test [filtro] [--name regex]` roda `tests/**/*.test.ts` (um processo por arquivo) e devolve cada teste em `--json`; falha sai com `tests-failed`. `--render`, `--net` e `--perf` ainda não existem.
+
 ## Test artifacts
 
 `run.json` com runId, timestamp, engineVersion, gitCommit, buildId, target, seed e status; `events.ndjson` com ticks; `logs.ndjson` e `metrics.json`; screenshot PNG para headful; `inputs.trace`/replay; `assertions.json` com mensagens e links; vídeo opcional. Todo artefato é ref por ID e hash; não misturar dados privados/segredos. Git armazena só o necessário, grandes artefatos em cache ou storage.
