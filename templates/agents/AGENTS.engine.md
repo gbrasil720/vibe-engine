@@ -62,7 +62,7 @@ frame (client only):     render
 ### The system context
 
 ```ts
-update({ entities, world, events, emit, input, inputOf, resource, time, random, scene, local }) { ... }
+update({ entities, world, events, emit, input, inputOf, resource, time, random, scene, state, audio, saves, hitStop, localPlayer }) { ... }
 ```
 
 - `e.read(C)` is read-only; `e.write(C)` is mutable and recorded in the trace. `e.has(C)`, `world.entity(id)`, `world.spawn(id, [...])`, `world.despawn(id)`.
@@ -72,22 +72,14 @@ update({ entities, world, events, emit, input, inputOf, resource, time, random, 
 - `scene.go(id, { params, delay })`, `scene.restart({ delay })`, `scene.next`.
 - `input` is the local player. `inputOf(playerId)` is for systems that run for several players.
 
-### Levels are text
+### State vs. events
 
-Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell, a legend that names each character, and rules (`needsBelow`, `exactly`) that the engine checks with row and column. Run `vibe map show <id>` to see coordinates before editing. In 2D, `tilemapFromGrid` turns the map into a `Tilemap` (with autotile and collision); `map.cells('coin')` gives the cells where entities go.
-
-### UI, and state vs. events
-
-- UI elements are entities (`UiAnchor`, `UiStack`, `UiText`, `UiButton`, `UiImage`, `UiFocus`); children are `panel/name` from a prefab with `children`. Handle clicks by id: `reads: [UiClicked]` and `switch (entity)`. In tests: `world.ui.click('menu/play')`, `world.ui.navigate('next')`, `world.ui.confirm()`, `world.ui.focused()`, then `step`.
-- UI look lives in `vibe.config.ts` → `ui: { font, color, styles }`: named styles with `hover`/`pressed`/`focused`/`disabled` variants. Buttons use `button` and texts use `text` automatically; apply others with `UiStyle({ use: 'panel title' })`. For 9-slice skins, set `skin: 'ui/button'` and put `{ "slice": 3 }` in `assets/ui/button.meta.json`. Fonts go in `assets/fonts/*.woff2|ttf`, referenced by id (`font: 'fonts/pixel'`). The style is visual only; test the state, not the look.
-- **Text fields and world labels:** `UiInput({ value, placeholder, maxLength })` is a text field whose text is state; read `UiInput.value`, react to `UiChanged` / `UiSubmitted` (Enter), and test with `world.ui.type('menu/name', 'Ana')` + `world.ui.submit('menu/name')` (typed keys never reach game input). `Label2D({ text, offset, owner })` / `Label3D` draws text that follows the entity (names, tags); it's state, so assert the text. In multiplayer, pass a small `profile` with the join (`NetJoinRoom({ type, profile: { name } })`), declare `profile: { name: t.string({ maxLength: 16 }) }` in the room, and read it in `NetPlayerJoined { player, profile }` (the server cleans and validates it).
-- **Showing a value** (HUD, labels): derive it from state every tick (a system in `update`, or `bindText`). It can never go stale, whatever changed the state.
-- **Multiplayer entities owned by a player** (fighter, gun, their bullets): add `NetOwner({ player })` from `@vibe-engine/net`. The owner's client predicts them; every other client draws them ~100 ms in the past, sliding between real server positions (interpolation), so remote players never jitter. Projectiles use `NetOwner({ player, view: 'present' })`: other clients draw them in their own present (leaving the gun they see), so the bullet that hits you is on your screen; judge slow projectiles without `by` (dodgeable), keep `by` for hitscan and melee.
-- **Instant hits** (hitscan gun, knife, punch, explosion, line of sight): `raycast(world, { from, dir, range, by, ignore, filter })` and `overlap(world, { at, radius, dir?, angle?, by })` from `@vibe-engine/2d` (`raycast3D`/`overlap3D` in 3D). They read components, so call them inside a system. Pass `by: playerId` when a player's action does it: in multiplayer the server then accepts what that player saw on screen, within limits (lag compensation; `net.lagCompensation` in `vibe.config.ts`, `false` turns it off). Leave `by` out for things nobody aims (explosions, AI sight). Projectiles: sweep each tick with `raycast({ from, dir: velocity, range: speed * dt, by: owner, key: bulletId })` instead of physics triggers, so the hit is judged against what the shooter saw. For effects, use `shownPosition(world, id)` (where the player sees the entity).
-- **Shaders** (GLSL ES 3.0): `SpriteShader({ shader: 'flash' })` on a sprite, `PostEffect({ shader: 'vignette' })` on any entity for a full-screen pass, `Mesh({ material: 'toon' })` / `MeshShader` in 3D. Presets: `flash`, `outline`, `dissolve`, `palette`, `crt`, `bloom`, `shockwave`, `vignette`, `toon`; your own go in `*.shader.ts` (`defineShader('id', { fragment, uniforms: { amount: t.number() } })`). Systems write `uniforms` (state, testable headless); `time` comes for free. `vibe check` reports unknown shader ids and bad uniforms; compile errors point at file and line.
-- **Destructible scenery** (2D): `destroyTiles(mapEntity, { x, y, radius }, emit)` from `@vibe-engine/2d` removes the tiles in a circle, emits `TilesDestroyed` with the cells, and only the touched chunks are rebuilt. Layers named in `Tilemap.indestructible` (`indestructible: true` in `tilemapFromGrid`) are kept.
+- **Showing a value** (HUD, labels): derive it from state every tick (a system in `update`, or `bindText`). It never goes stale.
 - **Reacting to something that happened** (sound, shake, particles, a "+1" popup): emit an event and handle it in a listener.
-- **Sound from a place:** `audio.play('audio/shot', { at: entityId })` (or `at: { x, y, z? }`) plays it positioned: stereo pan + distance in 2D, 3D sound around the camera in 3D (`audio: { refDistance, maxDistance, rolloff }` in `vibe.config.ts`). Loops stuck to an entity (engine, campfire): add `AudioSource({ sound, playing })`. Test it through the `audio.played` event, which carries `at` as a point.
+- **Levels are text maps** (`*.map.ts`); run `vibe map show <id>` for coordinates before editing one.
+- **Multiplayer:** rules are shared code; read input with `inputOf(owner)`, mark player-owned entities with `NetOwner`, and pass `by: playerId` to `raycast`/`overlap` for hits a player aims.
+
+Details (UI, shaders, audio, physics queries, multiplayer, saves) are in the engine docs below: read the topic before using a subsystem for the first time.
 
 ### Hard rules (the engine and `vibe check` enforce them)
 
@@ -124,7 +116,8 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 |---|---|
 | list commands, flags and error codes | `vibe help --tree --json` |
 | understand the project | `vibe info [--component Player]` |
-| read engine docs for **this** version | `vibe docs search "<term>"`, `vibe docs show <topic>` |
+| read engine docs for **this** version | `vibe docs show [topic]`, `vibe docs search "<term>"` |
+| refresh this block after upgrading the engine / check it | `vibe agents update`, `vibe agents check` |
 | run once without a screen | `vibe run --headless --scene <id> --frames N [--inputs file]` |
 | drive a live session (paused at tick 0, background process) | `vibe session start [--scene <id>] [--seed 1]` → `vibe session step 60`, `vibe session input jump --press` (or `move 1 --frames 30`, `--at <tick>`, `--file inputs.json`), `reset`, `resume`/`pause`, `stop`. With several sessions open, add `--session <id>`; `--revision <n>` refuses to act on a state you have not seen |
 | inspect a live session | `vibe session status`, `vibe session inspect <entity> [--components A,B]`, `vibe session query --with A,B`, `vibe session events --since N --filter 'physics.*'`, `vibe session state` |
@@ -142,11 +135,9 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | run the multiplayer server (projects with `net` in the config) | `vibe serve [--port] [--host]` |
 | see ping, stalls and late inputs while playing online | press F3 in the browser (or open with `?debug`) |
 
-Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).
-
 ### Engine documentation
 
-The full reference ships **with the installed engine version**, in `node_modules/@vibe-engine/engine/docs/`. Start from `index.md`; it covers every subsystem (assets, materials, shaders, animation, audio, physics, input, UI, saves, multiplayer, build). When you're unsure of an API name or option, read those docs or run `vibe docs search`. Don't rely on memory: the API changes between versions, and these docs always match the code you have.
+The reference ships **with the installed engine version**, in `node_modules/@vibe-engine/cli/docs/`: `index.md` plus one file per subsystem (`ecs`, `scenes`, `input`, `physics`, `graphics`, `shaders`, `audio`, `ui`, `saves`, `assets`, `multiplayer`, `testing`, `project`). Read them with `vibe docs show <topic>` or search with `vibe docs search "<term>"`. Don't rely on memory: the API changes between versions, and these docs match the code you have.
 
 ### Safety
 
