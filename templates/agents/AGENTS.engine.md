@@ -36,7 +36,7 @@ This project is a game built with **vibe-engine**: TypeScript, code-first, headl
 | `*.map.ts` | `export default defineMap('level-1', { legend, rows })`: a level as text | automatically |
 | `*.shader.ts` | `export default defineShader('id', { fragment, uniforms })`: GLSL ES 3.0 for sprites, post effects or 3D surfaces | automatically |
 | `*.input.ts` | `defineInput({ action: { type, keyboard, gamepad } })` | `vibe.config.ts` |
-| `*.test.ts` | `gameTest`, `test`, `netTest`, `perfTest` | `vibe test` |
+| `*.test.ts` | `gameTest`, `test` | `vibe test` |
 | no suffix | plain TypeScript: pure logic and helpers (no state of their own) | by import |
 
 Every `define*` takes **the id as the first argument**, and ids must be unique. Keep one thing per file. A new thing means a new file with the right suffix, plus adding it to the scene if it's a system or listener.
@@ -127,7 +127,7 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | run once without a screen | `vibe run --headless --scene <id> --frames N [--inputs file]` |
 | drive a live session | `vibe session start --scene <id> --seed 1 --headless` → `step <s> N`, `input <s> jump --press`, `pause`, `stop` |
 | inspect state | `vibe session inspect <s> <entity> [--components A,B]`, `vibe session query <s> ...`, `vibe session events <s> --since N` |
-| test | `vibe test [filter] [--render] [--net] [--perf]` |
+| test | `vibe test [filter] [--name <regex>]` |
 | see the screen | `vibe session screenshot <s>` (needs a renderer) |
 | replay a run | `vibe replay <runId>` |
 | check scenes, ids and asset references | `vibe check` |
