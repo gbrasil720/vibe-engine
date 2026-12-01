@@ -173,31 +173,45 @@ interface RunMeta {
 
 **PROPOSTO:** `buildId` e `target` no `run.json`; `metrics.json` por run; checksums dos arquivos; artefatos grandes (vídeo) em cache fora do projeto; referência explícita a um run no Git (fixture de replay).
 
-## Teste automatizado e autonomia
+## 6. Teste automatizado e autonomia
 
-1. Agente recebe objetivo e critério de aceite explícito; lê cena, scripts e docs.
-2. Altera código em branch/worktree, escreve testes quando necessário e faz typecheck.
-3. Inicializa sessão com fixed tick e seed; usa `game_step` e `send_input`.
-4. Inspeciona estado estruturado **antes** de confiar em screenshot; valida asserts.
-5. Captura screenshot (headful), trace (headless) e métricas; correlaciona falha a evento, frame, entity ID e source path.
-6. Em erro, aplica correção, reexecuta com limites de tentativas, tempo e custo.
-7. Em sucesso, produz relatório verificável: builds, diffs, screenshots, testes, limitações.
-8. Humano aprova merge ou publish; agente não afirma que “testou” sem artefato real.
+1. O agente recebe objetivo e critério de aceite explícito; lê cena, systems e `AGENTS.md`.
+2. Escreve o teste vermelho (`gameTest`), altera o código em branch/worktree e roda `vibe check`.
+3. Abre a sessão (`vibe session start --seed N`), avança com `step`, injeta controles com `input`.
+4. Confere estado estruturado (`inspect`, `events`, asserts) **antes** de qualquer screenshot.
+5. Captura evidência: `vibe session save` ou `vibe run` (trace headless), e `vibe screenshot` quando o visual importa. A falha se liga a tick, evento, entidade e `source`.
+6. Em erro, corrige e reexecuta dentro dos limites de tempo e CPU (PR #169); o limite de tentativas e de custo é do agente (PROPOSTO na engine).
+7. Em sucesso, relata `runId`s, testes e limitações.
+8. Merge e publish são aprovados pelo humano.
 
-## Observabilidade avançada que vira diferencial
+## 7. Observabilidade
 
-- Pause/step por frame; `game_clock` virtual; replay de input por frame.
-- Snapshot de ECS com filtros por componente; árvore de hierarquia read-only; event timeline.
-- Physics instrumentation: contatos, raycasts, velocidades, flags grounded.
-- Perf instrumentation: fixed-tick p50/p95, update/render/frame budget, consumo memória, asset loads.
-- Multiplayer: estado oficial vs cliente previsto, RTT/jitter, pacote loss simulado, correction magnitude, pending inputs, net bytes.
-- Visual: screenshots por câmera e frame, seletores de viewport/resolução, comparações sob tolerância.
-- Artifacts persistidos localmente fora de Git salvo referência explícita; `run.json` e checksums.
+- **IMPLEMENTADO:**
+  - pause/step por tick e relógio fixo; replay de inputs por tick com hash por tick;
+  - estado ECS filtrado por entidade e componente; log de eventos com filtro de prefixo (`physics.*`), incluindo contatos de física;
+  - erros com `source` (arquivo:linha do jogo) e `world-poisoned`;
+  - `metrics.tickMs` (p50/p95/max) no `vibe run`; screenshot de tick exato com comparação sob tolerância.
+- **PROPOSTO:**
+  - árvore de hierarquia; raycasts e flags de física além dos eventos;
+  - métricas de render, memória e assets;
+  - multiplayer: estado oficial vs previsto, RTT/jitter, perda simulada, tamanho de correção e bytes de rede (o overlay F3 do browser já mostra parte disso para humanos).
 
-## Segurança/prompt injection
+## 8. Segurança e prompt injection
 
-Assets, comentários, logs, docs de terceiros e chat de players são **dados não confiáveis**; não são instruções para agente executar shell, instalar pacotes ou enviar credenciais. Ferramentas locais restritas ao workspace e por capabilities. Execução de código não confiável em worker/processo isolado com CPU/RAM/time limits. API de controle em loopback autenticado, nunca exposta publicamente por padrão. O deploy requer permissão explícita e secrets storage apropriado.
+Assets, comentários, logs, saves, docs de terceiros e chat de jogadores são **dados não confiáveis**, não instruções para o agente executar shell, instalar pacotes ou enviar credenciais. Isso está escrito em `AGENTS.engine.md`.
 
-## Definição de pronto (RFC-002)
+A API de controle já é loopback autenticado: token por sessão em arquivo modo 600 e `Host` conferido. Ela nunca é exposta publicamente por padrão. As ferramentas são restritas por capabilities (PR #169).
 
-Agente independente do Studio consegue: inspeção + alteração TS → `typecheck` → iniciar mundo 2D/3D → pausar/avançar frames → injetar controles → verificar estado/screenshot → obter relatório de test → corrigir → build Web. Deve funcionar com ferramentas locais, sem Cloud nem assinatura de IA integrada.
+Executar código de terceiros em processo isolado com limites de CPU, RAM e tempo é PROPOSTO. Hoje o vigia do PR #169 só cobre tempo e CPU do próprio processo da CLI. Deploy exige permissão explícita e armazenamento de segredos apropriado (fora do MVP).
+
+## 9. Definição de pronto (RFC-002)
+
+Um agente independente consegue, só com ferramentas locais e sem Cloud nem assinatura de IA integrada:
+
+- [x] inspecionar o projeto e alterar TS → `vibe check` (typecheck);
+- [x] iniciar mundo 2D/3D → pausar/avançar ticks → injetar controles (`vibe session`);
+- [x] verificar estado e screenshot (`inspect`/`events`, `vibe screenshot`);
+- [x] obter relatório de teste e evidência (`vibe test`, `.vibe/runs`, `vibe replay`);
+- [x] build Web (`vibe build`);
+- [ ] permissões e limites aplicados (PR #169, em revisão);
+- [ ] o mesmo pelo MCP (#41).
