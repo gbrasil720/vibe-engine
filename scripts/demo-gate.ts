@@ -43,7 +43,7 @@ export function runDemoGate(opts: { log?: (line: string) => void; evidence?: str
   const root = mkdtempSync(join(repo, '.demo-gate-'));
   const steps: Step[] = [];
   const vibe = (step: string, ...args: string[]): Step => {
-    const r = spawnSync(process.execPath, [bin, ...args, '--json'], { cwd: root, encoding: 'utf8', timeout: 180_000 });
+    const r = spawnSync(process.execPath, [bin, ...args, '--json'], { cwd: root, encoding: 'utf8', timeout: 180_000, env: { ...process.env, NODE_TEST_CONTEXT: undefined } }); // node:test não roda run() aninhado
     const s: Step = { step, command: `vibe ${args.join(' ')} --json`, exitCode: r.status ?? -1, json: JSON.parse(r.stdout || '{}') };
     steps.push(s);
     log(`\n$ ${s.command}   # exit ${s.exitCode}`);
