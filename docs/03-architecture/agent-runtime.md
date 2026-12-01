@@ -1,45 +1,92 @@
 # RFC-002 — Agent Runtime (núcleo principal do produto)
 
-**Status:** PROPOSTO; **prioridade máxima confirmada**. A engine deve ser agente-nativa, não apenas aceitar código de agentes. O Agent Runtime controla o ciclo *plan → code → run → observe → test → repair → report*, mas não precisa acoplar-se a um único modelo de IA. Claude Code, Codex ou assistente embutido podem consumir as mesmas tools.
+**Status:** PARCIALMENTE IMPLEMENTADO (revisado em 2026-12-01, issue #3); **prioridade máxima confirmada**. A engine deve ser agente-nativa, não apenas aceitar código de agentes. O Agent Runtime controla o ciclo *plan → code → run → observe → test → repair → report* sem se acoplar a um modelo de IA: Claude Code, Codex, Cursor ou um assistente embutido consomem as mesmas tools.
 
-## Composição
+Desde o ADR-0009, **o contrato é a CLI `vibe`** com `--json` versionado (`vibe.cli/1`), e o MCP vai ser um adaptador gerado do mesmo registro de comandos. Este documento separa o que existe no código (**IMPLEMENTADO**, com a issue/PR) do que ainda é desenho (**PROPOSTO**). Os detalhes de cada comando ficam em `engine-core.md` §16 e `runtime-control-protocol.md` (RFC-003); aqui fica o modelo.
 
-- **Agent Gateway:** autentica caller, identifica projeto, capabilities, permissões e limites.
-- **Project Service:** workspace Git/fs sandbox, validações de projeto, asset manifest, incremental builds, source diagnostics.
-- **Runtime Session Manager:** start/stop/pause/step/reset, sessões client/headless/server, lifecycle e timeout.
-- **Observation Collector:** ECS state, event stream, TypeScript errors, logs, perf, screenshot, trace, network snapshots.
-- **Test Harness:** scripts de input, virtual clock, fixtures, assertions, snapshots, replays, visual diff opcional.
-- **Tool Adapters:** CLI, MCP, programmatic SDK, futura interface React/Electron.
-- **Run Artifact Store:** runId, sessionId, commit, buildId, logs, recordings, screenshots, reports, traces.
-- **Safety Gate:** privilégios diferentes para leitura, escrita no repo, executar processos, instalar pacotes, net e deploy.
+## 1. Composição
 
-## APIs conceituais (não implementadas)
+| Peça | Papel | Hoje |
+|---|---|---|
+| **Registro de comandos** (Tool Adapters) | Cada comando declara flags, saída, erros fechados e capability. `vibe help --tree --json` sai dele. | IMPLEMENTADO: `packages/cli/src/registry.ts` (#28, #84). Adaptador MCP: PROPOSTO (#41). SDK programático: só `main(argv, io)` de `@vibe-engine/cli`. |
+| **Safety Gate** (Agent Gateway) | Capabilities por grupo, bloqueio com motivo, limites por sessão. | Em revisão no PR #169 (#43), ver §4. Não há autenticação de caller: o agente é quem roda a CLI. |
+| **Project Service** | Carrega `vibe.config.ts`, descobre `src/**`, valida ids, assets, mapas, shaders e tipos. | IMPLEMENTADO: `vibe info`, `vibe check` (typecheck com arquivo:linha:coluna, #42), `vibe assets`, `vibe map`. Builds incrementais e sandbox de fs: PROPOSTO. |
+| **Runtime Session Manager** | Sessão viva parada no tick 0, step/pause/resume/reset/input, idle timeout. | IMPLEMENTADO: `vibe session ...` (#31–#34, #157), só headless. |
+| **Observation Collector** | Estado ECS, eventos, erros com source, logs, hash, screenshot. | IMPLEMENTADO em parte: `session inspect/query/events/state`, `run --json`, `screenshot` (#161). Métricas por run, rede: PROPOSTO. |
+| **Test Harness** | `gameTest` + `vibe test`, replay por hash, comparação visual. | IMPLEMENTADO: #36, #37, #38. `netTest`/`perfTest`: PROPOSTO. |
+| **Run Artifact Store** | `.vibe/runs/<runId>/` com `run.json`, eventos, logs, inputs, trace e PNG. | IMPLEMENTADO: #39 (#160), #161. Ver §5. |
+
+## 2. Sessão e `RuntimeController` (revisado)
+
+### 2.1 Como é hoje (IMPLEMENTADO, #157)
+
+Uma sessão é **um processo** (`vibe session start` sobe `session-daemon.ts`, separado do terminal) com um `World` do projeto. Ela não é um objeto dentro da CLI. Cada comando `vibe session <verbo>` é curto: acha a sessão em `.vibe/sessions/<id>.json` (a única aberta ou `--session <id>`) e faz uma chamada RPC.
+
+- **Transporte:** HTTP `POST /rpc` em `127.0.0.1` (porta livre), `Authorization: Bearer <token>`, `Host` conferido (contra DNS rebinding), corpo de no máximo 1 MiB.
+- **Envelope (RFC-003):** `{ protocolVersion: 1, requestId, method, payload }` → `{ requestId, ok, result | error: { code, message, expected?, detail?, hint?, source? } }`.
+- **Ciclo de vida:** `start` (cena e seed, parada no tick 0) → `step`/`input`/`resume`/`pause`/`reset`/`save` → `stop`. A sessão fecha sozinha depois de `--idle` minutos sem comandos (padrão 30). Com o PR #169, ela também fecha ao estourar `--timeout`/`--max-cpu`, gravando o run antes.
+- **Consistência:** toda resposta traz `{ session, frame, revision }`. `revision` sobe a cada mudança, e um comando que muda estado com `--revision` antiga falha com `session-revision-stale`.
+- **Determinismo:** a mesma sequência de inputs na sessão dá o mesmo hash do `vibe run --inputs`.
+
+O "controller" no código é o `SessionHost` (`session-host.ts`), que o daemon expõe e os testes chamam direto:
 
 ```ts
-type RuntimeCommand =
-  | { type: 'pause' }
-  | { type: 'resume' }
-  | { type: 'step'; frames: number }
-  | { type: 'reset'; seed?: number }
-  | { type: 'input'; playerId: string; action: string; value: number; atFrame?: number }
-  | { type: 'capture'; target: 'screenshot' | 'trace' | 'state' };
-
-type RuntimeObservation = {
-  sessionId: string; frame: number; simTimeMs: number;
-  entities?: Array<{ id: string; components: Record<string, unknown> }>;
-  events: Array<{ name: string; frame: number; payload: unknown }>;
-  errors: Array<{ message: string; stack?: string; source?: string }>;
-  metrics?: { fps?: number; frameMs?: number; tickMs?: number; netRttMs?: number };
-  screenshotId?: string;
-};
-
-interface RuntimeController {
-  start(config: { project: string; scene: string; seed?: number; mode: 'client' | 'headless' | 'server' }): Promise<string>;
-  command(sessionId: string, command: RuntimeCommand): Promise<void>;
-  observe(sessionId: string, opts?: { entityIds?: string[]; sinceFrame?: number }): Promise<RuntimeObservation>;
-  stop(sessionId: string): Promise<void>;
+// packages/cli/src/session-host.ts (real)
+interface SessionOptions { id: string; root: string; scene?: string; seed?: number; saveDir?: string }
+interface SessionHost {
+  call(method: string, payload: Record<string, unknown>): Promise<object>; // erros são CliError com código fechado
+  close(): void;
 }
 ```
+
+### 2.2 Interface revisada
+
+O rascunho anterior (`start/command/observe/stop` com um `RuntimeCommand` genérico e um `RuntimeObservation` único) mudou em três pontos:
+
+- não há `command` genérico: cada verbo tem payload e resposta próprios, como na CLI;
+- não há `observe` único: a observação é paginada e filtrada (`query`, `inspect`, `events`, `state`), porque o estado inteiro não cabe no contexto de um agente;
+- toda resposta leva `revision`.
+
+A interface abaixo descreve o contrato. O transporte pode ser o RPC de hoje, o MCP ou um SDK.
+
+```ts
+type Head = { session: string; frame: number; revision: number };
+type Status = Head & { scene: string; seed: number; running: boolean; simTimeMs: number; tickRate: number; hash: string; entities: number; error: WorldError | null };
+type WorldError = { frame: number; message: string; source?: string };
+type InputChange = { frame: number; action: string; value: boolean | number | [number, number]; player?: string };
+
+interface RuntimeController {
+  // IMPLEMENTADO (vibe session start/list/stop)
+  start(opts: { root: string; scene?: string; seed?: number; saveDir?: string; idleMinutes?: number; limits?: { timeout: number; cpu: number } /* PR #169 */ }): Promise<Status>;
+  list(root: string): Promise<Array<{ id: string; pid: number; scene: string; seed: number; startedAt: string }>>;
+  stop(session: string): Promise<void>;
+
+  // IMPLEMENTADO: mudam o estado; aceitam `revision` (session-revision-stale)
+  step(session: string, frames: number, revision?: number): Promise<Status & { stepped: number; events: Record<string, number> }>;
+  resume(session: string, revision?: number): Promise<Status>;   // tempo real; erro pausa
+  pause(session: string): Promise<Status>;
+  reset(session: string, opts?: { seed?: number; scene?: string; revision?: number }): Promise<Status>;
+  input(session: string, change: { action: string; value?: unknown; press?: boolean; frames?: number; at?: number; player?: string } | { changes: InputChange[] }, revision?: number): Promise<Head & { scheduled: InputChange[] }>;
+  save(session: string): Promise<Head & { runId: string; artifacts: string }>; // .vibe/runs/<runId>/
+
+  // IMPLEMENTADO: só leem
+  status(session: string): Promise<Status>;
+  query(session: string, opts?: { with?: string[]; limit?: number; cursor?: string }): Promise<Head & { total: number; entities: Array<{ id: string; components: string[] }>; next: string | null }>;
+  inspect(session: string, entity: string, components?: string[]): Promise<Head & { entity: string; hidden: boolean; components: Record<string, unknown> }>;
+  events(session: string, opts?: { since?: number; filter?: string[]; limit?: number }): Promise<Head & { total: number; oldest: number | null; events: Array<{ frame: number; name: string; payload: unknown }> }>;
+  state(session: string, opts?: { inputs?: number }): Promise<Head & { scene: string; states: string[]; resources: Record<string, unknown>; inputs: InputChange[] }>;
+
+  // PROPOSTO
+  screenshot?(session: string, opts?: { camera?: string; width?: number; height?: number }): Promise<Head & { runId: string; file: string }>; // precisa de sessão com renderer (vibe dev)
+  metrics?(session: string, window?: number): Promise<Head & { tickMs: { p50: number; p95: number; max: number } }>;
+}
+```
+
+**PROPOSTO, sem data:**
+- `target: 'browser' | 'server'` no `start`: `vibe dev` hospedando a sessão, ou um servidor multiplayer com clientes de teste;
+- `scene.load` separado: hoje é `reset --scene`;
+- `events.subscribe` em stream;
+- cancelamento de um `step` longo. Hoje ele roda até o fim ou até o limite de tempo do PR #169.
 
 ## Grupos de comandos, com schemas rígidos
 
