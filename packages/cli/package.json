@@ -42,6 +42,7 @@
     "LICENSE-MIT",
     "LICENSE-APACHE",
     "README.md",
+    "docs",
     "templates"
   ],
   "publishConfig": {
