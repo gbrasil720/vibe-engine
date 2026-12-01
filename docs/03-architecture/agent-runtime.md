@@ -105,6 +105,28 @@ Sem comando "faça qualquer coisa", nem na CLI nem no MCP. Retornos tipados com 
 | Build | `vibe build` (site estático + servidor quando há `net`), `vibe create` | `build:web`, `create` | `inspect_build`, `preview_deploy` |
 | Git | nenhum (o agente usa o próprio `git`) | — | `worktree_create`, `commit` com policy |
 
+## 4. Capabilities e policy (PR #169, issue #43; em revisão)
+
+**Modelo:** uma capability por **grupo**, declarada no registro: `capability` em cada comando. Flags que mudam o risco declaram a sua, e flags de caminho de saída são marcadas `writes`. O MCP herda o mesmo modelo, porque sai do mesmo registro.
+
+| Capability | Cobre | No padrão do agente |
+|---|---|---|
+| `read` | info, assets, check, map, runs, help, leitura de sessão | sim |
+| `run` | run, replay, screenshot, dev, serve, comandos de sessão que mudam estado (escrevem só em `.vibe/`) | sim |
+| `test` | `vibe test` | sim |
+| `build:web` | `vibe build` | sim |
+| `network` | escutar fora de `127.0.0.1` (`dev --host`, `serve --host 0.0.0.0`) | não |
+| `create` | `vibe create` (pasta nova fora do projeto atual) | não |
+| `write:src`, `write:tests`, `build:server`, `generate:assets` | reservados para ferramentas de arquivo, build de servidor separado e `vibe gen` (RFC-005) | `write:*` e `build:server` sim; `generate:assets` não |
+
+- **Quando vale:** só no **modo agente**, `VIBE_AGENT=1` no ambiente. O agente declara; o adaptador MCP vai ligar sempre. Fora dele, a CLI de um humano não muda.
+- **Configuração:** `vibe.config.ts > agent.capabilities` substitui o padrão. Nome desconhecido bloqueia tudo (fail closed). Mudar `agent` é decisão humana (`AGENTS.engine.md`).
+- **Bloqueio:** erro global `capability-denied` (exit 1) com o motivo e `detail: { capability | flag, path, granted }`, mais uma linha em `.vibe/policy.ndjson`. Também é bloqueado um caminho de `writes` fora da pasta do projeto.
+- **Limites por sessão:** `--timeout`/`--max-cpu` em `vibe run`, `vibe test` (só tempo) e `vibe session start`. Ordem: flag → `agent.limits` → padrão do modo agente. Estouro → `limit-exceeded` com evidência parcial no run e linha na policy. Um tick que nunca termina leva SIGKILL de um vigia em worker thread.
+- **Limite honesto:** é uma trava para agentes cooperativos, **não um sandbox**. Quem tem shell tira a variável, instala pacotes ou escreve arquivos sem a CLI. Isolamento de verdade fica com o harness do agente (permissões de shell) e, para código de terceiros, com processo isolado.
+
+**PROPOSTO:** limite de memória; aprovação humana para ações destrutivas (`commit`, `deploy`); recibos por chamada em `.vibe/receipts/` (ADR-0009, P1); detecção automática do modo agente.
+
 ## Teste automatizado e autonomia
 
 1. Agente recebe objetivo e critério de aceite explícito; lê cena, scripts e docs.
