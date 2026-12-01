@@ -96,7 +96,7 @@ test('3D: same seed and inputs give the same hash (deterministic Rapier 3D)', as
 });
 
 test('vibe run --headless --json on the 3D template', () => {
-  const bin = fileURLToPath(import.meta.resolve('@vibe-engine/cli').replace(/index\.ts$/, 'bin.ts'));
+  const bin = fileURLToPath(import.meta.resolve('@vibe-engine/cli').replace(/index\.(ts|js)$/, 'bin.$1')); // src no checkout da engine, dist instalado do npm
   const out = JSON.parse(execFileSync(process.execPath, [bin, 'run', '--headless', '--frames', '60', '--entities', 'player', '--json'], { cwd: root, encoding: 'utf8' }));
   assert.equal(out.scene, 'arena');
   assert.ok('Grounded3D' in out.entities.player && 'Transform3D' in out.entities.player);

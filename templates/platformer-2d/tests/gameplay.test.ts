@@ -485,7 +485,7 @@ test('same seed and inputs give equal snapshots (replay of a recording)', async 
 });
 
 test('vibe run --headless --json works on the template', () => {
-  const bin = fileURLToPath(import.meta.resolve('@vibe-engine/cli').replace(/index\.ts$/, 'bin.ts'));
+  const bin = fileURLToPath(import.meta.resolve('@vibe-engine/cli').replace(/index\.(ts|js)$/, 'bin.$1')); // src no checkout da engine, dist instalado do npm
   const out = JSON.parse(execFileSync(process.execPath, [bin, 'run', '--headless', '--scene', 'level-1', '--frames', '60', '--entities', 'player', '--json'], { cwd: root, encoding: 'utf8' }));
   assert.equal(out.scene, 'level-1');
   assert.ok('Grounded' in out.entities.player && 'Transform2D' in out.entities.player);
