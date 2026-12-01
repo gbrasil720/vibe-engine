@@ -1,16 +1,18 @@
 import { defineSystem } from '@vibe-engine/core';
-import { RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
+import { RigidBody2D, Sprite, SpriteShader, Transform2D } from '@vibe-engine/2d';
 import { Player } from '../components/player.component.ts';
 import { Level } from '../components/level.component.ts';
 import { PlayerHurt } from '../events/gameplay.events.ts';
 
 const INVULNERABLE_TICKS = 90;
+const FLASH_TICKS = 10;
 
-/** Dano, piscar enquanto invulnerável, cair do mapa e game over. */
+/** Dano, clarão branco no hit, piscar enquanto invulnerável, cair do mapa e game over. */
 export const PlayerDamage = defineSystem('player.damage', {
   stage: 'postPhysics',
   after: ['gameplay.contacts'],
   query: [Player, Transform2D, RigidBody2D, Sprite],
+  optional: [SpriteShader],
   reads: [PlayerHurt],
   update({ entities, events, world, scene }) {
     const level = world.entity('level').write(Level);
@@ -52,6 +54,8 @@ export const PlayerDamage = defineSystem('player.damage', {
         p.invulnerable--;
       }
       e.write(Sprite).alpha = p.invulnerable > 0 && Math.floor(p.invulnerable / 5) % 2 === 0 ? 0.35 : 1;
+      // Clarão (shader `flash`): 1 no hit, some em FLASH_TICKS. É estado: o teste lê, o renderer só desenha.
+      if (e.has(SpriteShader)) e.write(SpriteShader).uniforms.amount = Math.max(0, p.invulnerable - (INVULNERABLE_TICKS - FLASH_TICKS)) / FLASH_TICKS;
     }
   },
 });

@@ -12,5 +12,6 @@ import { BulletLifetime, GunControl } from './gun.system.ts';
 import { PlayerJuice } from './player-juice.system.ts';
 import { Hud } from './hud.system.ts';
 import { Pause } from './pause.system.ts';
+import { ShockwaveFade } from './shockwave.system.ts';
 
-export const gameplay = [PlayerController, PlayerJuice, GunControl, BulletLifetime, EnemyPatrol, Contacts, PlayerDamage, Hud, Pause];
+export const gameplay = [PlayerController, PlayerJuice, GunControl, BulletLifetime, EnemyPatrol, Contacts, PlayerDamage, ShockwaveFade, Hud, Pause];

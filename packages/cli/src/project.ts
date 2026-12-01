@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { World, assetIdOf, assetKindOf, sheetFrameCount, sheetMetaProblem, type AssetKind, type SpriteSheetMeta, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig, type SaveStore, type GridMap } from '@vibe-engine/core';
+import { World, SHADER_PRESETS, isShaderDef, assetIdOf, assetKindOf, sheetFrameCount, sheetMetaProblem, type AssetKind, type SpriteSheetMeta, type ComponentDef, type InputDef, type PhysicsStep, type SceneDef, type VibeConfig, type SaveStore, type GridMap, type ShaderDef } from '@vibe-engine/core';
 import { CliError } from './registry.ts';
 import { withSource } from './source.ts';
 
@@ -45,18 +45,20 @@ export interface Project {
   maps: Found<GridMap>[];
   /** Tipos de sala do multiplayer (`*.room.ts`, `defineRoom`). */
   rooms: Found<{ id: string; scene: string; maxPlayers: number }>[];
+  /** Shaders do projeto (`*.shader.ts`, `defineShader`). Os presets da engine ficam em `SHADER_PRESETS`. */
+  shaders: Found<ShaderDef>[];
   assets: AssetEntry[];
 }
 
 /** Sufixos descobertos automaticamente. */
-const AUTO = ['scene', 'component', 'events', 'save', 'resource', 'map', 'room'] as const;
+const AUTO = ['scene', 'component', 'events', 'save', 'resource', 'map', 'room', 'shader'] as const;
 
 export const PROJECT_ERRORS: Record<string, string> = {
   'config-not-found': `there is no ${CONFIG_FILE} in the current directory`,
   'config-invalid': `${CONFIG_FILE} failed to load, has no default export or is invalid`,
   'module-failed': 'a discovered file (*.scene.ts, *.component.ts...) threw while loading',
   'scene-invalid': 'a *.scene.ts does not `export default defineScene(...)`',
-  'duplicate-id': 'two files define the same scene, component, event, save, resource or asset id',
+  'duplicate-id': 'two files define the same scene, component, event, save, resource, shader or asset id (or a shader reuses a preset id)',
   'asset-invalid': 'a file under assets/ has a bad name or is not a valid PNG/JPEG/WebP/GLB/glTF',
 };
 
@@ -75,7 +77,7 @@ export async function loadProject(root: string): Promise<Project> {
     input = { file: relative(root, file), def };
   }
 
-  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [], maps: [], rooms: [], assets: scanAssets(root) };
+  const project: Project = { root, config, input, scenes: [], components: [], events: [], saves: [], resources: [], maps: [], rooms: [], shaders: [], assets: scanAssets(root) };
   const files = existsSync(join(root, 'src')) ? walk(join(root, 'src')) : [];
   for (const file of files) {
     const kind = AUTO.find((k) => file.endsWith(`.${k}.ts`));
@@ -99,6 +101,14 @@ export async function loadProject(root: string): Promise<Project> {
       const def = mod.default as GridMap | undefined;
       if (!def || typeof def.toString !== 'function' || typeof def.width !== 'number') throw new CliError('module-failed', `${rel} must export default defineMap(...)`, { source: rel, expected: "export default defineMap('id', { legend, rows })" });
       add(project.maps, { id: def.id, file: rel, def }, 'map');
+      continue;
+    }
+    if (kind === 'shader') {
+      for (const value of new Set(Object.values(mod))) {
+        if (!isShaderDef(value)) continue;
+        if (SHADER_PRESETS[value.id]) throw new CliError('duplicate-id', `${rel}: shader id '${value.id}' is an engine preset`, { source: rel, hint: `rename it; presets: ${Object.keys(SHADER_PRESETS).join(', ')}` });
+        add(project.shaders, { id: value.id, file: rel, def: value }, 'shader');
+      }
       continue;
     }
     for (const value of new Set(Object.values(mod))) {

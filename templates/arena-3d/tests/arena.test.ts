@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { openScene } from '@vibe-engine/cli';
-import type { World } from '@vibe-engine/core';
-import { Animator, Grounded3D, RigidBody3D, Transform3D } from '@vibe-engine/3d';
+import { PostEffect, type World } from '@vibe-engine/core';
+import { Animator, Grounded3D, Mesh, Model, RigidBody3D, Transform3D } from '@vibe-engine/3d';
 import { Player } from '../src/components/player.component.ts';
 import { Game } from '../src/components/game.component.ts';
 
@@ -100,4 +100,12 @@ test('vibe run --headless --json on the 3D template', () => {
   const out = JSON.parse(execFileSync(process.execPath, [bin, 'run', '--headless', '--frames', '60', '--entities', 'player', '--json'], { cwd: root, encoding: 'utf8' }));
   assert.equal(out.scene, 'arena');
   assert.ok('Grounded3D' in out.entities.player && 'Transform3D' in out.entities.player);
+});
+
+test('3D: toon material on the character and coins, and a subtle vignette post effect (state the renderer reads)', async () => {
+  const w = await open();
+  w.step(1);
+  assert.equal(w.entity('player-model').read(Model).material, 'toon');
+  assert.equal(w.entity('coin-1').read(Mesh).material, 'toon');
+  assert.deepEqual(w.entity('post').read(PostEffect), { shader: 'vignette', uniforms: { amount: 0.18 }, order: 0 });
 });

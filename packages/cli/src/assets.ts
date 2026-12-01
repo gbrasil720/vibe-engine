@@ -2,7 +2,7 @@
 import { CliError, defineCommand } from './registry.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { uiThemeAssets } from '@vibe-engine/core';
+import { SHADER_PRESETS, shaderProblems, uiThemeAssets } from '@vibe-engine/core';
 import { PROJECT_ERRORS, createWorld, loadProject, walk, type AssetEntry } from './project.ts';
 import { checkBoundaries } from './boundary.ts';
 import { withSource } from './source.ts';
@@ -30,15 +30,18 @@ export const check = defineCommand<{ ok: true; scenes: number; assets: number }>
   summary: 'Load the project and every scene (setup + first tick) and report every problem: discovery, assets, ids, setup errors, client/server boundary',
   flags: {},
   output: { ok: 'true when there are no problems', scenes: 'scenes checked', assets: 'assets in the catalog' },
-  errors: { ...PROJECT_ERRORS, 'check-failed': 'one or more problems; detail.problems lists each with code (scene-failed, boundary-violation...), scene and source' },
+  errors: { ...PROJECT_ERRORS, 'check-failed': 'one or more problems; detail.problems lists each with code (scene-failed, boundary-violation, asset-missing, shader-missing, shader-invalid...), scene and source' },
   async run({ io }) {
     const project = await loadProject(io.cwd); // problema de projeto: um erro só, com o código dele
     const problems: Problem[] = [];
+    const shaders = { ...SHADER_PRESETS, ...Object.fromEntries(project.shaders.map((s) => [s.id, s.def])) };
     for (const scene of project.scenes) {
       try {
         const world = await createWorld(project, 1);
         await world.start(scene.id);
         world.step(1);
+        // Shaders usados (SpriteShader, PostEffect, MeshShader): id existe, tipo certo, uniforms declarados.
+        for (const p of shaderProblems(world, shaders)) problems.push({ code: p.code, message: p.message, scene: scene.id });
       } catch (err) {
         const e = err as Error;
         problems.push({ code: e instanceof CliError ? e.code : 'scene-failed', message: e.message, scene: scene.id, ...withSource(e, io.cwd) });

@@ -1,5 +1,5 @@
 /** Componentes 2D (RFC-001; feature map §3 e §8). Unidades: pixels, segundos, radianos; y cresce para baixo. */
-import { defineComponent, defineEvent, t, type EntityRef, type ComponentDef, type EventDef, type World } from '@vibe-engine/core';
+import { defineComponent, defineEvent, t, uniformsField, type EntityRef, type ComponentDef, type EventDef, type World } from '@vibe-engine/core';
 
 export const Transform2D = defineComponent('Transform2D', {
   x: t.number({ unit: 'px' }),
@@ -83,6 +83,16 @@ export const Sprite = defineComponent('Sprite', {
    * O frame é escolhido no render (visual, não muda o estado); o nome é estado e dá para testar.
    */
   animation: t.string(),
+});
+
+/**
+ * Shader no sprite (#125): um filtro (`flash`, `outline`, `dissolve`, `palette`... ou um
+ * `*.shader.ts`). Systems escrevem os uniforms (`uniforms.amount = hit / 10`), então o
+ * efeito é estado: aparece no observe e dá para testar headless. O renderer só lê.
+ */
+export const SpriteShader = defineComponent('SpriteShader', {
+  shader: t.string({ doc: "id de um shader 'filter' (preset ou *.shader.ts)" }),
+  uniforms: uniformsField(),
 });
 
 /**

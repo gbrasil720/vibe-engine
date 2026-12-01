@@ -1,10 +1,11 @@
 import { defineSystem } from '@vibe-engine/core';
-import { RigidBody2D, Sprite, Transform2D } from '@vibe-engine/2d';
+import { RigidBody2D, Sprite, SpriteShader, Transform2D } from '@vibe-engine/2d';
 import { Enemy } from '../components/enemy.component.ts';
 
 /** Anda até a borda do trecho e volta. */
 export const EnemyPatrol = defineSystem('enemy.patrol', {
   query: [Enemy, Transform2D, RigidBody2D, Sprite],
+  optional: [SpriteShader],
   update({ entities }) {
     for (const e of entities) {
       const en = e.write(Enemy);
@@ -19,7 +20,9 @@ export const EnemyPatrol = defineSystem('enemy.patrol', {
       const sprite = e.write(Sprite);
       sprite.flipX = en.dir > 0;
       if (en.flash > 0) en.flash--;
-      sprite.alpha = en.flash > 0 && en.flash % 4 < 2 ? 0.3 : 1;
+      // Clarão branco ao levar tiro (shader `flash`), apagando em 12 ticks.
+      if (e.has(SpriteShader)) e.write(SpriteShader).uniforms.amount = en.flash / 12;
+      else sprite.alpha = en.flash > 0 && en.flash % 4 < 2 ? 0.3 : 1;
     }
   },
 });

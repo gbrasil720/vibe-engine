@@ -29,8 +29,8 @@ export function entryCode(config: VibeConfig, root: string, mode: 'dev' | 'build
     ? `import { createPhysics3D } from '@vibe-engine/3d';\nconst physics = (c) => { const g = c.physics?.gravity; return createPhysics3D(g ? { gravity: { x: g[0], y: g[1], z: g[2] ?? 0 } } : {}); };`
     : `import { createPhysics2D } from '@vibe-engine/2d';\nconst physics = (c) => { const g = c.physics?.gravity; return createPhysics2D({ ...(g ? { gravity: { x: g[0], y: g[1] } } : {}), ...(c.physics?.pixelsPerMeter ? { pixelsPerMeter: c.physics.pixelsPerMeter } : {}) }); };`;
   const renderer = three
-    ? `import { createRenderer3D } from '@vibe-engine/renderer-3d';\nconst renderer = (o) => createRenderer3D({ parent: o.parent, width: o.width, height: o.height, assets: o.models, ...(o.background ? { background: o.background } : {}) });`
-    : `import { createRenderer2D } from '@vibe-engine/renderer-2d';\nconst renderer = (o) => createRenderer2D({ parent: o.parent, width: o.width, height: o.height, assets: o.images, meta: o.meta, pixelPerfect: o.pixelPerfect, ...(o.background ? { background: o.background } : {}) });`;
+    ? `import { createRenderer3D } from '@vibe-engine/renderer-3d';\nconst renderer = (o) => createRenderer3D({ parent: o.parent, width: o.width, height: o.height, assets: o.models, shaders: o.shaders, ...(o.background ? { background: o.background } : {}) });`
+    : `import { createRenderer2D } from '@vibe-engine/renderer-2d';\nconst renderer = (o) => createRenderer2D({ parent: o.parent, width: o.width, height: o.height, assets: o.images, meta: o.meta, pixelPerfect: o.pixelPerfect, shaders: o.shaders, ...(o.background ? { background: o.background } : {}) });`;
   const hasRooms = existsSync(join(root, 'src')) && listTs(join(root, 'src')).some((f) => f.endsWith('.room.ts'));
   const net = config.net ? `import { connectWebSocket, createRoomClient } from '@vibe-engine/net';
 const NET = { url: ${JSON.stringify(config.net.url ?? (mode === 'build' ? '/ws' : null))}, port: ${config.net.port ?? DEFAULT_NET_PORT}, version: ${JSON.stringify(projectVersion(root))} };
@@ -70,6 +70,8 @@ await bootGame({
   models: ${url('glb,gltf')},
   fonts: ${url('woff2,ttf')},
   meta: assetMetas(import.meta.glob('/assets/**/*.meta.json', { eager: true, import: 'default' })),
+  shaders: import.meta.glob('/src/**/*.shader.ts', { eager: true }),
+  shaderSources: import.meta.glob('/src/**/*.shader.ts', { eager: true, query: '?raw', import: 'default' }),
 });
 ${config.net ? 'globalThis.__vibe.net = netClient; // agentes: __vibe.net.phase, __vibe.net.net.stats, __vibe.net.net.player\n' : ''}if (import.meta.hot) import.meta.hot.on('vibe:reload', (d) => console.info(\`[vibe] \${d.file} changed: session restarted (seed 1, tick 0)\`));
 `;

@@ -97,7 +97,7 @@ O maior risco de acoplamento com o renderer. A proposta: **materiais declarativo
 | Materiais do GLB | Importados como estão; sobrescrevíveis por nome (`Model({ materials: { Body: 'materials/metal' } })`) | P0 |
 | Texturas | `.meta.json`: `filter`, `wrap`, `mipmaps`, `colorSpace`, `compression` | P0 |
 | Atlas | `type: 'texture-atlas'` com `tile` (voxel, UI) | P0 |
-| **Shader custom** | `*.shader.ts` → `defineShader({ vertex?, fragment, uniforms: { time: t.number() } })` apontando para `assets/shaders/*.wgsl` (e `*.glsl` fallback). **ADR:** WGSL-first vs linguagem de nós em TS (estilo TSL) vs só GLSL. | P2 |
+| **Shader custom** | `*.shader.ts` → `defineShader({ vertex?, fragment, uniforms: { time: t.number() } })` apontando para `assets/shaders/*.wgsl` (e `*.glsl` fallback). **ADR:** WGSL-first vs linguagem de nós em TS (estilo TSL) vs só GLSL. → ADR-0010 (Proposta): GLSL ES 3.0, código dentro do `*.shader.ts` (#125). | P2 |
 | Uniforms animados | `material.uniforms.time = ctx.time.elapsed` em system | P2 |
 | Shader em headless | Ignorado (sem GPU). Testes de shader são visuais (`gameTest.render`). | — |
 
@@ -282,7 +282,7 @@ Detalhes: `ai-asset-generation.md`. É autoria, não runtime: gera arquivos em `
 
 1. Renderer 2D e 3D (spikes #5, #6).
 2. Física e determinismo (spike #7).
-3. Linguagem de shader custom (WGSL / nós em TS / GLSL).
+3. Linguagem de shader custom (WGSL / nós em TS / GLSL). → ADR-0010 (Proposta, #125).
 4. Transporte e biblioteca de rede.
 5. Compressão de texturas e malhas no build (KTX2/Basis, Draco/Meshopt): custo de tooling vs tamanho.
 6. Formato de tabelas de dados (`*.data.ts` + JSON/CSV).
