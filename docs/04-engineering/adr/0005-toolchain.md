@@ -18,7 +18,7 @@ Precisamos começar o Core sem congelar escolhas que só os spikes podem validar
 | Package manager | pnpm workspaces | Monorepo sem ferramenta extra | npm/yarn workspaces |
 | Orquestração | nenhuma por enquanto | `pnpm -r` basta com poucos pacotes | Turborepo, quando houver build com cache |
 | Testes | `node:test` + `node:assert` | Zero dependência, roda `.ts` direto | Vitest, se precisarmos de browser mode/snapshots |
-| Lint | `tsc` strict por enquanto | Evitar ferramenta antes de ter regras | Biome/ESLint em #11 (regra de fronteira client/server) |
+| Lint | Biome (`pnpm lint`, só linter, formatter desligado) + `tsc` strict | Um binário, sem plugins; regras recomendadas menos as que brigam com o estilo do repo (ver `biome.json`) | Regra de fronteira client/server ainda não existe; ESLint se precisarmos de regra custom |
 | Bundler client Web | Vite (proposto) | Decidir no spike 2D/3D e em #29 | esbuild direto |
 | Bundle server | esbuild (proposto) | Decidir em Fase 4 | — |
 
@@ -26,7 +26,7 @@ Precisamos começar o Core sem congelar escolhas que só os spikes podem validar
 
 - Pacotes publicam a fonte: `"exports": { ".": "./src/index.ts" }`. Sem passo de build até precisarmos publicar no npm.
 - Imports relativos usam extensão `.ts`.
-- Testes ficam em `packages/<pkg>/test/*.test.ts`; `pnpm check` = typecheck + testes. CI roda o mesmo.
+- Testes ficam em `packages/<pkg>/test/*.test.ts`; `pnpm check` = typecheck + lint + testes. CI roda o mesmo.
 
 ## Consequências
 
