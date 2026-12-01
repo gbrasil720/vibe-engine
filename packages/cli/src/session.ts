@@ -118,7 +118,7 @@ const start = defineCommand<Record<string, unknown>>({
   output: { ...STATUS, log: 'file with the session process output (console.log of the game)' },
   errors: { ...PROJECT_ERRORS, ...SESSION_ERRORS, 'scene-not-found': 'the scene id is not registered', 'world-error': 'the scene setup threw; source points at the game file' },
   async run({ flags, io }) {
-    if (!existsSync(join(io.cwd, CONFIG_FILE))) throw new CliError('config-missing', `no ${CONFIG_FILE} in ${io.cwd}`, { hint: 'run vibe session start in the project folder' });
+    if (!existsSync(join(io.cwd, CONFIG_FILE))) throw new CliError('config-not-found', `no ${CONFIG_FILE} in ${io.cwd}`, { hint: 'run vibe session start in the project folder' });
     const seed = flags.seed as number;
     const idle = flags.idle as number;
     if (!Number.isInteger(seed)) throw new CliError('usage', `--seed must be an integer, got ${seed}`, { expected: 'integer' });

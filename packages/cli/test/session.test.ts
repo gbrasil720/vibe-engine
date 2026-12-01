@@ -131,6 +131,14 @@ test('cli: session start → step → inspect → stop, across processes, on loo
   }
 });
 
+test('cli: session errors come from the closed list declared in help', async () => {
+  const noProject = await vibe(here, 'session', 'start');
+  assert.equal(noProject.code, 1);
+  assert.equal(noProject.json.error.code, 'config-not-found');
+  const declared = (await vibe(game, 'help', 'session', 'start')).json.commands[0].errors;
+  assert.ok(noProject.json.error.code in declared);
+});
+
 test('cli: two-word commands show up in help and a bare group lists its subcommands', async () => {
   const tree = await vibe(game, 'help');
   assert.ok(tree.json.commands.some((c: { name: string }) => c.name === 'session step'));
