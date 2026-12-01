@@ -6,13 +6,13 @@
  * a um agente tudo o que ele precisa para achar e corrigir uma regressão de gameplay.
  *
  *   node scripts/demo-gate.ts                       # imprime cada passo
- *   node scripts/demo-gate.ts --evidence <pasta>    # e grava a evidência (run.json, assertions.json, transcript.json)
+ *   node scripts/demo-gate.ts --evidence <pasta>    # e grava a evidência (run.json, assertions.json, inputs.json, events.ndjson, transcript.json, output.txt)
  *
  * O teste `packages/cli/test/demo-gate.test.ts` roda o mesmo loop no `pnpm check`.
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -38,7 +38,8 @@ export interface DemoResult {
 
 /** Roda o loop numa cópia descartável do template e devolve cada comando com a saída JSON. */
 export function runDemoGate(opts: { log?: (line: string) => void; evidence?: string } = {}): DemoResult {
-  const log = opts.log ?? (() => {});
+  const lines: string[] = [];
+  const log = (line: string) => { lines.push(line); opts.log?.(line); };
   // Dentro do repo para @vibe-engine/* resolverem (node_modules do template por symlink).
   const root = mkdtempSync(join(repo, '.demo-gate-'));
   const steps: Step[] = [];
@@ -66,7 +67,7 @@ export function runDemoGate(opts: { log?: (line: string) => void; evidence?: str
     symlinkSync(join(template, 'node_modules'), join(root, 'node_modules'), 'dir');
     // Toque curto no pulo: aperta no tick 40 (o player já está no chão), solta no 43.
     writeFileSync(join(root, 'jump-tap.json'), JSON.stringify([{ frame: 40, action: 'jump', value: true }, { frame: 43, action: 'jump', value: false }]));
-    log(`# projeto: cópia de templates/platformer-2d em ${root}`);
+    log(`# projeto: cópia de templates/platformer-2d em ${relative(repo, root)}/`);
 
     log('\n## 0. Antes de mexer: grava um run de referência (toque curto no pulo)');
     const base = vibe('baseline', 'run', '--headless', '--scene', 'level-1', '--frames', '90', '--inputs', 'jump-tap.json', '--entities', 'player', '--components', 'RigidBody2D');
@@ -138,26 +139,27 @@ export function runDemoGate(opts: { log?: (line: string) => void; evidence?: str
     show('hash', `${same.json.hash} (baseline ${base.json.hash})`);
 
     const result: DemoResult = { steps, baselineRunId: base.json.runId, failingTestRunId: red.json.error.detail.runId, passingTestRunId: green.json.runId };
-    if (opts.evidence) saveEvidence(root, opts.evidence, result);
     log('\n# demo gate ok: falhou com a regressão, passou depois da correção');
+    if (opts.evidence) saveEvidence(root, opts.evidence, result, lines);
     return result;
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-/** Evidência pequena para versionar: run.json + assertions.json dos runs e a transcrição dos comandos. */
-function saveEvidence(root: string, out: string, r: DemoResult) {
+/** Evidência pequena para versionar: arquivos dos runs (sem trace/logs), a saída do script e o JSON de cada comando. */
+function saveEvidence(root: string, out: string, r: DemoResult, lines: string[]) {
   rmSync(out, { recursive: true, force: true });
   for (const id of [r.baselineRunId, r.failingTestRunId, r.passingTestRunId]) {
     mkdirSync(join(out, id), { recursive: true });
-    for (const f of ['run.json', 'assertions.json']) {
+    for (const f of ['run.json', 'assertions.json', 'inputs.json', 'events.ndjson']) {
       try {
         cpSync(join(root, '.vibe/runs', id, f), join(out, id, f));
-      } catch {} // run de `vibe run` não tem assertions.json
+      } catch {} // `vibe run` não tem assertions.json; `vibe test` não tem inputs/events
     }
   }
   writeFileSync(join(out, 'transcript.json'), JSON.stringify(r.steps, null, 2) + '\n');
+  writeFileSync(join(out, 'output.txt'), lines.join('\n') + '\n');
 }
 
 if (import.meta.main) {
