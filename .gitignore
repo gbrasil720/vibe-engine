@@ -8,3 +8,4 @@ dist/
 artifacts/
 runs/
 .claude/worktrees/
+packages/cli/test/.tmp-*
