@@ -26,7 +26,7 @@ const Pickups = defineSystem('gameplay.pickups', {
   update({ world, events }) {
     for (const hit of events.read(TriggerEnter)) {
       const pair = pairWith(world, hit, Player);
-      if (!pair || !pair[1].has(Coin)) continue;
+      if (!pair?.[1].has(Coin)) continue;
       pair[0].write(Player).coins++;
       world.despawn(pair[1].id);
     }

@@ -54,7 +54,7 @@ export const check = defineCommand<{ ok: true; scenes: number; assets: number; t
       if (ref.kind === 'font') {
         // Sem asset com esse id, o valor é uma família CSS; com cara de caminho, é um asset que falta.
         if (asset ? asset.kind !== 'font' : /^[a-z0-9_.-]+(\/[a-z0-9_.-]+)+$/.test(ref.id)) problems.push({ code: 'asset-missing', message: `${ref.path}: '${ref.id}' is not a font in assets/ (expected assets/${ref.id}.woff2 or .ttf)`, source: 'vibe.config.ts' });
-      } else if (!asset || asset.kind !== 'image' || asset.slice === undefined) {
+      } else if (asset?.kind !== 'image' || asset.slice === undefined) {
         problems.push({ code: 'asset-missing', message: `${ref.path}: '${ref.id}' must be an image in assets/ with a ${ref.id}.meta.json that has "slice" (9-slice borders)`, source: 'vibe.config.ts' });
       }
     }

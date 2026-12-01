@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createWorld, loadProject, openScene } from '@vibe-engine/cli';
 import { UiButton, UiInput, UiText, memorySaveStore, type World } from '@vibe-engine/core';
 import { Label2D, Transform2D, RigidBody2D } from '@vibe-engine/2d';
-import { NetJoinRoom, NetJoined, NetPlayerJoined, createRoomClient, createRoomHub, createClock, createLoopback, createNetClient, createNetServer, type NetClient } from '@vibe-engine/net';
+import { NetPlayerJoined, createRoomClient, createRoomHub, createClock, createLoopback, createNetClient, createNetServer, type NetClient } from '@vibe-engine/net';
 import { Fighter } from '../src/components/fighter.component.ts';
 import { Arena, Gun, Tracer } from '../src/components/gun.component.ts';
 import ArenaRoom from '../src/rooms/arena.room.ts';
@@ -42,7 +42,7 @@ test('two players join: different spawn points and colors; each client follows i
   assert.equal(fighter(m.sw, 'p2').color, 'blue');
   assert.equal((m.a.world.observe({ entityIds: ['camera'] }).entities.camera!.Camera2D as { follow: string }).follow, 'fighter-p1');
   assert.equal((m.b.world.observe({ entityIds: ['camera'] }).entities.camera!.Camera2D as { follow: string }).follow, 'fighter-p2');
-  assert.match((m.b.world.observe({ entityIds: ['hud/hp'] }).entities['hud/hp']!.UiText as { text: string }).text, /■■■■■  pistola/);
+  assert.match((m.b.world.observe({ entityIds: ['hud/hp'] }).entities['hud/hp']!.UiText as { text: string }).text, /■■■■■ {2}pistola/);
 });
 
 test('shooting: p1 hits p2 on the server (damage, knockback), kills it, scores, and p2 respawns with a shield', async () => {

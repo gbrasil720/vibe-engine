@@ -1023,8 +1023,7 @@ export class World {
   }
 
   private ref(id: EntityId): EntityRef {
-    const world = this;
-    const data = () => world.require(id);
+    const data = () => this.require(id);
     const get = (c: ComponentDef<any>) => {
       const slot = data().components.get(c.id);
       if (!slot) throw new Error(`entity '${id}' has no ${c.id}`);
@@ -1037,18 +1036,18 @@ export class World {
       read: (c) => get(c),
       write: (c) => {
         const value = get(c);
-        world.written?.push({ id, def: c });
+        this.written?.push({ id, def: c });
         return value;
       },
       add: (init) => {
         data();
-        const missing = world.missingAsset(init.component, init.value);
+        const missing = this.missingAsset(init.component, init.value);
         if (missing) throw new Error(`entity '${id}': ${missing}`);
-        world.command({ kind: 'add', id, init });
+        this.command({ kind: 'add', id, init });
       },
-      remove: (c) => { data(); world.command({ kind: 'remove', id, component: c.id }); },
-      child: (name) => world.entity(`${id}/${name}`),
-      spawnChild: (name, components) => world.spawn(`${id}/${name}`, components),
+      remove: (c) => { data(); this.command({ kind: 'remove', id, component: c.id }); },
+      child: (name) => this.entity(`${id}/${name}`),
+      spawnChild: (name, components) => this.spawn(`${id}/${name}`, components),
       show: () => { data().hidden = false; },
       hide: () => { data().hidden = true; },
     };
