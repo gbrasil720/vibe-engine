@@ -9,6 +9,7 @@ import { build, dev } from './web.ts';
 import { create } from './create.ts';
 import { serve } from './serve.ts';
 import { testCmd } from './test-run.ts';
+import { SESSION_COMMANDS } from './session.ts';
 
 const describe = (c: CommandSpec) => ({
   name: c.name,
@@ -22,19 +23,19 @@ const describe = (c: CommandSpec) => ({
 const help = defineCommand<{ commands: ReturnType<typeof describe>[] }>({
   name: 'help',
   summary: 'List commands with their flags, output fields and error codes',
-  positionals: [{ name: 'command', doc: 'show a single command' }],
+  positionals: [{ name: 'command', doc: 'show a single command' }, { name: 'subcommand', doc: "for two-word commands ('session step')" }],
   flags: { tree: { type: 'boolean', default: false, doc: 'every command with its full schema (with --json)' } },
   output: { commands: 'commands with name, summary, positionals, flags, output and errors' },
   errors: {},
   async run({ positionals }) {
-    const name = positionals[0];
+    const name = positionals.length ? positionals.join(' ') : undefined;
     if (name === undefined) return { commands: COMMANDS.map(describe) };
     const cmd = COMMANDS.find((c) => c.name === name);
     if (!cmd) throw unknownCommand(name);
     return { commands: [describe(cmd)] };
   },
   human({ commands }) {
-    if (commands.length > 1) return ['vibe <command> [flags]   (add --json for machine output)', '', ...commands.map((c) => `  ${c.name.padEnd(8)} ${c.summary}`), '', 'vibe help <command> shows flags and error codes.'].join('\n');
+    if (commands.length > 1) return ['vibe <command> [flags]   (add --json for machine output)', '', ...commands.map((c) => `  ${c.name.padEnd(16)} ${c.summary}`), '', 'vibe help <command> shows flags and error codes.'].join('\n');
     const c = commands[0]!;
     const flags = Object.entries(c.flags).map(([n, f]) => `  --${n} <${f.type}>${f.default !== undefined ? ` (default ${f.default})` : ''}\n      ${f.doc}`);
     const errors = Object.entries(c.errors).map(([code, when]) => `  ${code.padEnd(18)} ${when}`);
@@ -42,9 +43,11 @@ const help = defineCommand<{ commands: ReturnType<typeof describe>[] }>({
   },
 });
 
-export const COMMANDS: CommandSpec<any>[] = [create, run, testCmd, dev, serve, build, info, assets, check, map, help];
+export const COMMANDS: CommandSpec<any>[] = [create, run, testCmd, dev, serve, build, info, assets, check, map, ...SESSION_COMMANDS, help];
 
 function unknownCommand(name: string) {
+  const group = COMMANDS.filter((c) => c.name.startsWith(`${name} `));
+  if (group.length) return new CliError('unknown-command', `'${name}' needs a subcommand`, { expected: group.map((c) => c.name).join(' | '), hint: `vibe help ${group[0]!.name}` });
   return new CliError('unknown-command', `unknown command '${name}'`, { expected: COMMANDS.map((c) => c.name).join(' | '), hint: 'vibe help --tree --json lists every command' });
 }
 
@@ -60,6 +63,8 @@ export async function main(argv: string[], io: MainIO): Promise<number> {
   try {
     let [name = 'help', ...rest] = argv;
     if (name.startsWith('-')) [name, rest] = ['help', argv];
+    // Comandos de duas palavras ('session step'): o segundo argumento faz parte do nome.
+    if (rest[0] && !rest[0].startsWith('-') && COMMANDS.some((c) => c.name === `${name} ${rest[0]}`)) [name, rest] = [`${name} ${rest[0]}`, rest.slice(1)];
     const cmd = COMMANDS.find((c) => c.name === name);
     if (!cmd) throw unknownCommand(name);
     if (rest.includes('--help') || rest.includes('-h')) return main(['help', cmd.name, ...(json ? ['--json'] : [])], io);

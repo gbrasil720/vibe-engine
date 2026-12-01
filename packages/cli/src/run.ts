@@ -110,7 +110,7 @@ export const run = defineCommand<RunOutput>({
   },
 });
 
-function pickScene(world: World, scene: string | undefined): string {
+export function pickScene(world: World, scene: string | undefined): string {
   const ids = world.sceneIds;
   if (scene === undefined) {
     if (ids.length === 1) return ids[0]!;
