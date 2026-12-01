@@ -1,0 +1,14 @@
+[
+  {
+    "frame": 40,
+    "action": "jump",
+    "value": true,
+    "player": "local"
+  },
+  {
+    "frame": 43,
+    "action": "jump",
+    "value": false,
+    "player": "local"
+  }
+]

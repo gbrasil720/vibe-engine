@@ -1,0 +1,17 @@
+{
+  "schema": "vibe.run/1",
+  "runId": "r_f6fc6245",
+  "kind": "test",
+  "project": "platformer-2d",
+  "status": "failed",
+  "createdAt": "2026-12-01T13:23:52.083Z",
+  "engineVersion": "0.1.4",
+  "git": {
+    "commit": "dd438774718cf5994254e0e4ed2f5f2e02736be7",
+    "dirty": false
+  },
+  "files": [
+    "run.json",
+    "assertions.json"
+  ]
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "file": "tests/jump.test.ts",
+    "name": "full jump reaches v²/2g and lands again, one PlayerJumped",
+    "status": "pass",
+    "ms": 66.4
+  },
+  {
+    "file": "tests/jump.test.ts",
+    "name": "tapping jump cuts it short (variable jump)",
+    "status": "pass",
+    "ms": 8.3
+  }
+]

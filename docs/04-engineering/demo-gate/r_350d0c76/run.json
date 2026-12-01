@@ -1,0 +1,24 @@
+{
+  "schema": "vibe.run/1",
+  "runId": "r_350d0c76",
+  "kind": "run",
+  "project": "platformer-2d",
+  "scene": "level-1",
+  "seed": 1,
+  "frames": 90,
+  "hash": "65a94fbe",
+  "status": "passed",
+  "createdAt": "2026-12-01T13:23:51.273Z",
+  "engineVersion": "0.1.4",
+  "git": {
+    "commit": "dd438774718cf5994254e0e4ed2f5f2e02736be7",
+    "dirty": false
+  },
+  "files": [
+    "run.json",
+    "events.ndjson",
+    "logs.ndjson",
+    "trace.json",
+    "inputs.json"
+  ]
+}

@@ -1,0 +1,381 @@
+[
+  {
+    "step": "baseline",
+    "command": "vibe run --headless --scene level-1 --frames 90 --inputs jump-tap.json --entities player --components RigidBody2D --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "run",
+      "runId": "r_350d0c76",
+      "scene": "level-1",
+      "seed": 1,
+      "frames": 90,
+      "simTimeMs": 1500,
+      "hash": "65a94fbe",
+      "events": {
+        "audio.music": 1,
+        "physics.trigger-enter": 1,
+        "physics.collision-enter": 2,
+        "player.jumped": 1,
+        "audio.played": 1,
+        "particles.burst": 2,
+        "physics.collision-exit": 1,
+        "player.landed": 1
+      },
+      "entities": {
+        "player": {
+          "RigidBody2D": {
+            "type": "dynamic",
+            "velocity": {
+              "x": 0,
+              "y": -1.862645149230957e-9
+            },
+            "angularVelocity": 0,
+            "gravityScale": 1,
+            "lockRotation": true,
+            "ccd": true
+          }
+        }
+      },
+      "metrics": {
+        "tickMs": {
+          "p50": 0.135,
+          "p95": 0.478,
+          "max": 19.162
+        }
+      },
+      "artifacts": ".vibe/runs/r_350d0c76"
+    }
+  },
+  {
+    "step": "test-fails",
+    "command": "vibe test jump --json",
+    "exitCode": 1,
+    "json": {
+      "schema": "vibe.cli/1",
+      "error": {
+        "code": "tests-failed",
+        "message": "1 of 2 failed (run r_f6fc6245)\n✖ tests/jump.test.ts › tapping jump cuts it short (variable jump)\n    short hop, got 59.8 px\n      at tick 46 (scene level-1, seed 1)\n      last inputs: jump=true@6, jump=false@9\n      last events: player.jumped@6, audio.played@6, particles.burst@6, physics.collision-exit@8, physics.collision-enter@44",
+        "detail": {
+          "runId": "r_f6fc6245",
+          "files": [
+            "tests/jump.test.ts"
+          ],
+          "passed": 1,
+          "failed": 1,
+          "skipped": 0,
+          "durationMs": 444,
+          "tests": [
+            {
+              "file": "tests/jump.test.ts",
+              "name": "full jump reaches v²/2g and lands again, one PlayerJumped",
+              "status": "pass",
+              "ms": 70.2
+            },
+            {
+              "file": "tests/jump.test.ts",
+              "name": "tapping jump cuts it short (variable jump)",
+              "status": "fail",
+              "ms": 12.7,
+              "error": "short hop, got 59.8 px\n  at tick 46 (scene level-1, seed 1)\n  last inputs: jump=true@6, jump=false@9\n  last events: player.jumped@6, audio.played@6, particles.burst@6, physics.collision-exit@8, physics.collision-enter@44"
+            }
+          ],
+          "artifacts": ".vibe/runs/r_f6fc6245"
+        },
+        "hint": "fix the code or the test, then run vibe test again"
+      }
+    }
+  },
+  {
+    "step": "replay-diverges",
+    "command": "vibe replay r_350d0c76 --json",
+    "exitCode": 1,
+    "json": {
+      "schema": "vibe.cli/1",
+      "error": {
+        "code": "replay-diverged",
+        "message": "state differs from tick 44: player Transform2D.y was 158.04078674316406, now 108.62837219238281",
+        "detail": {
+          "runId": "r_350d0c76",
+          "frames": 90,
+          "firstDivergentFrame": 44,
+          "comparedAt": 60,
+          "diff": [
+            {
+              "entity": "player",
+              "component": "Transform2D",
+              "path": "Transform2D.y",
+              "recorded": 158.04078674316406,
+              "now": 108.62837219238281
+            },
+            {
+              "entity": "player",
+              "component": "RigidBody2D",
+              "path": "RigidBody2D.velocity.y",
+              "recorded": 193.41665649414062,
+              "now": -30
+            },
+            {
+              "entity": "gun",
+              "component": "Transform2D",
+              "path": "Transform2D.y",
+              "recorded": 159.91090393066406,
+              "now": 114.22212219238281
+            }
+          ],
+          "firstEventDiff": null,
+          "warnings": []
+        },
+        "hint": "the hash first differs at tick 44; the full state is compared at tick 60 (snapshots every 60 ticks)"
+      }
+    }
+  },
+  {
+    "step": "session-start",
+    "command": "vibe session start --scene level-1 --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "session start",
+      "session": "s_c4f91a",
+      "frame": 0,
+      "revision": 0,
+      "scene": "level-1",
+      "seed": 1,
+      "running": false,
+      "simTimeMs": 0,
+      "tickRate": 60,
+      "hash": "7bc9817f",
+      "entities": 34,
+      "error": null,
+      "log": ".vibe/sessions/s_c4f91a.log"
+    }
+  },
+  {
+    "step": "session-step",
+    "command": "vibe session step 40 --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "session step",
+      "session": "s_c4f91a",
+      "frame": 40,
+      "revision": 1,
+      "scene": "level-1",
+      "seed": 1,
+      "running": false,
+      "simTimeMs": 666.6666666666666,
+      "tickRate": 60,
+      "hash": "58a3a326",
+      "entities": 34,
+      "error": null,
+      "stepped": 40,
+      "events": {
+        "audio.music": 1,
+        "physics.trigger-enter": 1,
+        "physics.collision-enter": 1
+      }
+    }
+  },
+  {
+    "step": "session-input",
+    "command": "vibe session input jump true --frames 3 --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "session input",
+      "session": "s_c4f91a",
+      "frame": 40,
+      "revision": 2,
+      "scheduled": [
+        {
+          "frame": 40,
+          "player": "local",
+          "action": "jump",
+          "value": true
+        },
+        {
+          "frame": 43,
+          "player": "local",
+          "action": "jump",
+          "value": false
+        }
+      ]
+    }
+  },
+  {
+    "step": "session-step",
+    "command": "vibe session step 4 --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "session step",
+      "session": "s_c4f91a",
+      "frame": 44,
+      "revision": 3,
+      "scene": "level-1",
+      "seed": 1,
+      "running": false,
+      "simTimeMs": 733.3333333333334,
+      "tickRate": 60,
+      "hash": "333a7781",
+      "entities": 34,
+      "error": null,
+      "stepped": 4,
+      "events": {
+        "player.jumped": 1,
+        "audio.played": 1,
+        "particles.burst": 1,
+        "physics.collision-exit": 1
+      }
+    }
+  },
+  {
+    "step": "session-inspect",
+    "command": "vibe session inspect player --components RigidBody2D,Player --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "session inspect",
+      "session": "s_c4f91a",
+      "frame": 44,
+      "revision": 3,
+      "entity": "player",
+      "hidden": false,
+      "components": {
+        "RigidBody2D": {
+          "type": "dynamic",
+          "velocity": {
+            "x": 0,
+            "y": -270
+          },
+          "angularVelocity": 0,
+          "gravityScale": 1,
+          "lockRotation": true,
+          "ccd": true
+        },
+        "Player": {
+          "speed": 120,
+          "accel": 1500,
+          "airAccel": 900,
+          "jump": 330,
+          "jumpCut": 0.45,
+          "fallGravity": 500,
+          "maxFall": 420,
+          "coyoteTicks": 6,
+          "bufferTicks": 6,
+          "coyote": 0,
+          "airTicks": 3,
+          "buffer": 0,
+          "coins": 0,
+          "lives": 3,
+          "invulnerable": 0,
+          "stun": 0,
+          "knockback": {
+            "x": 180,
+            "y": 220
+          },
+          "spawn": {
+            "x": 45,
+            "y": 168
+          },
+          "frozen": false
+        }
+      }
+    }
+  },
+  {
+    "step": "session-events",
+    "command": "vibe session events --filter player.jumped --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "session events",
+      "session": "s_c4f91a",
+      "frame": 44,
+      "revision": 3,
+      "total": 1,
+      "oldest": 0,
+      "events": [
+        {
+          "frame": 40,
+          "name": "player.jumped",
+          "payload": {
+            "x": 0,
+            "y": -330
+          }
+        }
+      ]
+    }
+  },
+  {
+    "step": "session-stop",
+    "command": "vibe session stop --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "session stop",
+      "session": "s_c4f91a",
+      "stopped": true
+    }
+  },
+  {
+    "step": "check-passes",
+    "command": "vibe check --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "check",
+      "ok": true,
+      "scenes": 3,
+      "assets": 22,
+      "typecheck": "ok"
+    }
+  },
+  {
+    "step": "test-passes",
+    "command": "vibe test jump --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "test",
+      "runId": "r_a19c54cd",
+      "files": [
+        "tests/jump.test.ts"
+      ],
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 447,
+      "tests": [
+        {
+          "file": "tests/jump.test.ts",
+          "name": "full jump reaches v²/2g and lands again, one PlayerJumped",
+          "status": "pass",
+          "ms": 66.4
+        },
+        {
+          "file": "tests/jump.test.ts",
+          "name": "tapping jump cuts it short (variable jump)",
+          "status": "pass",
+          "ms": 8.3
+        }
+      ],
+      "artifacts": ".vibe/runs/r_a19c54cd"
+    }
+  },
+  {
+    "step": "replay-same",
+    "command": "vibe replay r_350d0c76 --json",
+    "exitCode": 0,
+    "json": {
+      "schema": "vibe.cli/1",
+      "command": "replay",
+      "runId": "r_350d0c76",
+      "same": true,
+      "frames": 90,
+      "hash": "65a94fbe",
+      "warnings": []
+    }
+  }
+]

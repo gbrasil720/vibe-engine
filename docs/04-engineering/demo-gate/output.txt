@@ -1,0 +1,76 @@
+# projeto: cópia de templates/platformer-2d em .demo-gate-qM3KqQ/
+
+## 0. Antes de mexer: grava um run de referência (toque curto no pulo)
+
+$ vibe run --headless --scene level-1 --frames 90 --inputs jump-tap.json --entities player --components RigidBody2D --json   # exit 0
+  runId: r_350d0c76
+  hash: 65a94fbe
+  events: {"audio.music":1,"physics.trigger-enter":1,"physics.collision-enter":2,"player.jumped":1,"audio.played":1,"particles.burst":2,"physics.collision-exit":1,"player.landed":1}
+
+## 1. Agente altera o código (regressão: o corte do pulo variável passa a valer só caindo)
+
+# edit src/systems/player-controller.system.ts
+  - if (input.released('jump') && body.velocity.y < 0)
+  + if (input.released('jump') && body.velocity.y > 0)
+
+## 2. Testa: vibe test falha com tick, inputs e eventos
+
+$ vibe test jump --json   # exit 1
+  error.code: tests-failed
+  runId: r_f6fc6245
+  failed test: tapping jump cuts it short (variable jump)
+  error: short hop, got 59.8 px
+  at tick 46 (scene level-1, seed 1)
+  last inputs: jump=true@6, jump=false@9
+  last events: player.jumped@6, audio.played@6, particles.burst@6, physics.collision-exit@8, physics.collision-enter@44
+
+## 3. Inspeciona: replay do run de referência com o código novo
+
+$ vibe replay r_350d0c76 --json   # exit 1
+  message: state differs from tick 44: player Transform2D.y was 158.04078674316406, now 108.62837219238281
+  firstDivergentFrame: 44
+  comparedAt: 60
+  diff[0..2]: [{"entity":"player","component":"Transform2D","path":"Transform2D.y","recorded":158.04078674316406,"now":108.62837219238281},{"entity":"player","component":"RigidBody2D","path":"RigidBody2D.velocity.y","recorded":193.41665649414062,"now":-30},{"entity":"gun","component":"Transform2D","path":"Transform2D.y","recorded":159.91090393066406,"now":114.22212219238281}]
+
+## 3b. Inspeciona: sessão viva, tick a tick
+
+$ vibe session start --scene level-1 --json   # exit 0
+
+$ vibe session step 40 --json   # exit 0
+
+$ vibe session input jump true --frames 3 --json   # exit 0
+
+$ vibe session step 4 --json   # exit 0
+
+$ vibe session inspect player --components RigidBody2D,Player --json   # exit 0
+  tick: 44
+  RigidBody2D.velocity.y: -270
+  expected after the cut: ≈ -330 × 0.45 = -148.5 (minus gravity); not cut → the release did nothing
+
+$ vibe session events --filter player.jumped --json   # exit 0
+  player.jumped: [{"frame":40,"name":"player.jumped","payload":{"x":0,"y":-330}}]
+
+$ vibe session stop --json   # exit 0
+
+## 4. Corrige
+
+# edit src/systems/player-controller.system.ts
+  - if (input.released('jump') && body.velocity.y > 0)
+  + if (input.released('jump') && body.velocity.y < 0)
+
+## 5. Reexecuta: vibe check, vibe test e o replay de referência
+
+$ vibe check --json   # exit 0
+  ok: true
+  typecheck: ok
+
+$ vibe test jump --json   # exit 0
+  passed: 2/2
+  runId: r_a19c54cd
+  artifacts: .vibe/runs/r_a19c54cd
+
+$ vibe replay r_350d0c76 --json   # exit 0
+  same: true
+  hash: 65a94fbe (baseline 65a94fbe)
+
+# demo gate ok: falhou com a regressão, passou depois da correção

@@ -1,0 +1,15 @@
+[
+  {
+    "file": "tests/jump.test.ts",
+    "name": "full jump reaches v²/2g and lands again, one PlayerJumped",
+    "status": "pass",
+    "ms": 70.2
+  },
+  {
+    "file": "tests/jump.test.ts",
+    "name": "tapping jump cuts it short (variable jump)",
+    "status": "fail",
+    "ms": 12.7,
+    "error": "short hop, got 59.8 px\n  at tick 46 (scene level-1, seed 1)\n  last inputs: jump=true@6, jump=false@9\n  last events: player.jumped@6, audio.played@6, particles.burst@6, physics.collision-exit@8, physics.collision-enter@44"
+  }
+]

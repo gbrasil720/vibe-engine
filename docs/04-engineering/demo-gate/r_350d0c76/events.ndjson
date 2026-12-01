@@ -1,0 +1,10 @@
+{"frame":0,"name":"audio.music","payload":{"track":"audio/music-theme","volume":1,"fade":1}}
+{"frame":0,"name":"physics.trigger-enter","payload":{"a":"enemy-1","b":"level-map"}}
+{"frame":0,"name":"physics.collision-enter","payload":{"a":"player","b":"level-map","normal":{"x":0,"y":1}}}
+{"frame":40,"name":"player.jumped","payload":{"x":0,"y":-330}}
+{"frame":40,"name":"audio.played","payload":{"sound":"audio/jump","volume":0.6,"pitch":0.981263118633069,"bus":"sfx"}}
+{"frame":40,"name":"particles.burst","payload":{"x":45,"y":180.0033721923828,"preset":"dust"}}
+{"frame":42,"name":"physics.collision-exit","payload":{"a":"player","b":"level-map"}}
+{"frame":61,"name":"physics.collision-enter","payload":{"a":"player","b":"level-map","normal":{"x":0,"y":1}}}
+{"frame":63,"name":"player.landed","payload":{"airTicks":22}}
+{"frame":63,"name":"particles.burst","payload":{"x":45,"y":180.00001525878906,"preset":"dust","config":{"count":6}}}
