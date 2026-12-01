@@ -27,6 +27,10 @@ export default defineConfig({
       title: { textAlign: 'center', size: 48, uppercase: true, letterSpacing: 2 },
       muted: { textAlign: 'center', size: 18, color: '#5a5a5a' },
       hud: { size: 22 },
+      // HUD da partida: pequeno, no canto, sem moldura pesada (o jogo é escalado para a janela).
+      mini: { background: 'rgba(244, 244, 242, 0.72)', padding: '3px 7px', textAlign: 'right' },
+      small: { size: 16, textAlign: 'right' },
+      faint: { color: '#4a4a4a' },
       banner: { skin: 'ui/panel', skinScale: 3, padding: '8px 18px', size: 40, uppercase: true, letterSpacing: 2, enter: 'pop' },
     },
   },

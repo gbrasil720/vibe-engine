@@ -11,6 +11,7 @@ export const lobbyPanel = definePrefab('lobby', (p: { name: string }) => ({
     quick: [UiButton({ label: 'entrar rápido' })],
     classic: [UiButton({ label: 'sala clássica · 10 abates' })],
     blitz: [UiButton({ label: 'sala rápida · 3 abates' })],
+    help: [UiText({ text: 'mouse mira e atira · q troca arma · k ou botão direito: faca · esc sai · f3 rede' }), UiStyle({ use: 'muted' })],
   },
 }));
 

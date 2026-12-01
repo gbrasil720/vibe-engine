@@ -42,7 +42,7 @@ test('two players join: different spawn points and colors; each client follows i
   assert.equal(fighter(m.sw, 'p2').color, 'blue');
   assert.equal((m.a.world.observe({ entityIds: ['camera'] }).entities.camera!.Camera2D as { follow: string }).follow, 'fighter-p1');
   assert.equal((m.b.world.observe({ entityIds: ['camera'] }).entities.camera!.Camera2D as { follow: string }).follow, 'fighter-p2');
-  assert.match((m.b.world.observe({ entityIds: ['hud/hp'] }).entities['hud/hp']!.UiText as { text: string }).text, /vida ■■■■■/);
+  assert.match((m.b.world.observe({ entityIds: ['hud/hp'] }).entities['hud/hp']!.UiText as { text: string }).text, /■■■■■  pistola/);
 });
 
 test('shooting: p1 hits p2 on the server (damage, knockback), kills it, scores, and p2 respawns with a shield', async () => {
@@ -237,11 +237,11 @@ test('player names: typed in the lobby (saved for the next visit), sent as profi
     assert.deepEqual([w.entity('fighter-p1').read(Label2D).text, w.entity('fighter-p2').read(Label2D).text], ['Sergio', 'Ana']);
   }
   assert.equal(a.world.entity('fighter-p1').read(Label2D).owner, 'p1', 'the renderer swaps colors on the label of the local player');
-  const board = (w: World) => w.entity('scoreboard').read(UiText).text;
-  assert.match(board(a.world), /^> Sergio +0\/0$/m);
-  assert.match(board(a.world), /^ {2}Ana +0\/0$/m);
-  assert.match(board(b.world), /^> Ana +0\/0$/m);
-  assert.match(board(b.world), /^ {2}Sergio +0\/0$/m);
+  const board = (w: World) => w.entity('hud/board').read(UiText).text;
+  assert.match(board(a.world), /^› Sergio 0\/0$/m);
+  assert.match(board(a.world), /^Ana 0\/0$/m);
+  assert.match(board(b.world), /^› Ana 0\/0$/m);
+  assert.match(board(b.world), /^Sergio 0\/0$/m);
   // Próxima visita: o lobby abre com o nome salvo.
   const again = await openScene(root, { saves: stores[0]! });
   assert.equal(again.entity('lobby/name').read(UiInput).value, 'Sergio');

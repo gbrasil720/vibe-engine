@@ -5,6 +5,8 @@ import { Fighter } from '../components/fighter.component.ts';
 import { Arena, Connection, Gun } from '../components/gun.component.ts';
 
 /** Câmera e HUD são de cada cliente (`net: 'local'`): seguem e mostram o lutador de `localPlayer`. */
+const WEAPON_NAMES: Record<string, string> = { pistol: 'pistola', rifle: 'rifle', bazooka: 'bazuca' };
+
 export const LocalView = defineSystem('view.local', {
   stage: 'update',
   update({ world, localPlayer, input, emit }) {
@@ -15,15 +17,15 @@ export const LocalView = defineSystem('view.local', {
     const text = (id: string, value: string) => { if (world.exists(id) && world.entity(id).read(UiText).text !== value) world.entity(id).write(UiText).text = value; };
     const fighters = world.query(Fighter).map((e) => e.read(Fighter));
     const me = world.exists(mine) ? world.entity(mine).read(Fighter) : null;
-    text('hud/hp', me ? `vida ${'■'.repeat(me.hp)}${'□'.repeat(me.maxHp - me.hp)}` : '');
-    text('scoreboard', [...fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((f) => `${f.owner === localPlayer ? '> ' : '  '}${f.name.padEnd(16)} ${f.kills}/${f.deaths}`).join('\n'));
+    const weapon = world.exists(`gun-${localPlayer}`) ? WEAPON_NAMES[world.entity(`gun-${localPlayer}`).read(Gun).weapon] : '';
+    text('hud/hp', me ? `${'■'.repeat(me.hp)}${'□'.repeat(me.maxHp - me.hp)}  ${weapon}` : '');
     const arena = world.entity('arena').read(Arena);
     const winner = fighters.find((f) => f.owner === arena.winner);
     const reconnecting = world.entity('connection').read(Connection).status === 'reconnecting';
     text('waiting', reconnecting ? 'conexão caiu: reconectando...' : arena.status === 'over' ? `${winner?.owner === localPlayer ? 'você venceu!' : `${winner?.name ?? '?'} venceu`}  ·  nova partida em ${Math.ceil(arena.resetIn / 60)}`
       : !me ? 'conectando...' : me.respawn > 0 ? `renascendo em ${Math.ceil(me.respawn / 60)}` : fighters.length < 2 ? 'abra outra aba para ter um rival' : '');
-    text('hud/weapon', world.exists(`gun-${localPlayer}`) ? (world.entity(`gun-${localPlayer}`).read(Gun).weapon === 'rifle' ? 'rifle' : 'pistola') : '');
-    text('hud/score', me ? `abates ${me.kills}/${arena.killLimit}  mortes ${me.deaths}${arena.room ? `  ·  ${arena.room}` : ''}` : '');
+    // Placar: abates/mortes por jogador, você marcado; a primeira linha diz até quantos abates vai a partida.
+    text('hud/board', [`até ${arena.killLimit}`, ...[...fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map((f) => `${f.owner === localPlayer ? '› ' : ''}${f.name} ${f.kills}/${f.deaths}`)].join('\n'));
   },
 });
 

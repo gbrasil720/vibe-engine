@@ -4,7 +4,7 @@ import type { RoomParams } from '@vibe-engine/net';
 import ArenaRoom from '../rooms/arena.room.ts';
 import { Camera2D, Tilemap, Transform2D, autotile, cellCenter, edges, standingY, tilemapFromGrid } from '@vibe-engine/2d';
 import { Arena, Connection } from '../components/gun.component.ts';
-import { hud, scoreboard, waiting } from '../ui/hud.ui.ts';
+import { hud, waiting } from '../ui/hud.ui.ts';
 
 export const TILE = 18;
 export const FIGHTER_HEIGHT = 24;
@@ -42,6 +42,5 @@ export function buildArena({ spawn, params }: SceneSetupContext, map: GridMap): 
   spawn('camera', [Camera2D({ zoom: 2, deadzone: { x: 16, y: 24 }, smoothing: 0.12, lookahead: { x: 24, y: 0 }, bounds: { x: 0, y: 0, ...size } })]);
   spawn('connection', [Connection()]);
   spawn('hud', hud());
-  spawn('scoreboard', scoreboard());
   spawn('waiting', waiting());
 }
