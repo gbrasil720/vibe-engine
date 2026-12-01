@@ -66,6 +66,8 @@ interface Connection {
   latest: number;
   /** Último snapshot que o cliente confirmou ter inteiro. */
   snap: number;
+  /** Inputs deste jogador que chegaram tarde (painel de debug do cliente). */
+  late: number;
 }
 
 export interface NetServer {
@@ -159,6 +161,8 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
         const rest = c.link.receive();
         opts.onRelease?.(rest.length ? prefixed(c.link, rest) : c.link);
         return;
+      } else if (m.t === 'ping' && typeof m.id === 'number') {
+        send(c, { t: 'pong', id: m.id, late: c.late });
       } else if (m.t === 'input' && c.player && Number.isInteger(m.tick)) {
         c.queue.push({ tick: m.tick, values: m.values, snap: typeof m.snap === 'number' ? m.snap : -1, ...(validHits(m.hits) ? { hits: m.hits } : {}) });
         if (typeof m.snap === 'number') c.snap = m.snap;
@@ -172,7 +176,7 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
     const due = c.queue.filter((q) => q.tick <= world.frame).sort((a, b) => a.tick - b.tick);
     if (!due.length) return;
     c.queue = c.queue.filter((q) => q.tick > world.frame);
-    if (due.length > 1 || due[0]!.tick < world.frame) stats.lateInputs += due.filter((q) => q.tick < world.frame).length;
+    if (due.length > 1 || due[0]!.tick < world.frame) { const late = due.filter((q) => q.tick < world.frame).length; stats.lateInputs += late; c.late += late; }
     const last = due.at(-1)!.values;
     for (const [action, value] of Object.entries(last)) {
       try {
@@ -188,7 +192,7 @@ export function createNetServer(world: World, opts: NetServerOptions = {}): NetS
 
   return {
     connect(link) {
-      conns.push({ link, player: null, queue: [], ack: -1, latest: -1, snap: -1, claims: [], view: { from: 0, to: 0 } });
+      conns.push({ link, player: null, queue: [], ack: -1, latest: -1, snap: -1, late: 0, claims: [], view: { from: 0, to: 0 } });
     },
     tick() {
       for (const c of [...conns]) {

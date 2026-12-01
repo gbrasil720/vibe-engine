@@ -10,6 +10,9 @@ import { positions } from './positions.ts';
 import { PROTOCOL, type Link, type RemoteEvent, type ServerMessage } from './protocol.ts';
 import { applyDelta } from './delta.ts';
 
+/** Quanto da correção visual sobra a cada tick. */
+const SMOOTH = 0.88;
+
 export interface NetClientOptions {
   version?: string;
   /** Token de um welcome anterior: volta como o mesmo jogador (reconexão). */
@@ -18,6 +21,8 @@ export interface NetClientOptions {
   smoothMax?: { px?: number; m?: number };
   /** Ticks de input que o cliente tenta manter na fila do servidor. Padrão 2. */
   targetBuffer?: number;
+  /** Relógio em ms para o ping e os intervalos entre snapshots (padrão `performance.now`; testes passam o relógio virtual). */
+  now?: () => number;
 }
 
 export interface NetClient {
@@ -30,8 +35,13 @@ export interface NetClient {
   readonly token: string;
   readonly ready: boolean;
   readonly rejected: { code: string; message: string } | null;
-  /** `corrections`: quantas vezes uma entidade foi corrigida pelo servidor (com deslocamento visual). */
-  readonly stats: { snapshots: number; resimTicks: number; lead: number; buffer: number; corrections: number };
+  /**
+   * `corrections`: quantas vezes uma entidade foi corrigida pelo servidor (com deslocamento visual). `adjustments`: quantas
+   * vezes o cliente mudou o quanto roda à frente. `rtt`/`jitter`: ping em ms (média móvel) e sua variação. `gapMs`: maior
+   * intervalo entre snapshots no último segundo; `stalls`: intervalos acima de 150 ms (a rede segurou pacotes).
+   * `lateInputs`: inputs deste jogador que chegaram tarde no servidor.
+   */
+  readonly stats: { snapshots: number; resimTicks: number; lead: number; buffer: number; corrections: number; adjustments: number; rtt: number; jitter: number; gapMs: number; stalls: number; lateInputs: number };
 }
 
 export function createNetClient(world: World, link: Link, opts: NetClientOptions = {}): NetClient {
@@ -45,7 +55,13 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
   const pendingEvents: RemoteEvent[] = [];
   const history = new Map<number, Record<string, InputValue>>();
   const pending: Array<[string, InputValue | 'press']> = [];
-  const stats = { snapshots: 0, resimTicks: 0, lead: 0, buffer: 0, corrections: 0 };
+  const stats = { snapshots: 0, resimTicks: 0, lead: 0, buffer: 0, corrections: 0, adjustments: 0, rtt: 0, jitter: 0, gapMs: 0, stalls: 0, lateInputs: 0 };
+  const now = opts.now ?? (() => performance.now());
+  let ticks = 0;
+  let lastSnapAt = -1;
+  const gaps: Array<[number, number]> = []; // [quando, intervalo] no último segundo
+  const buffers: number[] = []; // fila de input no servidor nos últimos snapshots
+  let sinceAdjust = 0;
   let token = opts.token ?? '';
   link.send({ t: 'hello', protocol: PROTOCOL, version: opts.version ?? '', ...(opts.token ? { token: opts.token } : {}) });
 
@@ -116,11 +132,22 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
   return {
     tick() {
       if (rejected) return;
+      if (ticks++ % 60 === 0) link.send({ t: 'ping', id: now() }); // ~1 por segundo
       for (const raw of link.receive()) {
         const m = raw as ServerMessage;
-        if (m.t === 'welcome') { player = m.player; token = m.token; world.localPlayer = m.player; }
+        if (m.t === 'pong') {
+          const rtt = now() - m.id;
+          stats.jitter = stats.rtt ? stats.jitter * 0.8 + Math.abs(rtt - stats.rtt) * 0.2 : 0;
+          stats.rtt = stats.rtt ? stats.rtt * 0.8 + rtt * 0.2 : rtt;
+          stats.lateInputs = m.late;
+        } else if (m.t === 'welcome') { player = m.player; token = m.token; world.localPlayer = m.player; }
         else if (m.t === 'reject') rejected = { code: m.code, message: m.message };
         else if (m.t === 'snapshot') {
+          const at = now();
+          if (lastSnapAt >= 0) { const gap = at - lastSnapAt; gaps.push([at, gap]); if (gap > 150) stats.stalls++; }
+          lastSnapAt = at;
+          while (gaps.length && gaps[0]![0] < at - 1000) gaps.shift();
+          stats.gapMs = Math.round(Math.max(0, ...gaps.map(([, g]) => g)));
           pendingEvents.push(...(m.events ?? [])); // de todo snapshot, mesmo os que vamos pular
           // Estado inteiro: veio completo ou é a base confirmada + a diferença.
           let state = m.state;
@@ -148,18 +175,28 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
         return;
       }
       let steps = 1;
+      sinceAdjust++;
       if (latest) {
         stats.buffer = latest.buffer;
         reconcile(latest);
-        // Adiantamento: fila do servidor curta = input chegando tarde → avança 2; longa = à frente demais → espera um tick.
-        if (latest.buffer < target - 1) steps = 2;
-        else if (latest.buffer > target + 2) steps = 0;
+        // Adiantamento pela fila de input no servidor, olhando ~1 s de snapshots: o jitter da internet faz a fila
+        // oscilar, e ajustar a cada snapshot (0 ou 2 ticks num frame) aparecia como tranco ~3×/s. Só muda quando
+        // a rede mudou: muito atrás (entrada, pico) corrige de uma vez; atrasando de verdade → +1; sobrando → −1.
+        buffers.push(latest.buffer);
+        if (buffers.length > 20) buffers.shift();
+        const min = Math.min(...buffers);
+        const mean = buffers.reduce((a, b) => a + b, 0) / buffers.length;
+        let adjust = 0;
+        if (latest.buffer < -1 && sinceAdjust >= 10) adjust = target - latest.buffer;
+        else if ((min < 0 && sinceAdjust >= 30) || (mean < target - 1 && sinceAdjust >= 60)) adjust = 1;
+        else if (buffers.length >= 20 && min > target + 1 && sinceAdjust >= 60) adjust = -1;
+        if (adjust) { steps += adjust; sinceAdjust = 0; buffers.length = 0; stats.adjustments++; }
         stats.lead = world.frame - latest.tick;
         latest = null;
       }
       for (let i = 0; i < steps; i++) stepOnce();
-      // Correção visual some em ~0,1 s (×0,82 por tick a 60 Hz), com ou sem tela: a mira (raycast com `by`) usa a posição da tela.
-      for (const [id, o] of world.visualOffsets) { o.x *= 0.82; o.y *= 0.82; o.z *= 0.82; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.01) world.visualOffsets.delete(id); }
+      // Correção visual some em ~0,3 s (×0,88 por tick a 60 Hz; 0,82 deixava o inimigo dando trancos ao virar), com ou sem tela: a mira (raycast com `by`) usa a posição da tela.
+      for (const [id, o] of world.visualOffsets) { o.x *= SMOOTH; o.y *= SMOOTH; o.z *= SMOOTH; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < 0.01) world.visualOffsets.delete(id); }
     },
     input: {
       set: (action, value) => { if (player) world.input.set(action, value, player); else pending.push([action, value]); },

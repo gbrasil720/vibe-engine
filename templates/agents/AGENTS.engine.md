@@ -124,6 +124,7 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | build a static site (runs from any folder or static host); multiplayer adds a one-file server + Dockerfile (`dist/DEPLOY.md`) | `vibe build [--out dist]` |
 | start a new game from a template | `vibe create <name> --template platformer-2d\|arena-3d\|shooter-2d-pvp` |
 | run the multiplayer server (projects with `net` in the config) | `vibe serve [--port] [--host]` |
+| see ping, stalls and late inputs while playing online | press F3 in the browser (or open with `?debug`) |
 
 Agents without a shell can use the same commands as MCP tools (`vibe mcp`, configured in `.mcp.json`).
 

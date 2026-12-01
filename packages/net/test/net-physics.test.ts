@@ -92,11 +92,11 @@ test('smoothing: a small server correction becomes a visual offset that slides t
   const shown = cw.entity('runner-p1').read(Transform2D).x;
   for (let i = 0; i < 12 && c.stats.corrections === 0; i++) run(1);
   const off = cw.visualOffsets.get('runner-p1');
-  // O tick da correção já tira a primeira fatia (×0,82): o deslocamento some sozinho, com ou sem renderer.
-  assert.ok(off && Math.abs(off.x - 10 * 0.82) < 1, `offset carries the 10 px correction (got ${off?.x})`);
+  // O tick da correção já tira a primeira fatia (×0,88): o deslocamento some sozinho, com ou sem renderer.
+  assert.ok(off && Math.abs(off.x - 10 * 0.88) < 1, `offset carries the 10 px correction (got ${off?.x})`);
   assert.ok(Math.abs(cw.entity('runner-p1').read(Transform2D).x - (shown - 10)) < 1, 'state is the server\'s');
   assert.ok(c.stats.corrections >= 1);
-  run(40);
+  run(70);
   assert.equal(cw.visualOffsets.has('runner-p1'), false, 'the offset slid to zero');
   cw.visualOffsets.clear();
   cw.entity('runner-p1').write(Transform2D).x += 200; // longe demais: é teletransporte

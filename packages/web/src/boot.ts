@@ -4,6 +4,7 @@
  * som, UI e saves. Quem gera a chamada é o plugin da CLI, a partir da descoberta;
  * o jogo não precisa de `main.ts`.
  */
+import { createDebugPanel } from './debug.ts';
 import { fitToWindow } from './fit.ts';
 import { World, shadersFromModules, type AssetKind, type InputDef, type PhysicsStep, type SceneDef, type ShaderDef, type ShaderOrigin, type SpriteSheetMeta, type VibeConfig } from '@vibe-engine/core';
 import { startGame, type RunningGame, type WebRenderer } from './index.ts';
@@ -28,6 +29,8 @@ export interface BootOptions {
   physics?: (config: VibeConfig) => Promise<PhysicsStep>;
   renderer: (opts: { parent: HTMLElement; width: number; height: number; background?: string; pixelPerfect: boolean; images: Record<string, string>; models: Record<string, string>; meta: Record<string, SpriteSheetMeta>; shaders: { defs: ShaderDef[]; origins: Record<string, ShaderOrigin> } }) => Promise<WebRenderer>;
   parent?: HTMLElement;
+  /** Linhas do painel de debug (F3 / `?debug`), ex.: estatísticas de rede. */
+  debug?: () => string[];
   /** Escala o contêiner para caber na janela (padrão true; a página gerada pelo `vibe dev`/`build` conta com isso). */
   fit?: boolean;
   seed?: number;
@@ -66,5 +69,6 @@ export async function bootGame(o: BootOptions): Promise<{ world: World; game: Ru
       render(w, alpha) { renderer.render(w, alpha); ui.render(w); },
     },
   });
+  if (o.debug) createDebugPanel(parent, o.debug, { storageKey: `vibe:${config.name ?? 'game'}:debug` });
   return { world, game };
 }

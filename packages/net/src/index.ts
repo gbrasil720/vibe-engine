@@ -12,3 +12,4 @@ export { connectWebSocket } from './websocket.ts';
 export { defineRoom, NetListRooms, NetJoinRoom, NetRoomsListed, NetJoined, NetFailed, NetLeaveRoom, NetConnection, type RoomDef, type RoomInfo, type RoomParams } from './room.ts';
 export { createRoomHub, type RoomHub, type RoomHubOptions } from './hub.ts';
 export { createRoomClient, type RoomClient, type RoomClientOptions, type RoomSession } from './room-client.ts';
+export { netDebugLines } from './debug.ts';

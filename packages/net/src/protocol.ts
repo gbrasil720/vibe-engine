@@ -16,9 +16,13 @@ export type ClientMessage =
   /** Input amostrado de um tick do cliente (o cliente roda à frente do servidor). */
   /** `snap`: último snapshot que o cliente tem inteiro (base para a diferença; -1 = mande o estado completo). */
   /** `hits`: o que o jogador viu acertar neste tick (uma lista por consulta com `by`, em ordem) — lag compensation. */
-  | { t: 'input'; tick: number; values: Record<string, InputValue>; snap?: number; hits?: HitClaim[][] };
+  | { t: 'input'; tick: number; values: Record<string, InputValue>; snap?: number; hits?: HitClaim[][] }
+  /** Medida de ping: o servidor devolve o mesmo `id` na hora. */
+  | { t: 'ping'; id: number };
 
 export type ServerMessage =
+  /** Resposta ao ping. `late`: inputs deste jogador que chegaram depois do tick deles (o que mais parece perda numa conexão confiável). */
+  | { t: 'pong'; id: number; late: number }
   | { t: 'welcome'; player: string; tick: number; tickRate: number; token: string; rejoined: boolean }
   | { t: 'reject'; code: 'version-mismatch' | 'room-full' | 'room-not-found' | 'rules-invalid' | 'room-failed' | 'rejoin-expired'; message: string }
   | { t: 'rooms'; rooms: RoomInfo[]; types: Array<{ type: string; maxPlayers: number; rules: Record<string, unknown> }> }

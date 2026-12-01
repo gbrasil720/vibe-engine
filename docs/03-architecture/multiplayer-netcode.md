@@ -50,7 +50,7 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
 - **Template `shooter-2d-pvp`:** arena com até 4 jogadores, testes de 1 servidor + 2 clientes. Verificado no Chrome com duas abas.
 
 **Parte 3 (polimento):**
-- **Correções suaves:** o cliente mede quanto cada entidade com `Transform2D`/`Transform3D` mudou na reconciliação e põe a diferença em `world.visualOffsets`. Os renderers somam isso ao desenho. O deslocamento some em ~0,1 s: desde a parte 8, o cliente de rede o diminui a cada tick (×0,82) e os renderers só interpolam entre ticks, então ele some igual sem tela. Correção maior que 48 px / 2 m é teletransporte (respawn) e não desliza. `client.stats.corrections` conta as correções.
+- **Correções suaves:** o cliente mede quanto cada entidade com `Transform2D`/`Transform3D` mudou na reconciliação e põe a diferença em `world.visualOffsets`. Os renderers somam isso ao desenho. O deslocamento some em ~0,3 s: desde a parte 8, o cliente de rede o diminui a cada tick (×0,88 desde a parte 10) e os renderers só interpolam entre ticks, então ele some igual sem tela. Correção maior que 48 px / 2 m é teletransporte (respawn) e não desliza. `client.stats.corrections` conta as correções.
 - **Eventos dos outros jogadores:** o servidor manda, com cada snapshot, os eventos do intervalo (menos `physics.*` e `resource.op`). O cliente põe esses eventos no log com `world.addRemoteEvents`; systems não os leem.
 - **`createEventFeed()` (core):** entrega cada evento uma vez, inclusive os que a rede trouxe para frames passados. O evento previsto e o confirmado pelo servidor casam: o tiro toca uma vez. Áudio, partículas e tremor do renderer usam o feed.
 - **Testes:** o outro cliente ouve cada tiro remoto uma vez e o atirador não ouve em dobro; correção pequena desliza, grande teleporta. Verificado no browser: um cliente de teste atira, e a aba de outro jogador recebe os tiros e os sons pelo servidor.
@@ -138,6 +138,17 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
   - `applyDelta` copia o componente antes de escrever as folhas: a base guardada fica intacta e o estado continua exato.
 - **Predição:** a explosão é um system como outro qualquer: o cliente prevê o buraco e a reconciliação restaura o estado do servidor. A física e o render comparam os tiles, então restaurar uma versão anterior também refaz só os chunks que mudaram.
 - **Teste:** no template, o foguete de p1 abre o buraco no servidor, p2 cai nele, e os dois clientes acabam com o mesmo `Tilemap` do servidor.
+
+**Parte 10 (jogo online liso e painel de rede):** medido com dois clientes headless no servidor da VPS (RTT 115 ms), 600 frames:
+- **Adiantamento sem trancos:** o cliente ajustava o quanto roda à frente a cada snapshot fora da faixa, avançando 0 ou 2 ticks num frame. Com o jitter da internet, isso dava 32 de 600 frames com tranco (~3 por segundo). Agora olha ~1 s de snapshots:
+  - muito atrás (entrada, pico) corrige de uma vez;
+  - input chegando tarde de verdade (mínimo < 0) avança 1, no máximo a cada 0,5 s;
+  - sobrando (mínimo acima de `targetBuffer + 1` por 1 s) volta 1.
+  - Medido: 2 de 600 frames. `stats.adjustments` conta os ajustes.
+- **Correção mais suave:** ×0,88 por tick (some em ~0,3 s) em vez de ×0,82. O pior passo por frame do inimigo virando caiu um pouco (p95 5,1 → 4,8 px a 2,2 px/tick de velocidade). O resto vem da extrapolação: quem vira de direção é corrigido ~170 ms depois. Interpolar os outros jogadores no passado é a alternativa (com rewind para projéteis) e fica para quando precisar.
+- **Ping no protocolo:** `ping { id }` → `pong { id, late }`, ~1 por segundo. `late` = inputs desse jogador que chegaram depois do tick deles. Numa conexão confiável (WebSocket), é o que mais se parece com perda.
+- **`client.stats`:** `rtt`, `jitter`, `gapMs` (maior intervalo entre snapshots no último segundo), `stalls` (intervalos > 150 ms), `lateInputs`, `adjustments`. `NetClientOptions.now` troca o relógio (testes).
+- **Painel F3:** `netDebugLines(stats, player)` (net) + `createDebugPanel` (web). O `vibe dev`/`build` liga sozinho em projetos com `net`: F3 mostra e esconde (e lembra), `?debug` na URL abre direto. Fica fora da UI do jogo e da simulação.
 
 ## Código ilustrativo
 

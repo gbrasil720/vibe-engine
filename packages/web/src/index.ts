@@ -154,4 +154,5 @@ function showError(err: Error): void {
   box.style.cssText = 'position:fixed;inset:auto 12px 12px 12px;margin:0;padding:12px;background:#fff;color:#1a1a1a;border:1px solid #1a1a1a;font:12px ui-monospace,monospace;white-space:pre-wrap;z-index:9999';
   document.body.appendChild(box);
 }
+export { createDebugPanel } from './debug.ts';
 export { fitScale, fitToWindow } from './fit.ts';

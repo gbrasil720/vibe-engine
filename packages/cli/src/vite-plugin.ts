@@ -32,7 +32,7 @@ export function entryCode(config: VibeConfig, root: string, mode: 'dev' | 'build
     ? `import { createRenderer3D } from '@vibe-engine/renderer-3d';\nconst renderer = (o) => createRenderer3D({ parent: o.parent, width: o.width, height: o.height, assets: o.models, shaders: o.shaders, ...(o.background ? { background: o.background } : {}) });`
     : `import { createRenderer2D } from '@vibe-engine/renderer-2d';\nconst renderer = (o) => createRenderer2D({ parent: o.parent, width: o.width, height: o.height, assets: o.images, meta: o.meta, pixelPerfect: o.pixelPerfect, shaders: o.shaders, ...(o.background ? { background: o.background } : {}) });`;
   const hasRooms = existsSync(join(root, 'src')) && listTs(join(root, 'src')).some((f) => f.endsWith('.room.ts'));
-  const net = config.net ? `import { connectWebSocket, createRoomClient } from '@vibe-engine/net';
+  const net = config.net ? `import { connectWebSocket, createRoomClient, netDebugLines } from '@vibe-engine/net';
 const NET = { url: ${JSON.stringify(config.net.url ?? (mode === 'build' ? '/ws' : null))}, port: ${config.net.port ?? DEFAULT_NET_PORT}, version: ${JSON.stringify(projectVersion(root))} };
 let netClient;
 // Multiplayer: o browser é cliente (predição + reconciliação); o servidor é o \`vibe serve\` (o vibe dev sobe junto).
@@ -64,7 +64,7 @@ ${renderer}
 ${net}
 const scenes = Object.fromEntries(Object.entries(import.meta.glob('/src/**/*.scene.ts', { eager: true, import: 'default' })).map(([f, d]) => [f.split('/').pop().slice(0, -'.scene.ts'.length), d]));
 await bootGame({
-  config, input, scenes, renderer, ${config.physics === false ? '' : 'physics, '}${config.net ? 'connect, ' : ''}
+  config, input, scenes, renderer, ${config.physics === false ? '' : 'physics, '}${config.net ? 'connect, debug: () => netDebugLines(netClient?.net?.stats, netClient?.net?.player), ' : ''}
   images: ${url('png,jpg,jpeg,webp')},
   sounds: ${url('wav,ogg,mp3')},
   models: ${url('glb,gltf')},
