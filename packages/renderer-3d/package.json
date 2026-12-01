@@ -1,14 +1,48 @@
 {
   "name": "@vibe-engine/renderer-3d",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "vibe-engine 3D renderer (Babylon.js)",
   "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergiobanhos/vibe-engine.git",
+    "directory": "packages/renderer-3d"
+  },
+  "homepage": "https://github.com/sergiobanhos/vibe-engine#readme",
+  "keywords": [
+    "game-engine",
+    "ecs",
+    "typescript",
+    "headless",
+    "ai-native",
+    "vibe-engine"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "dependencies": {
     "@babylonjs/core": "9.38.0",
     "@babylonjs/loaders": "9.38.0",
     "@vibe-engine/3d": "workspace:*",
     "@vibe-engine/core": "workspace:*"
+  },
+  "files": [
+    "dist",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
   }
 }

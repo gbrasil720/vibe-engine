@@ -4,9 +4,13 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CliError, defineCommand } from './registry.ts';
 
-// shortcut: templates e pacotes vêm do checkout da engine (dependências `link:`); ao publicar no npm, trocar por versões e embutir os templates no pacote.
+// Instalada do npm, a CLI traz os templates dentro do pacote e o jogo depende da mesma versão publicada.
+// No checkout da engine, usa `templates/` e liga os pacotes por `link:` (mudanças na engine valem na hora).
+const PKG = fileURLToPath(new URL('../', import.meta.url));
 const ENGINE = fileURLToPath(new URL('../../../', import.meta.url));
-const TEMPLATES = join(ENGINE, 'templates');
+const PUBLISHED = !import.meta.url.endsWith('.ts'); // rodando o dist/ (npm) e não o src/ do checkout
+const TEMPLATES = PUBLISHED ? join(PKG, 'templates') : join(ENGINE, 'templates');
+const VERSION = (JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8')) as { version: string }).version;
 const SKIP = new Set(['node_modules', 'dist', '.vite']);
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -37,7 +41,7 @@ export const create = defineCommand<{ dir: string; template: string; files: numb
     pkg.name = name;
     for (const field of ['dependencies', 'devDependencies']) {
       for (const [dep, spec] of Object.entries<string>(pkg[field] ?? {})) {
-        if (spec.startsWith('workspace:') && dep.startsWith('@vibe-engine/')) pkg[field][dep] = `link:${join(ENGINE, 'packages', dep.slice('@vibe-engine/'.length))}`;
+        if (spec.startsWith('workspace:') && dep.startsWith('@vibe-engine/')) pkg[field][dep] = PUBLISHED ? `^${VERSION}` : `link:${join(ENGINE, 'packages', dep.slice('@vibe-engine/'.length))}`;
       }
     }
     writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);

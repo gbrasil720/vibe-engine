@@ -1,12 +1,46 @@
 {
   "name": "@vibe-engine/2d",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "vibe-engine 2D: transforms, Rapier physics, tilemaps, particles, instant queries",
   "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergiobanhos/vibe-engine.git",
+    "directory": "packages/2d"
+  },
+  "homepage": "https://github.com/sergiobanhos/vibe-engine#readme",
+  "keywords": [
+    "game-engine",
+    "ecs",
+    "typescript",
+    "headless",
+    "ai-native",
+    "vibe-engine"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "dependencies": {
     "@dimforge/rapier2d-deterministic-compat": "0.21.0",
     "@vibe-engine/core": "workspace:*"
+  },
+  "files": [
+    "dist",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
   }
 }

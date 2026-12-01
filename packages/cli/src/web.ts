@@ -87,7 +87,7 @@ function list(dir: string): string[] {
  * reinícios ao mesmo tempo deixavam um servidor velho órfão segurando a porta.
  */
 export function gameServer(root: string, port: number, opts: { log?: (line: string) => void; debounceMs?: number } = {}) {
-  const bin = fileURLToPath(new URL('./bin.ts', import.meta.url));
+  const bin = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? './bin.ts' : './bin.js', import.meta.url)); // src no repo, dist no npm
   const log = opts.log ?? ((l: string) => console.log(l));
   const children = new Set<ChildProcess>();
   let current: ChildProcess | null = null;

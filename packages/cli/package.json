@@ -1,8 +1,25 @@
 {
   "name": "@vibe-engine/cli",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "vibe CLI: create, dev, run --headless, test, check, build and serve vibe-engine games",
   "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergiobanhos/vibe-engine.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/sergiobanhos/vibe-engine#readme",
+  "keywords": [
+    "game-engine",
+    "ecs",
+    "typescript",
+    "headless",
+    "ai-native",
+    "vibe-engine"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "bin": {
     "vibe": "./src/bin.ts"
@@ -18,5 +35,28 @@
   "devDependencies": {
     "@vibe-engine/2d": "workspace:*",
     "@vibe-engine/net": "workspace:*"
+  },
+  "files": [
+    "dist",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "README.md",
+    "templates"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./test": {
+        "types": "./dist/game-test.d.ts",
+        "default": "./dist/game-test.js"
+      }
+    },
+    "bin": {
+      "vibe": "./dist/bin.js"
+    }
   }
 }

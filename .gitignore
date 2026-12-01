@@ -9,3 +9,5 @@ artifacts/
 runs/
 .claude/worktrees/
 packages/cli/test/.tmp-*
+packages/*/LICENSE-*
+packages/cli/templates/

@@ -74,3 +74,18 @@ Rodar game Web em navegador limpo; conferir que o bundle não contém `src/serve
 - A versão do cliente e do servidor é o hash do código. Uma página antiga recebe "recarregue a página".
 - **Teste:** o build do `shooter-2d-pvp` é copiado para uma pasta sem `node_modules`, roda e responde página, `/health` e lobby pelo WebSocket. Verificado no Chrome jogando contra esse servidor.
 - **Ainda não feito:** manifest por versão e commit, smoke test do artefato no CI, bundle do servidor sem dependência de Node (edge).
+
+## Publicação no npm (0.1.0)
+
+- **O que vai para o npm:** os 8 pacotes `@vibe-engine/*` (`core`, `2d`, `3d`, `web`, `net`, `renderer-2d`, `renderer-3d`, `cli`), todos na mesma versão.
+- **No repositório**, cada pacote exporta o `src/` em TypeScript, então testes, `vibe dev` e templates usam o código na hora, sem build.
+- **No pacote publicado**, o `publishConfig` troca `exports`/`bin` para o `dist/`, com JS + `.d.ts`. O Node não remove tipos de arquivos dentro de `node_modules`, por isso o build.
+- **`pnpm build:packages`** (`scripts/build-packages.ts`):
+  - roda o `tsc` com `tsconfig.build.json` em cada pacote, na ordem das dependências;
+  - usa `rewriteRelativeImportExtensions`, que troca `.ts` por `.js` nos imports;
+  - resolve os imports entre pacotes no `dist/` já gerado (`paths` em `tsconfig.build.base.json`);
+  - copia as licenças e coloca os templates dentro da CLI (`packages/cli/templates`).
+- **O `pnpm publish`** troca `workspace:*` pela versão exata.
+- **`vibe create` fora do repositório** usa os templates do pacote e põe `^<versão da CLI>` nas dependências. No checkout da engine, continua com `link:`.
+- **`pnpm release`** = check + build + publish de todos os pacotes. Precisa de `npm login` ou de um token com permissão de publicar no escopo `@vibe-engine`.
+- **Testado fora do repositório**, com os tarballs do `pnpm pack`: `vibe create --template shooter-2d-pvp`, `vibe check`, `vibe run --headless`, `vibe test` (10/10), `vibe build` e o `server.mjs` gerado (página e `/health`).

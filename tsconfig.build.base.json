@@ -1,0 +1,20 @@
+{
+  "//": "Build para o npm (scripts/build-packages.ts): cada pacote vira dist/*.js + .d.ts; imports entre pacotes apontam para o dist já gerado.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "paths": {
+      "@vibe-engine/core": ["./packages/core/dist/index.d.ts"],
+      "@vibe-engine/2d": ["./packages/2d/dist/index.d.ts"],
+      "@vibe-engine/3d": ["./packages/3d/dist/index.d.ts"],
+      "@vibe-engine/web": ["./packages/web/dist/index.d.ts"],
+      "@vibe-engine/net": ["./packages/net/dist/index.d.ts"],
+      "@vibe-engine/net/node": ["./packages/net/dist/node.server.d.ts"],
+      "@vibe-engine/renderer-2d": ["./packages/renderer-2d/dist/index.d.ts"],
+      "@vibe-engine/renderer-3d": ["./packages/renderer-3d/dist/index.d.ts"],
+      "@vibe-engine/cli": ["./packages/cli/dist/index.d.ts"]
+    }
+  }
+}
