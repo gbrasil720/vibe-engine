@@ -40,7 +40,7 @@ type CliErrorBody = {
   expected?: string;  // o que o comando esperava ('integer >= 0', 'true | false')
   detail?: unknown;   // tipado por código ({ scenes: [...] }, { frame }, { open: [...] })
   hint?: string;      // próximo comando a tentar
-  source?: string;    // 'src/scenes/arena.scene.ts:12:5' quando o erro vem do jogo
+  source?: string;    // 'src/scenes/arena.scene.ts:12' quando o erro vem do jogo
 };
 ```
 
@@ -78,6 +78,20 @@ Diferenças do envelope proposto antes: não há `sessionId` no envelope (um pro
 - **PROPOSTO:** capability handshake no `session start` (lista de métodos e limites que a sessão aceita) e teste de snapshot da saída `--json` de cada comando (ADR-0009, "Consequências").
 
 Requisitos ainda **PROPOSTOS** do desenho original: cancelamento de chamada em andamento, rate limit, logs redigidos e validação por schema declarado (hoje cada método valida o próprio payload à mão). Timeout existe só do lado da CLI (60 s por chamada; 60 s para a sessão subir). `step`/`resume` só existem em sessão local: o servidor de multiplayer não expõe esse protocolo.
+
+## Códigos de erro
+
+**Implementado.** `code` nunca é texto livre: cada comando declara em `errors` (no registro) a lista fechada dos códigos que pode devolver, com uma frase de quando acontece. `vibe help <comando> --json` devolve essa lista já somada aos globais. O agente pode ramificar pelo `code`; `message` e `hint` são para ler.
+
+- **Globais** (valem em qualquer comando, `GLOBAL_ERRORS`): `unknown-command` (exit 2), `usage` (flag desconhecida, tipo errado, argumento faltando ou valor fora da faixa; exit 2), `internal` (bug da CLI: qualquer exceção que não seja `CliError` vira `internal`, com hint para reportar).
+- **Projeto** (`PROJECT_ERRORS`, nos comandos que carregam o projeto): `config-not-found`, `config-invalid`, `module-failed`, `scene-invalid`, `duplicate-id`, `asset-invalid`.
+- **Sessão** (`SESSION_ERRORS`, em todo `vibe session <verbo>` menos `list`): `session-not-found` (nenhuma aberta, id errado, ou várias abertas sem `--session`; `detail.open` lista as abertas), `session-unreachable` (processo morto, não responde em 60 s ou não subiu), `session-unauthorized` (token não bate; HTTP 401), `protocol-mismatch` (CLI e sessão de versões diferentes; HTTP 400).
+- **Por verbo:** `step` → `session-running`, `session-revision-stale`, `world-error`; `reset` → `scene-not-found`, `session-revision-stale`, `world-error`; `resume` → `session-revision-stale`; `input` → `input-invalid` (ação desconhecida, valor do tipo errado, tick no passado, arquivo ruim; `detail.actions` lista as ações), `session-revision-stale`; `inspect` → `entity-not-found` (`detail.entities` traz até 20 ids e o total); `start` → os de projeto, `scene-not-found` e `world-error`.
+- **`world-error`** é um erro lançado pelo código do jogo (setup de cena, system, listener). Traz `source` com arquivo e linha do jogo (a primeira linha do stack fora da engine e de `node_modules`, relativa ao projeto) e `detail.frame`. Depois dele o World fica envenenado: todo `step` seguinte falha de novo até `reset` (ver "Semântica de `step(N)`").
+
+**Como o erro atravessa o fio:** o processo da sessão lança `CliError`; o daemon devolve `{ ok: false, error }` com HTTP 200 (erro do comando) ou 400/401 (erro do protocolo); a CLI reconstrói o mesmo `CliError` com os mesmos campos, então o agente vê o mesmo JSON que veria se o comando rodasse no próprio processo. Resposta sem `error` (ex.: 404 de rota errada) vira `internal` com o status HTTP na mensagem.
+
+**Limite atual:** a lista é fechada por convenção e por teste (`cli.test.ts`, "error codes"; `session.test.ts`, "closed list"), não por checagem em tempo de execução: um código novo lançado sem ser declarado passa. **PROPOSTO:** o `main` trocar código não declarado por `internal` em desenvolvimento, e `detail` com tipo declarado por código no registro (hoje só a descrição).
 
 ## Semântica do teste
 
