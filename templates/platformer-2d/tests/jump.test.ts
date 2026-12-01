@@ -19,7 +19,7 @@ gameTest('full jump reaches v²/2g and lands again, one PlayerJumped', async ({ 
   const v = player.read(Player).jump;
 
   let peak = groundY;
-  game.input.hold('jump', true, { until: () => { peak = Math.min(peak, player.read(Transform2D).y); return game.frame > 0 && player.read(RigidBody2D).velocity.y > 0; }, maxFrames: 60 });
+  game.input.hold('jump', true, { until: () => { peak = Math.min(peak, player.read(Transform2D).y); return player.read(RigidBody2D).velocity.y > 0; }, maxFrames: 60 });
   const height = groundY - peak;
   assert.ok(Math.abs(height - (v * v) / (2 * GRAVITY)) < 4, `jump height ${height.toFixed(1)} px, expected ≈ ${((v * v) / (2 * GRAVITY)).toFixed(1)}`);
 
