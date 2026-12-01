@@ -23,23 +23,61 @@
 
 ## Envelope e versionamento
 
+**Implementado (ADR-0009, #31–#34).** Há dois envelopes, um em cada ponta: o da CLI, que é o contrato dos agentes, e o do fio entre a CLI e o processo da sessão. O agente só vê o primeiro.
+
+### Saída da CLI: `vibe.cli/1`
+
+Todo comando aceita `--json` e escreve **um** objeto JSON no stdout, com ou sem erro (`packages/cli/src/main.ts`):
+
 ```ts
-type Request<T> = {
-  protocolVersion: 1;
-  requestId: string;
-  sessionId?: string;
-  method: string;
-  payload: T;
-};
-type Response<T> = {
-  requestId: string;
-  ok: boolean;
-  result?: T;
-  error?: { code: string; message: string; hints?: string[] };
+// sucesso: os campos de `output` do comando vêm no topo, sem `result` aninhado
+type CliOk = { schema: 'vibe.cli/1'; command: string /* 'session step' */; [campo: string]: unknown };
+// erro: sem `command`
+type CliFail = { schema: 'vibe.cli/1'; error: CliErrorBody };
+type CliErrorBody = {
+  code: string;       // da lista fechada do comando (ver "Códigos de erro")
+  message: string;    // uma frase para humanos
+  expected?: string;  // o que o comando esperava ('integer >= 0', 'true | false')
+  detail?: unknown;   // tipado por código ({ scenes: [...] }, { frame }, { open: [...] })
+  hint?: string;      // próximo comando a tentar
+  source?: string;    // 'src/scenes/arena.scene.ts:12:5' quando o erro vem do jogo
 };
 ```
 
-Requisitos: ids únicos, timeout e cancellation, schema validation, rate-limits, capability handshake, limite de payload, logs redigidos, sync por tick, decodificação de types e compatibilidade versionada. `advance/step` só permitido em sessão local de teste ou onde explicitamente suportado; não congelar servidores públicos com método de debug.
+Sem `--json`, a saída é texto para humanos no stdout e o erro vai para o stderr (`error <code>: <message>`, mais `at <source>` e `hint:`).
+
+**Exit codes:** `0` ok; `1` erro do comando (qualquer código menos os dois seguintes); `2` uso errado (`usage` ou `unknown-command`, venha do parse de flags ou da validação dentro do comando). `vibe test` sai com `1` e `tests-failed` quando um teste falha.
+
+Os campos de cada comando estão no próprio registro (`output` em `defineCommand`, `packages/cli/src/registry.ts`) e saem em `vibe help <comando> --json` e `vibe help --tree --json`. O futuro adaptador MCP (#41) sai do mesmo registro.
+
+### Fio da sessão: protocolo v1
+
+Entre `vibe session <verbo>` e o processo da sessão (`session.ts` → `session-daemon.ts`), um `POST /rpc` por chamada:
+
+```ts
+type Request = {
+  protocolVersion: 1;
+  requestId: string;              // randomUUID() da CLI; ecoado na resposta
+  method: string;                 // o verbo: 'step', 'input', 'inspect', ...
+  payload?: Record<string, unknown>; // flags do comando ({ frames: 60, revision: 4 })
+};
+type Response = {
+  requestId: string | null;       // null se o corpo nem tinha requestId
+  ok: boolean;
+  result?: object;                // sempre com session, frame e revision
+  error?: CliErrorBody;           // o mesmo formato da CLI, repassado sem mudança
+};
+```
+
+Diferenças do envelope proposto antes: não há `sessionId` no envelope (um processo = uma sessão; quem escolhe a sessão é a CLI, pelo arquivo em `.vibe/sessions/`); o erro tem `expected`, `detail`, `hint` e `source` em vez de `hints[]`. O corpo tem no máximo 1 MiB.
+
+### Versionamento
+
+- **`vibe.cli/<N>`** (saída da CLI) e **`vibe.run/<N>`** (`run.json` dos artefatos) são versões de schema, separadas da versão do pacote. Dentro de um `N`, só se **acrescenta**: campo novo de saída, flag nova opcional, código de erro novo num comando. Renomear ou tirar campo, mudar tipo ou significado de um campo, ou trocar o código de um erro já documentado sobe o `N`.
+- **`protocolVersion`** (fio da sessão) é verificado por igualdade: diferente → `protocol-mismatch` (HTTP 400), com o hint de parar e abrir a sessão de novo. Como a CLI e o processo da sessão vêm do mesmo pacote, isso só acontece quando a engine foi atualizada com uma sessão aberta; não há negociação.
+- **PROPOSTO:** capability handshake no `session start` (lista de métodos e limites que a sessão aceita) e teste de snapshot da saída `--json` de cada comando (ADR-0009, "Consequências").
+
+Requisitos ainda **PROPOSTOS** do desenho original: cancelamento de chamada em andamento, rate limit, logs redigidos e validação por schema declarado (hoje cada método valida o próprio payload à mão). Timeout existe só do lado da CLI (60 s por chamada; 60 s para a sessão subir). `step`/`resume` só existem em sessão local: o servidor de multiplayer não expõe esse protocolo.
 
 ## Semântica do teste
 
