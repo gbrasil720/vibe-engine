@@ -12,6 +12,7 @@ import { testCmd } from './test-run.ts';
 import { SESSION_COMMANDS } from './session.ts';
 import { replay, runs } from './replay.ts';
 import { screenshot } from './screenshot.ts';
+import { authorize, isAgent } from './policy.ts';
 
 const describe = (c: CommandSpec) => ({
   name: c.name,
@@ -59,6 +60,8 @@ export interface MainIO {
   cwd: string;
   stdout(text: string): void;
   stderr(text: string): void;
+  /** Ambiente (padrão: process.env); `VIBE_AGENT=1` liga o modo agente (policy, #43). */
+  env?: Record<string, string | undefined>;
 }
 
 /** Roda a CLI e devolve o exit code: 0 ok, 1 erro do comando, 2 uso errado. */
@@ -74,7 +77,9 @@ export async function main(argv: string[], io: MainIO): Promise<number> {
     if (rest.includes('--help') || rest.includes('-h')) return main(['help', cmd.name, ...(json ? ['--json'] : [])], io);
 
     const { flags, positionals } = parse(cmd, rest);
-    const out = await cmd.run({ flags, positionals, io: { cwd: io.cwd } });
+    const agent = isAgent(io.env ?? process.env);
+    if (agent) await authorize(cmd, flags, io.cwd);
+    const out = await cmd.run({ flags, positionals, io: { cwd: io.cwd, agent } });
     io.stdout(json ? JSON.stringify({ schema: SCHEMA, command: cmd.name, ...out }) : cmd.human(out));
     return 0;
   } catch (err) {

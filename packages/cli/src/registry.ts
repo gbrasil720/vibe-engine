@@ -45,6 +45,8 @@ export type FlagValues = Record<string, string | number | boolean | undefined>;
 
 export interface CommandIO {
   cwd: string;
+  /** A CLI roda para um agente (`VIBE_AGENT=1`): capabilities e limites padrão valem. */
+  agent: boolean;
 }
 
 export interface CommandSpec<O extends object = object> {
