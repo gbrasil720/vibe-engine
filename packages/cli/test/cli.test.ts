@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from '@vibe-engine/cli';
@@ -200,4 +201,37 @@ test('shaders: *.shader.ts is discovered; vibe check reports an unknown shader i
   assert.equal(problems[0].scene, 'stage');
   assert.match(problems[0].message, /typo.SpriteShader.shader: unknown shader 'glow'/);
   assert.match(problems[0].message, /ripple/); // o shader do projeto aparece na lista de opções
+});
+
+test('vibe test runs gameTest files headless; a changed mechanic fails with tick, inputs and events', () => {
+  // Subprocesso: o node:test não roda run() aninhado dentro de um arquivo de teste.
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  const vibeTest = (cwd: string, ...args: string[]) => {
+    const r = spawnSync(process.execPath, [join(here, '../src/bin.ts'), 'test', ...args, '--json'], { cwd, env, encoding: 'utf8' });
+    return { code: r.status, json: JSON.parse(r.stdout) };
+  };
+  const ok = vibeTest(join(here, 'fixtures/game'));
+  assert.equal(ok.code, 0);
+  assert.deepEqual(ok.json.files, ['tests/counter.test.ts']);
+  assert.equal(ok.json.passed, 1);
+  assert.equal(ok.json.tests[0].file, 'tests/counter.test.ts');
+  assert.equal(vibeTest(join(here, 'fixtures/game'), 'nothing-matches').json.error.code, 'no-tests');
+
+  // Cópia do fixture dentro do repo (resolve @vibe-engine/*) com o bump valendo 20 em vez de 10.
+  const dir = mkdtempSync(join(here, '.tmp-game-'));
+  try {
+    cpSync(join(here, 'fixtures/game'), dir, { recursive: true });
+    const sys = join(dir, 'src/count.system.ts');
+    writeFileSync(sys, readFileSync(sys, 'utf8').replace('? 10 : 1', '? 20 : 1'));
+    const { code, json: { error } } = vibeTest(dir);
+    assert.equal(code, 1);
+    assert.equal(error.code, 'tests-failed');
+    assert.equal(error.detail.failed, 1);
+    const msg = error.detail.tests[0].error;
+    assert.match(msg, /24 !== 14/);
+    assert.match(msg, /at tick 5 \(scene counting, seed 1\)/);
+    assert.match(msg, /last inputs: bump=true@4/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
