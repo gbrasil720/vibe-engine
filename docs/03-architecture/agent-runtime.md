@@ -127,6 +127,52 @@ Sem comando "faça qualquer coisa", nem na CLI nem no MCP. Retornos tipados com 
 
 **PROPOSTO:** limite de memória; aprovação humana para ações destrutivas (`commit`, `deploy`); recibos por chamada em `.vibe/receipts/` (ADR-0009, P1); detecção automática do modo agente.
 
+## 5. Artifact store local (IMPLEMENTADO, #39/#160 e #161)
+
+Tudo fica em `.vibe/` na raiz do projeto e não vai para o Git. O `.gitignore` do repositório da engine ignora `.vibe/`; os templates do `vibe create` ainda não trazem `.gitignore` (lacuna).
+
+```text
+.vibe/
+├── runs/<runId>/                 # runId = r_<8 hex>; ficam os 50 mais novos
+│   ├── run.json                  # sempre
+│   ├── events.ndjson             # run, session: { frame, name, payload } por linha
+│   ├── logs.ndjson               # run, session: console do jogo { frame, level, message }
+│   ├── inputs.json               # run, session, screenshot: formato de world.input.recorded()
+│   ├── trace.json                # run, session: { hashes: { tick: hash }, snapshots: { tick: entidades } } (estado a cada 60 ticks e no fim)
+│   ├── assertions.json           # test: cada teste { file, name, status, ms, error? }
+│   ├── frame-<N>.png             # screenshot
+│   └── diff.png                  # screenshot com --compare que falhou (pixels diferentes em vermelho)
+├── sessions/<id>.json            # sessão aberta: { id, pid, port, token, scene, seed, startedAt }, modo 600
+├── sessions/<id>.log             # saída do processo da sessão (some quando fecha limpo)
+├── policy.ndjson                 # PR #169: { at, kind: capability-denied | limit-exceeded, command, reason, ... }
+└── tsconfig.check.json           # vibe check, quando o projeto não tem tsconfig.json
+```
+
+**`run.json`** (`schema: 'vibe.run/1'`, `artifacts.ts`):
+
+```ts
+interface RunMeta {
+  schema: 'vibe.run/1';
+  runId: string;
+  kind: 'run' | 'session' | 'test' | 'screenshot';
+  createdAt: string;                        // ISO
+  engineVersion: string;                    // versão de @vibe-engine/cli
+  git: { commit: string; dirty: boolean } | null;
+  project: string;
+  scene?: string; seed?: number; frames?: number; hash?: string;
+  status: 'passed' | 'failed' | 'error';
+  error?: { message: string; frame?: number; source?: string };
+  saveDir?: string;                         // saves em arquivo podem mudar entre run e replay
+  files: string[];                          // arquivos da pasta, run.json incluso
+}
+```
+
+- **Quem grava:** `vibe run` (`--no-artifacts` desliga), `vibe session save` (o que aconteceu desde o último `start`/`reset`), `vibe test` e `vibe screenshot`.
+- **Quem lê:** `vibe runs` lista; `vibe replay <runId>` roda a mesma cena, seed e inputs com o código atual e aponta o primeiro tick com hash diferente, com diff campo a campo (`replay-diverged`).
+- **Evidência para o humano:** o agente cita o `runId`. "Testei" sem `runId` não vale.
+
+**PROPOSTO:** `buildId` e `target` no `run.json`; `metrics.json` por run; checksums dos arquivos; artefatos grandes (vídeo) em cache fora do projeto; referência explícita a um run no Git (fixture de replay).
+
 ## Teste automatizado e autonomia
 
 1. Agente recebe objetivo e critério de aceite explícito; lê cena, scripts e docs.
