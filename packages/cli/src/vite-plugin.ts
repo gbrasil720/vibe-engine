@@ -78,7 +78,7 @@ ${config.net ? 'globalThis.__vibe.net = netClient; // agentes: __vibe.net.phase,
 }
 
 export function htmlCode(config: VibeConfig): string {
-  const { width = 960 } = config.render ?? {};
+  const background = (config.render?.background ?? '#f4f4f2').replace(/[^#\w(),.% -]/g, '');
   const pixel = config.render?.scale === 'integer';
   return `<!doctype html>
 <html>
@@ -87,8 +87,10 @@ export function htmlCode(config: VibeConfig): string {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${(config.name ?? 'game').replace(/[<&]/g, '')} · vibe-engine</title>
     <style>
-      body { margin: 0; background: #f4f4f2; font: 13px ui-monospace, monospace; color: #1a1a1a; }
-      #game { position: relative; width: ${width}px; margin: 24px auto; }
+      html, body { height: 100%; }
+      /* O jogo ocupa a janela: o runtime escala #game mantendo a proporção; as sobras ficam na cor de fundo do jogo. */
+      body { margin: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: ${background}; font: 13px ui-monospace, monospace; color: #1a1a1a; }
+      #game { position: relative; }
       #game canvas { display: block;${pixel ? ' image-rendering: pixelated;' : ''} }
     </style>
   </head>
