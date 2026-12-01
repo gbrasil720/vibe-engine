@@ -12,3 +12,4 @@ packages/cli/test/.tmp-*
 packages/*/LICENSE-*
 packages/cli/templates/
 .vibe/
+.demo-gate-*/
