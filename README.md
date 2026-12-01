@@ -556,19 +556,26 @@ The backlog lives in [GitHub Issues](https://github.com/sergiobanhos/vibe-engine
 ## Repository layout
 
 ```text
-packages/core     @vibe-engine/core: minimal headless World (step/observe), tested
+packages/         @vibe-engine/*: core, 2d, 3d, renderer-2d, renderer-3d, net, web, cli
+templates/        starter games used by `vibe create` (each has its own tests)
 spikes/           Phase 0 proofs: 2D (Pixi + Rapier) and 3D (Babylon + Rapier + GLB), cross-platform hash check in CI
 examples/         reference projects for the target API (not runnable yet)
 docs/             product, design, architecture, engineering plan, ADRs (Portuguese)
 ```
 
-```bash
-pnpm install
-pnpm check          # typecheck + tests
-node spikes/2d/src/headless.ts 600   # deterministic headless run, prints the state hash
-```
+## Development
 
 You need Node ≥ 24 and pnpm 12.
+
+```bash
+pnpm install
+pnpm typecheck      # tsc strict, no emit
+pnpm lint           # Biome, lint only (no formatter)
+pnpm test           # node:test over packages/*/test and templates/*/tests
+pnpm check          # typecheck + lint + tests + agent-file sync (what CI runs)
+pnpm vibe --help    # the CLI from source
+node spikes/2d/src/headless.ts 600   # deterministic headless run, prints the state hash
+```
 
 ## Contributing
 
