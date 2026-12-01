@@ -46,6 +46,24 @@
 - Não comitar `.env`, cache, logs/trace enormes, `dist` gerado por default.
 - Self-host demonstrado sem exigir conta Game Cloud.
 
+## Determinismo da física (#7): medido
+
+`node scripts/determinism.ts [--runs N] [--frames F]` roda a mesma simulação, com a mesma seed (1) e o mesmo roteiro de inputs, N vezes no Node e N vezes num Chromium sem janela (o Playwright da CLI, o mesmo do `vibe screenshot`), e compara o hash do estado final. Falha se, num caso, aparecer mais de um hash (entre execuções ou entre Node e Chromium). O CI roda com `--runs 3`.
+
+Casos:
+
+- `spike-2d` e `spike-3d`: Rapier direto (`spikes/*/src/sim.ts`), hash FNV-1a do JSON do snapshot.
+- `platformer-2d/level-1` e `arena-3d/arena`: cena do template pelo World da engine (`openScene` no Node, `?vibe-agent` + `__vibe.advance` no browser), inputs fixos agendados por tick (`world.input.schedule`), `world.hash()`.
+
+| Ambiente | N × ticks | spike-2d | spike-3d | platformer-2d/level-1 | arena-3d/arena |
+|---|---|---|---|---|---|
+| macOS 27.2.1 arm64, Node 24.18.0 | 5 × 600 | `ba411ebd` | `745ddbc5` | `d3ca916b` | `d9c47c48` |
+| macOS 27.2.1 arm64, Chromium 159.0.8154.6 (headless shell, Playwright 1.65.1) | 5 × 600 | `ba411ebd` | `745ddbc5` | `d3ca916b` | `d9c47c48` |
+| macOS 27.2.1 arm64, Node 24.18.0 | 5 × 3600 | `21382622` | `ac780004` | `1d3dbb90` | `b91a6916` |
+| macOS 27.2.1 arm64, Chromium 159.0.8154.6 | 5 × 3600 | `21382622` | `ac780004` | `1d3dbb90` | `b91a6916` |
+
+Medido em 2026-12-01, Rapier `-deterministic-compat` 0.21.0, Vite 8.4.0, engine em `17aec2e` (main). Os hashes dos templates mudam sempre que a cena, os sistemas ou os inputs do script mudam; por isso o script compara ambientes entre si e não fixa hash. Os spikes continuam com hash fixo no CI (`EXPECT_HASH`), o que compara plataformas diferentes.
+
 ## Observabilidade mínima
 
 - Sim ticks e fps separados, total entity/system counts, tempo por system, uso de memória por processo e logs estruturados.
