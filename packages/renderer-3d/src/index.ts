@@ -6,7 +6,7 @@
 import { Engine } from '@babylonjs/core/Engines/engine.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { UniversalCamera } from '@babylonjs/core/Cameras/universalCamera.js';
-import { Vector3, Quaternion, Matrix } from '@babylonjs/core/Maths/math.vector.js';
+import { Vector2, Vector3, Vector4, Quaternion, Matrix } from '@babylonjs/core/Maths/math.vector.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
@@ -19,6 +19,13 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.
 import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder.js';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture.js';
+import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore.js';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration.js'; // side effect: includes do vertex de superfície (esqueleto)
+import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Mesh as BMesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
@@ -28,9 +35,10 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import '@babylonjs/loaders/glTF/index.js';
 import '@babylonjs/core/Meshes/thinInstanceMesh.js';
 import '@babylonjs/core/Culling/ray.js'; // side effect: scene.createPickingRay (screenToWorld)
-import type { World } from '@vibe-engine/core';
-import { Animator, BlockGrid, Camera3D, Light3D, Mesh, Model, Transform3D } from '@vibe-engine/3d';
+import { PostEffect, SHADER_PRESETS, colorToVec4, compileGlsl, shaderUseProblem, uniformValues, type ShaderDef, type ShaderOrigin, type World } from '@vibe-engine/core';
+import { Animator, BlockGrid, Camera3D, Light3D, Mesh, MeshShader, Model, Transform3D } from '@vibe-engine/3d';
 import { camera3Step, type Cam3 } from './camera.ts';
+import { MESH_UNIFORMS, MESH_VERTEX, meshFragmentPrelude, meshVertexPrelude, postPrelude } from './shader.ts';
 
 export { camera3Step } from './camera.ts';
 
@@ -41,6 +49,8 @@ export interface Renderer3DOptions {
   background?: string;
   /** id → URL dos modelos (`assetUrls(import.meta.glob('./assets/**\/*.glb', ...))`). */
   assets?: Record<string, string>;
+  /** Shaders do projeto (`*.shader.ts`) e de onde vieram (erro de compilação com arquivo e linha). Os presets já vêm. */
+  shaders?: { defs: ShaderDef[]; origins: Record<string, ShaderOrigin> };
 }
 
 export interface Renderer3D {
@@ -94,6 +104,77 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
     return m;
   };
 
+  const unlit = new Map<string, StandardMaterial>();
+  const unlitMaterial = (color: string, texture: BaseTexture | null = null) => {
+    const key = `${color}|${texture?.uniqueId ?? ''}`;
+    let m = unlit.get(key);
+    if (!m) {
+      m = new StandardMaterial(`unlit:${key}`, scene);
+      m.disableLighting = true;
+      m.emissiveColor = hex(color);
+      if (texture) m.emissiveTexture = texture;
+      unlit.set(key, m);
+    }
+    return m;
+  };
+
+  // Shaders (#125): GLSL ES 3.0 (ADR-0010). Compila antes no WebGL2 só para ler o log com arquivo e linha.
+  const shaders: Record<string, ShaderDef> = { ...SHADER_PRESETS, ...Object.fromEntries((opts.shaders?.defs ?? []).map((d) => [d.id, d])) };
+  const gl = canvas.getContext('webgl2'); // o mesmo contexto que o Babylon criou
+  const checked = new Set<string>();
+  const check = (def: ShaderDef) => {
+    if (checked.has(def.id) || !gl) return;
+    const origin = opts.shaders?.origins[def.id];
+    if (def.kind === 'mesh') {
+      compileGlsl(gl, 'vertex', meshVertexPrelude(def), def.vertex ?? MESH_VERTEX, def, origin);
+      compileGlsl(gl, 'fragment', meshFragmentPrelude(def), def.fragment, def, origin);
+    } else compileGlsl(gl, 'fragment', postPrelude(def), def.fragment, def, origin);
+    checked.add(def.id);
+  };
+  for (const d of opts.shaders?.defs ?? []) check(d); // erro de compilação aparece ao abrir o jogo
+  const use = (u: { shader: string; uniforms: Record<string, unknown> }, kind: 'filter' | 'mesh', who: string) => {
+    const problem = shaderUseProblem(shaders, u, kind, who);
+    if (problem) throw new Error(`renderer-3d: ${problem.message}`);
+    const def = shaders[u.shader]!;
+    check(def);
+    return def;
+  };
+  type Setter = { float(n: string, v: number): void; int(n: string, v: number): void; vec(n: string, v: number[]): void };
+  const setUniforms = (set: Setter, def: ShaderDef, values: Record<string, unknown>) => {
+    for (const [n, v] of Object.entries(uniformValues(def, values))) {
+      if (Array.isArray(v)) set.vec(n, v);
+      else if (def.uniforms[n]!.kind === 'int') set.int(n, v);
+      else set.float(n, v);
+    }
+  };
+  const white = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+  /** Materiais de shader por entidade (uniforms por entidade). */
+  const meshFx = new Map<string, { def: ShaderDef; mats: ShaderMaterial[]; uniforms: Record<string, unknown> }>();
+  const shaderMaterial = (def: ShaderDef, name: string, color: number[], texture: BaseTexture | null) => {
+    const m = new ShaderMaterial(name, scene, { vertexSource: `${meshVertexPrelude(def)}\n${def.vertex ?? MESH_VERTEX}`, fragmentSource: `${meshFragmentPrelude(def)}\n${def.fragment}` }, {
+      attributes: ['position', 'normal', 'uv'],
+      uniforms: [...MESH_UNIFORMS, ...Object.keys(def.uniforms).filter((n) => n !== 'time')],
+      samplers: ['uTexture'],
+    });
+    m.setVector4('uColor', new Vector4(color[0], color[1], color[2], color[3]));
+    m.setTexture('uTexture', texture ?? white);
+    return m;
+  };
+  /** Cor e textura do material original (glTF: PBR; outros: Standard). */
+  const baseOf = (mat: unknown): { color: number[]; texture: BaseTexture | null } => {
+    const m = mat as { albedoColor?: Color3; diffuseColor?: Color3; albedoTexture?: BaseTexture | null; diffuseTexture?: BaseTexture | null; alpha?: number } | null;
+    const c = m?.albedoColor ?? m?.diffuseColor ?? new Color3(1, 1, 1);
+    return { color: [c.r, c.g, c.b, m?.alpha ?? 1], texture: m?.albedoTexture ?? m?.diffuseTexture ?? null };
+  };
+  const vecSetter = (m: ShaderMaterial): Setter => ({
+    float: (n, v) => m.setFloat(n, v),
+    int: (n, v) => m.setInt(n, v),
+    vec: (n, v) => (v.length === 2 ? m.setVector2(n, new Vector2(v[0], v[1])) : v.length === 3 ? m.setVector3(n, new Vector3(v[0], v[1], v[2])) : m.setVector4(n, new Vector4(v[0], v[1], v[2], v[3]))),
+  });
+  let posts: Array<{ pp: PostProcess; def: ShaderDef; uniforms: Record<string, unknown> }> = [];
+  let postKey = '';
+  let simTime = 0;
+
   let prevPos = new Map<string, { p: Vector3; r: Quaternion }>();
   let prevOff = new Map<string, { x: number; y: number; z: number }>();
   const snapshot = (world: World) => {
@@ -138,10 +219,13 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
         const hasModel = e.has(Model);
         if (!hasMesh && !hasModel) continue;
         seen.add(e.id);
-        const key = hasModel ? `model:${e.read(Model).asset}` : `mesh:${JSON.stringify(e.read(Mesh))}`;
+        const custom = e.has(MeshShader) ? e.read(MeshShader) : null;
+        const key = `${hasModel ? `model:${e.read(Model).asset}:${e.read(Model).material}` : `mesh:${JSON.stringify(e.read(Mesh))}`}|${custom?.shader ?? ''}`;
         let v = views.get(e.id);
         if (!v || v.key !== key) {
           if (v) { v.node.dispose(); for (const g of v.groups) g.dispose(); }
+          for (const m of meshFx.get(e.id)?.mats ?? []) m.dispose();
+          meshFx.delete(e.id);
           const node = new TransformNode(e.id, scene);
           node.rotationQuaternion = Quaternion.Identity();
           let meshes: AbstractMesh[] = [];
@@ -158,6 +242,14 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
             // instantiateModelsToScene renomeia os grupos com o prefixo; o clipe usa o nome do arquivo.
             groups.forEach((g, i) => { g.name = container.animationGroups[i]?.name ?? g.name; });
             for (const g of groups) { g.stop(); g.enableBlending = true; }
+            // Material trocado: shader próprio ou toon (um por submalha, com a cor/textura dela) ou unlit.
+            const kind = custom ? custom.shader : m.material;
+            if (kind === 'unlit') for (const mesh of meshes) { const b = baseOf(mesh.material); mesh.material = unlitMaterial(Color3.FromArray(b.color).toHexString(), b.texture); }
+            else if (kind) {
+              const def = use(custom ?? { shader: 'toon', uniforms: {} }, 'mesh', `${e.id}.${custom ? 'MeshShader' : 'Model'}`);
+              const mats = meshes.map((mesh, i) => { const b = baseOf(mesh.material); const sm = shaderMaterial(def, `${e.id}:${def.id}:${i}`, b.color, b.texture); mesh.material = sm; return sm; });
+              meshFx.set(e.id, { def, mats, uniforms: custom?.uniforms ?? {} });
+            }
           } else {
             const mesh = e.read(Mesh);
             const s = mesh.size;
@@ -166,7 +258,12 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
               : mesh.primitive === 'capsule' ? CreateCapsule(e.id, { height: s.y, radius: s.x / 2 }, scene)
               : mesh.primitive === 'plane' ? CreateGround(e.id, { width: s.x, height: s.z }, scene)
               : CreateBox(e.id, { width: s.x, height: s.y, depth: s.z }, scene);
-            b.material = material(mesh.color, mesh.emissive, mesh.roughness);
+            if (custom || mesh.material === 'toon') {
+              const def = use(custom ?? { shader: 'toon', uniforms: {} }, 'mesh', `${e.id}.${custom ? 'MeshShader' : 'Mesh'}`);
+              const m = shaderMaterial(def, `${e.id}:${def.id}`, colorToVec4(mesh.color), null);
+              b.material = m;
+              meshFx.set(e.id, { def, mats: [m], uniforms: custom?.uniforms ?? {} });
+            } else b.material = mesh.material === 'unlit' ? unlitMaterial(mesh.color) : material(mesh.color, mesh.emissive, mesh.roughness);
             b.parent = node;
             b.receiveShadows = true;
             meshes = [b];
@@ -180,6 +277,8 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
         v.node.rotationQuaternion!.copyFrom(p.r);
         v.node.scaling.set(tr.scale.x, tr.scale.y, tr.scale.z);
         v.node.setEnabled(e.visible);
+        const fx = meshFx.get(e.id);
+        if (fx && custom) fx.uniforms = custom.uniforms;
         // Animator: troca de clipe com transição (blending do Babylon).
         if (e.has(Animator) && v.groups.length) {
           const an = e.read(Animator);
@@ -193,7 +292,7 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
           for (const g of v.groups) if (g.isPlaying) g.speedRatio = an.speed;
         }
       }
-      for (const [id, v] of views) if (!seen.has(id)) { v.node.dispose(); for (const g of v.groups) g.dispose(); views.delete(id); }
+      for (const [id, v] of views) if (!seen.has(id)) { v.node.dispose(); for (const g of v.groups) g.dispose(); views.delete(id); for (const m of meshFx.get(id)?.mats ?? []) m.dispose(); meshFx.delete(id); }
 
       // Grades de blocos: uma malha por cor da paleta, com thin instances (barato para milhares de blocos).
       const seenGrids = new Set<string>();
@@ -275,6 +374,52 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
         const f = target.subtract(camera.position).normalize();
         listen = { kind: '3d', position: pos, forward: { x: f.x, y: f.y, z: f.z } };
       } else listen = null;
+      // Uniforms dos shaders de superfície: tempo de simulação, luz (primeira direcional + ambientes) e câmera.
+      simTime = world.frame * world.dt;
+      if (meshFx.size) {
+        const lightDir = new Vector3(0, 1, 0);
+        let lightColor = new Vector3(0, 0, 0);
+        const ambient = new Vector3(0, 0, 0);
+        let sun = false;
+        for (const e of world.query(Light3D)) {
+          const l = e.read(Light3D);
+          const c = colorToVec4(l.color);
+          const rgb = new Vector3(c[0]! * l.intensity, c[1]! * l.intensity, c[2]! * l.intensity);
+          if (l.kind === 'ambient') ambient.addInPlace(rgb);
+          else if (l.kind === 'directional' && !sun) { sun = true; lightDir.set(-l.direction.x, -l.direction.y, -l.direction.z); lightDir.normalize(); lightColor = rgb; }
+        }
+        for (const fx of meshFx.values()) for (const m of fx.mats) {
+          m.setFloat('time', simTime);
+          m.setVector3('uLightDir', lightDir);
+          m.setVector3('uLightColor', lightColor);
+          m.setVector3('uAmbient', ambient);
+          m.setVector3('uCameraPos', camera.position);
+          setUniforms(vecSetter(m), fx.def, fx.uniforms);
+        }
+      }
+
+      // Pós-processamento: uma passada por entidade visível com PostEffect, em ordem de `order` e id.
+      const effects = world.query(PostEffect).filter((e) => e.visible).map((e) => ({ id: e.id, pe: e.read(PostEffect) }))
+        .sort((a, b) => a.pe.order - b.pe.order || (a.id < b.id ? -1 : 1));
+      const postNow = effects.map((p) => `${p.id}:${p.pe.shader}`).join('|');
+      if (postNow !== postKey) {
+        for (const p of posts) p.pp.dispose(camera);
+        posts = effects.map((p) => {
+          const def = use(p.pe, 'filter', `${p.id}.PostEffect`);
+          const name = `vibe_${def.id.replace(/-/g, '_')}`;
+          ShaderStore.ShadersStore[`${name}FragmentShader`] = `${postPrelude(def)}\n${def.fragment}`;
+          const entry = { pp: new PostProcess(`post:${p.id}`, name, ['time', 'uTexel', 'uScreen', ...Object.keys(def.uniforms).filter((n) => n !== 'time')], ['textureSampler'], 1, camera), def, uniforms: p.pe.uniforms };
+          entry.pp.onApply = (effect) => {
+            effect.setFloat('time', simTime);
+            effect.setFloat2('uTexel', 1 / entry.pp.width, 1 / entry.pp.height);
+            effect.setFloat2('uScreen', entry.pp.width, entry.pp.height);
+            setUniforms({ float: (n, v) => effect.setFloat(n, v), int: (n, v) => effect.setInt(n, v), vec: (n, v) => (v.length === 2 ? effect.setFloat2(n, v[0]!, v[1]!) : v.length === 3 ? effect.setFloat3(n, v[0]!, v[1]!, v[2]!) : effect.setFloat4(n, v[0]!, v[1]!, v[2]!, v[3]!)) }, entry.def, entry.uniforms);
+          };
+          return entry;
+        });
+        postKey = postNow;
+      }
+      effects.forEach((p, i) => { posts[i]!.uniforms = p.pe.uniforms; });
       scene.render();
     },
     destroy() {

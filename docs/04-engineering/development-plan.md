@@ -14,6 +14,7 @@
 - [x] ADR-0007: licença MIT OR Apache-2.0.
 - [x] ADR-0008: `@vibe-engine/engine`, CLI `vibe`, `npm create vibe-engine`.
 - [x] ADR-0009: CLI é o contrato dos agentes; MCP é adaptador fino.
+- [ ] ADR-0010 (Proposta): shaders em GLSL ES 3.0 com prelúdio por alvo, código em `*.shader.ts` (#125).
 - [x] World headless mínimo com `step/observe` (#8).
 
 **Gate:** demo de World headless que responde `step/observe`, sem UI ou Cloud; spike 2D/3D comprovado.

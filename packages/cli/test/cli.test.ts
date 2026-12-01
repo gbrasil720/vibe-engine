@@ -187,3 +187,17 @@ test('vibe check validates the UI theme: skins need a 9-slice meta, font ids mus
   assert.deepEqual(assets.json.assets.find((a: { id: string }) => a.id === 'ui/button').slice, 1);
   assert.equal(assets.json.assets.find((a: { id: string }) => a.id === 'fonts/pixel').kind, 'font');
 });
+
+test('shaders: *.shader.ts is discovered; vibe check reports an unknown shader id with a suggestion and the scene', async () => {
+  const { loadProject } = await import('@vibe-engine/cli');
+  const project = await loadProject(join(here, 'fixtures/shaders'));
+  assert.deepEqual(project.shaders.map((s) => [s.id, s.file, Object.keys(s.def.uniforms)]), [['ripple', 'src/fx/ripple.shader.ts', ['amount', 'tint']]]);
+  const r = await vibeIn('fixtures/shaders', 'check', '--json');
+  assert.equal(r.json.error.code, 'check-failed');
+  const problems = r.json.error.detail.problems;
+  assert.equal(problems.length, 1, JSON.stringify(problems));
+  assert.equal(problems[0].code, 'shader-missing');
+  assert.equal(problems[0].scene, 'stage');
+  assert.match(problems[0].message, /typo.SpriteShader.shader: unknown shader 'glow'/);
+  assert.match(problems[0].message, /ripple/); // o shader do projeto aparece na lista de opções
+});

@@ -4,7 +4,7 @@
  * moedas, espinhos, inimigos, bandeira e player viram entidades.
  */
 import type { GridMap, SceneSetupContext } from '@vibe-engine/core';
-import { Camera2D, Collider2D, RigidBody2D, Sprite, Tilemap, Transform2D, autotile, cellCenter, edges, standingY, tilemapFromGrid } from '@vibe-engine/2d';
+import { Camera2D, Collider2D, RigidBody2D, Sprite, SpriteShader, Tilemap, Transform2D, autotile, cellCenter, edges, standingY, tilemapFromGrid } from '@vibe-engine/2d';
 import { Player } from '../components/player.component.ts';
 import { Enemy } from '../components/enemy.component.ts';
 import { Coin, Goal, Hazard } from '../components/pickup.component.ts';
@@ -61,6 +61,7 @@ export function buildLevel({ spawn }: SceneSetupContext, map: GridMap, level: nu
     spawn(`enemy-${i + 1}`, [
       Transform2D({ x: cellCenter(cell, TILE).x, y: standingY(cell, TILE, 24) }),
       Sprite({ asset: 'sprites/characters', animation: 'enemy-walk', layer: 2 }),
+      SpriteShader({ shader: 'flash' }), // clarão ao levar tiro: enemy.patrol escreve uniforms.amount
       RigidBody2D({ type: 'kinematic' }),
       Collider2D.box({ width: 16, height: 12, offset: { x: 0, y: 6 }, trigger: true }),
       Enemy({ left: lo * TILE + 8, right: (hi + 1) * TILE - 8 }),
@@ -72,6 +73,7 @@ export function buildLevel({ spawn }: SceneSetupContext, map: GridMap, level: nu
   spawn('player', [
     Transform2D(spawnAt),
     Sprite({ asset: 'sprites/characters', animation: 'player-idle', layer: 3 }),
+    SpriteShader({ shader: 'flash' }), // clarão de dano: player.damage escreve uniforms.amount
     RigidBody2D({ ccd: true }),
     // A bolha do capacete fica fora da caixa: colide o corpo, não o vidro.
     Collider2D.box({ width: 14, height: 18, offset: { x: 0, y: 3 }, friction: 0 }),

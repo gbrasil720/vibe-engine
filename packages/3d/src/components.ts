@@ -2,7 +2,7 @@
  * Componentes 3D (sem Babylon nem Rapier: rodam headless e systems escrevem
  * neles). Metros, y para cima, rotação em quaternion.
  */
-import { defineComponent, defineEvent, t, type ComponentDef, type World } from '@vibe-engine/core';
+import { defineComponent, defineEvent, t, uniformsField, type ComponentDef, type World } from '@vibe-engine/core';
 
 export const Transform3D = defineComponent('Transform3D', {
   position: t.vec3({ doc: 'metros, y para cima' }),
@@ -51,6 +51,8 @@ export const Mesh = defineComponent('Mesh', {
   metalness: t.number({ min: 0, max: 1 }),
   emissive: t.color({ default: '#000000' }),
   castShadows: t.boolean({ default: true }),
+  /** `standard` (com luz e sombra), `unlit` (só a cor) ou `toon` (luz em faixas). Shader próprio: `MeshShader`. */
+  material: t.enum(['standard', 'unlit', 'toon'] as const, { default: 'standard' }),
 });
 
 /** Modelo GLB/glTF (`assets/models/x.glb` → `'models/x'`). */
@@ -59,6 +61,17 @@ export const Model = defineComponent('Model', {
   offset: t.vec3({ doc: 'deslocamento do modelo em relação ao Transform3D' }),
   scale: t.number({ default: 1, min: 0 }),
   castShadows: t.boolean({ default: true }),
+  /** `''` mantém os materiais do arquivo; `unlit` ou `toon` trocam todos, usando a cor e a textura de cada um. */
+  material: t.enum(['', 'unlit', 'toon'] as const, { default: '' }),
+});
+
+/**
+ * Shader próprio na superfície de um `Mesh` ou `Model` (#125): um shader `kind: 'mesh'`
+ * (`toon` ou um `*.shader.ts`). Sobrepõe `material`. Systems escrevem os uniforms; o renderer só lê.
+ */
+export const MeshShader = defineComponent('MeshShader', {
+  shader: t.string({ doc: "id de um shader 'mesh' (preset ou *.shader.ts)" }),
+  uniforms: uniformsField(),
 });
 
 /** Clipe do GLB tocando (estado de animação: testável e no snapshot). Trocar `clip` faz transição de `fade` s. */

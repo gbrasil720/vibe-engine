@@ -3,10 +3,11 @@
  * posiciona a câmera. Nunca escreve estado, então não afeta determinismo.
  * Browser only: o headless nunca importa este pacote.
  */
-import { Application, Assets, Container, Graphics, Rectangle, Sprite as PixiSprite, Texture } from 'pixi.js';
-import { createEventFeed, createRandom, fnv1a, sheetFrameCount, sheetFrameRect, type SpriteSheetMeta, type World } from '@vibe-engine/core';
-import { Camera2D, ParticleEmitter2D, RigidBody2D, Sprite, Tilemap, Transform2D, particleConfig, spawnParticles, stepParticles, type Particle, type ParticleConfig } from '@vibe-engine/2d';
+import { Application, Assets, Container, Filter, GlProgram, Graphics, Rectangle, Sprite as PixiSprite, Texture, UniformGroup } from 'pixi.js';
+import { PostEffect, SHADER_PRESETS, compileGlsl, createEventFeed, createRandom, fnv1a, shaderUseProblem, sheetFrameCount, sheetFrameRect, uniformValues, type ShaderDef, type ShaderOrigin, type SpriteSheetMeta, type World } from '@vibe-engine/core';
+import { Camera2D, ParticleEmitter2D, RigidBody2D, Sprite, SpriteShader, Tilemap, Transform2D, particleConfig, spawnParticles, stepParticles, type Particle, type ParticleConfig } from '@vibe-engine/2d';
 import { cameraStart, cameraStep, type CamState } from './camera.ts';
+import { FILTER_VERTEX, filterPrelude } from './shader.ts';
 
 /** Lado do chunk do tilemap no render, em tiles. */
 const TILE_CHUNK = 32;
@@ -23,6 +24,8 @@ export interface Renderer2DOptions {
   meta?: Record<string, SpriteSheetMeta>;
   /** Pixel art: filtro nearest e posições inteiras na tela (sem linhas entre tiles). */
   pixelPerfect?: boolean;
+  /** Shaders do projeto (`*.shader.ts`) e de onde vieram (erro de compilação com arquivo e linha). Os presets já vêm. */
+  shaders?: { defs: ShaderDef[]; origins: Record<string, ShaderOrigin> };
 }
 
 export interface Renderer2D {
@@ -40,7 +43,7 @@ export interface Renderer2D {
 
 export async function createRenderer2D(opts: Renderer2DOptions): Promise<Renderer2D> {
   const app = new Application();
-  await app.init({ width: opts.width, height: opts.height, background: opts.background ?? '#f4f4f2', antialias: !opts.pixelPerfect, roundPixels: !!opts.pixelPerfect });
+  await app.init({ preference: 'webgl', width: opts.width, height: opts.height, background: opts.background ?? '#f4f4f2', antialias: !opts.pixelPerfect, roundPixels: !!opts.pixelPerfect });
   opts.parent.appendChild(app.canvas);
   const textures = new Map<string, Texture>();
   await Promise.all(Object.entries(opts.assets ?? {}).map(async ([id, url]) => {
@@ -66,6 +69,49 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       frames.set(key, tex);
     }
     return tex;
+  };
+
+  // Shaders (#125): GLSL ES 3.0 (ADR-0010). Compila antes no WebGL2 só para ler o log com arquivo e linha.
+  const shaders: Record<string, ShaderDef> = { ...SHADER_PRESETS, ...Object.fromEntries((opts.shaders?.defs ?? []).map((d) => [d.id, d])) };
+  const gl = (app.renderer as { gl?: WebGL2RenderingContext }).gl;
+  const programs = new Map<string, GlProgram>();
+  const program = (def: ShaderDef) => {
+    let p = programs.get(def.id);
+    if (!p) {
+      const prelude = filterPrelude(def);
+      if (gl) compileGlsl(gl, 'fragment', prelude, def.fragment, def, opts.shaders?.origins[def.id]);
+      p = GlProgram.from({ vertex: FILTER_VERTEX, fragment: `${prelude}\n${def.fragment}`, name: `vibe-${def.id}` });
+      programs.set(def.id, p);
+    }
+    return p;
+  };
+  for (const d of opts.shaders?.defs ?? []) if (d.kind === 'filter') program(d); // erro de compilação aparece ao abrir o jogo
+  const PIXI_TYPES: Record<string, string> = { number: 'f32', int: 'i32', color: 'vec4<f32>', vec2: 'vec2<f32>', vec3: 'vec3<f32>' };
+  type Fx = { shader: string; filter: Filter; group: UniformGroup; uniforms: Record<string, unknown> };
+  const makeFx = (use: { shader: string; uniforms: Record<string, unknown> }, who: string): Fx => {
+    const problem = shaderUseProblem(shaders, use, 'filter', who);
+    if (problem) throw new Error(`renderer-2d: ${problem.message}`);
+    const def = shaders[use.shader]!;
+    const spec: Record<string, { value: unknown; type: string }> = { time: { value: 0, type: 'f32' }, uCamera: { value: new Float32Array([0, 0, 1, 0]), type: 'vec4<f32>' }, uScreen: { value: new Float32Array([opts.width, opts.height]), type: 'vec2<f32>' } };
+    for (const [n, v] of Object.entries(uniformValues(def))) spec[n] = { value: Array.isArray(v) ? new Float32Array(v) : v, type: PIXI_TYPES[def.uniforms[n]!.kind]! };
+    const group = new UniformGroup(spec as never);
+    return { shader: use.shader, filter: new Filter({ glProgram: program(def), resources: { vibe: group }, padding: def.padding }), group, uniforms: use.uniforms };
+  };
+  const spriteFx = new Map<string, Fx & { view: Graphics | PixiSprite }>();
+  let postFx: Fx[] = [];
+  let postKey = '';
+  /** Uniforms do frame: os do componente, `time` (segundos de simulação) e a câmera. */
+  const updateFx = (world: World) => {
+    const time = world.frame * world.dt;
+    for (const fx of [...spriteFx.values(), ...postFx]) {
+      const u = fx.group.uniforms as Record<string, any>;
+      u.time = time;
+      (u.uCamera as Float32Array).set([scene.position.x, scene.position.y, scene.scale.x, 0]);
+      for (const [n, v] of Object.entries(uniformValues(shaders[fx.shader]!, fx.uniforms))) {
+        if (Array.isArray(v)) (u[n] as Float32Array).set(v);
+        else u[n] = v;
+      }
+    }
   };
 
   const scene = new Container();
@@ -220,12 +266,23 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
         v.alpha = s.alpha;
         v.zIndex = s.layer;
         v.visible = e.visible;
+        const ss = e.has(SpriteShader) ? e.read(SpriteShader) : null;
+        let fx = spriteFx.get(e.id);
+        if (fx && (!ss || fx.shader !== ss.shader || fx.view !== v)) { if (fx.view === v) v.filters = null; fx.filter.destroy(); spriteFx.delete(e.id); fx = undefined; }
+        if (ss && !fx) {
+          fx = { ...makeFx(ss, `${e.id}.SpriteShader`), view: v };
+          v.filters = [fx.filter];
+          spriteFx.set(e.id, fx);
+        }
+        if (fx && ss) fx.uniforms = ss.uniforms;
       }
       for (const [id, entry] of views) {
         if (seen.has(id)) continue;
         entry.view.destroy();
         views.delete(id);
         anims.delete(id);
+        spriteFx.get(id)?.filter.destroy();
+        spriteFx.delete(id);
       }
 
       // Tilemaps: recriados quando tamanho, tileset ou camadas mudam; com só `version` mudando, redesenha os chunks com tiles diferentes.
@@ -292,8 +349,21 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
 
       // Câmera calculada por tick (mesmo relógio do alvo) e interpolada com o mesmo alpha:
       // alvo e câmera saem dos mesmos dois instantes, então a distância entre eles não tem ruído.
+      // Pós-processamento: uma passada por entidade visível com PostEffect, em ordem de `order` e id.
+      const posts = world.query(PostEffect).filter((e) => e.visible).map((e) => ({ id: e.id, pe: e.read(PostEffect) }))
+        .sort((a, b) => a.pe.order - b.pe.order || (a.id < b.id ? -1 : 1));
+      const key = posts.map((p) => `${p.id}:${p.pe.shader}`).join('|');
+      if (key !== postKey) {
+        for (const fx of postFx) fx.filter.destroy();
+        postFx = posts.map((p) => makeFx(p.pe, `${p.id}.PostEffect`));
+        app.stage.filterArea = app.screen;
+        app.stage.filters = postFx.length ? postFx.map((fx) => fx.filter) : null;
+        postKey = key;
+      }
+      posts.forEach((p, i) => { postFx[i]!.uniforms = p.pe.uniforms; });
+
       const cam = world.query(Camera2D)[0];
-      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camCurr = camPrev = null; listen = { kind: '2d', x: opts.width / 2, y: opts.height / 2, halfWidth: opts.width / 2 }; return; }
+      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camCurr = camPrev = null; listen = { kind: '2d', x: opts.width / 2, y: opts.height / 2, halfWidth: opts.width / 2 }; updateFx(world); return; }
       const c = cam.read(Camera2D);
       const followed = c.follow && world.exists(c.follow) && world.entity(c.follow).has(Transform2D) ? world.entity(c.follow) : null;
       const fixed = cam.has(Transform2D) ? cam.read(Transform2D) : { x: opts.width / 2, y: opts.height / 2 };
@@ -325,6 +395,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       scene.scale.set(c.zoom);
       scene.position.set(opts.width / 2 - (camera.x + sx) * c.zoom, opts.height / 2 - (camera.y + sy) * c.zoom);
       if (opts.pixelPerfect) scene.position.set(Math.round(scene.position.x), Math.round(scene.position.y));
+      updateFx(world);
     },
     destroy() {
       app.destroy(true, { children: true });
