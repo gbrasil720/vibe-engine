@@ -460,7 +460,7 @@ interface Observation {
 - Não há `world.ensure`.
 - `spawn` e `spawnChild` devolvem `void`, não `EntityRef`. Quando chamados dentro de um stage, a entidade só existe no fim dele.
 - Input ainda não emite eventos (física e UI já emitem). Os hooks `onEnter`/`onExit` de estado não podem emitir.
-- Cena ainda não tem `preload`: o renderer carrega todos os assets de imagem no início (suficiente para jogos pequenos). `.meta.json` ainda não é lido nem gerado, e o `vibe check` ainda não roda o typecheck. Carregar GLB fica com o renderer 3D (#22).
+- Cena ainda não tem `preload`: o renderer carrega todos os assets de imagem no início (suficiente para jogos pequenos). `.meta.json` ainda não é lido nem gerado, e o `vibe check` roda o typecheck (#42) com o `tsc` do projeto: `tsconfig.json` do projeto ou um gerado em `.vibe/tsconfig.check.json` (strict, `erasableSyntaxOnly`), erros `type-error` com `arquivo:linha:coluna` antes dos outros problemas, só de arquivos do jogo; sem `typescript` instalado, diz por que não rodou; `--no-types` pula. Carregar GLB fica com o renderer 3D (#22).
 - A descoberta lista o id e o arquivo, mas ainda não a linha, nos erros de id duplicado. `render` e `agent` do config são validados por forma, mas ainda não são usados.
 - Nome de animação inexistente só é pego no render (o headless não lê `.meta.json` de sprite). Tilemap: sem LDtk, sem mapa infinito do Tiled, sem tiles animados nem espelhados.
 - `vibe run` ainda não grava artefatos em `.vibe/runs/` (recibos, P1) e não tem saída compacta por orçamento (`--detail`, P1).

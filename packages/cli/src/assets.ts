@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { SHADER_PRESETS, shaderProblems, uiThemeAssets } from '@vibe-engine/core';
 import { PROJECT_ERRORS, createWorld, loadProject, walk, type AssetEntry } from './project.ts';
 import { checkBoundaries } from './boundary.ts';
+import { typecheck } from './typecheck.ts';
 import { withSource } from './source.ts';
 
 export const assets = defineCommand<{ assets: AssetEntry[] }>({
@@ -25,13 +26,14 @@ export const assets = defineCommand<{ assets: AssetEntry[] }>({
 
 interface Problem { code: string; message: string; scene?: string; source?: string }
 
-export const check = defineCommand<{ ok: true; scenes: number; assets: number }>({
+export const check = defineCommand<{ ok: true; scenes: number; assets: number; typecheck: string }>({
   name: 'check',
-  summary: 'Load the project and every scene (setup + first tick) and report every problem: discovery, assets, ids, setup errors, client/server boundary',
-  flags: {},
-  output: { ok: 'true when there are no problems', scenes: 'scenes checked', assets: 'assets in the catalog' },
-  errors: { ...PROJECT_ERRORS, 'check-failed': 'one or more problems; detail.problems lists each with code (scene-failed, boundary-violation, asset-missing, shader-missing, shader-invalid...), scene and source' },
-  async run({ io }) {
+  summary: 'Load the project and every scene (setup + first tick) and report every problem: TypeScript errors, discovery, assets, ids, setup errors, client/server boundary',
+  flags: { types: { type: 'boolean', default: true, doc: 'run the TypeScript typecheck (--no-types skips it)' } },
+  output: { ok: 'true when there are no problems', scenes: 'scenes checked', assets: 'assets in the catalog', typecheck: "'ok', or why it did not run (no typescript in the project, --no-types)" },
+  errors: { ...PROJECT_ERRORS, 'check-failed': 'one or more problems; detail.problems lists each with code (type-error, scene-failed, boundary-violation, asset-missing, shader-missing, shader-invalid...), scene and source (file:line[:column])' },
+  async run({ flags, io }) {
+    const types = flags.types ? typecheck(io.cwd) : null; // em paralelo com o resto
     const project = await loadProject(io.cwd); // problema de projeto: um erro só, com o código dele
     const problems: Problem[] = [];
     const shaders = { ...SHADER_PRESETS, ...Object.fromEntries(project.shaders.map((s) => [s.id, s.def])) };
@@ -60,6 +62,9 @@ export const check = defineCommand<{ ok: true; scenes: number; assets: number }>
     for (const b of existsSync(src) ? checkBoundaries(io.cwd, walk(src)) : []) {
       problems.push({ code: 'boundary-violation', message: `${b.file}:${b.line}: ${b.rule} ('${b.target}')`, source: `${b.file}:${b.line}` });
     }
+    const tc = types ? await types : { ran: false as const, reason: 'skipped (--no-types)' };
+    // Erros de tipo primeiro: muitas vezes explicam a falha de cena logo abaixo.
+    if (tc.ran) problems.unshift(...tc.errors.map((e) => ({ code: 'type-error', message: `${e.file}:${e.line}:${e.column}: ${e.code} ${e.message}`, source: `${e.file}:${e.line}:${e.column}` })));
     if (problems.length) {
       throw new CliError('check-failed', `${problems.length} problem${problems.length > 1 ? 's' : ''}`, {
         detail: { problems },
@@ -67,9 +72,9 @@ export const check = defineCommand<{ ok: true; scenes: number; assets: number }>
         hint: problems.map((p) => (p.scene ? `${p.scene}: ${p.message}` : p.message)).join(' | '),
       });
     }
-    return { ok: true, scenes: project.scenes.length, assets: project.assets.length };
+    return { ok: true, scenes: project.scenes.length, assets: project.assets.length, typecheck: tc.ran ? 'ok' : tc.reason };
   },
   human(o) {
-    return `ok · ${o.scenes} scenes · ${o.assets} assets`;
+    return `ok · ${o.scenes} scenes · ${o.assets} assets · types ${o.typecheck}`;
   },
 });

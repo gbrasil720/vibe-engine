@@ -133,7 +133,7 @@ Use the `vibe` CLI (`pnpm exec vibe ...`). Add `--json` for structured output: e
 | inspect a live session | `vibe session status`, `vibe session inspect <entity> [--components A,B]`, `vibe session query --with A,B`, `vibe session events --since N --filter 'physics.*'`, `vibe session state` |
 | test | `vibe test [filter] [--name <regex>]` |
 | replay a run | `vibe replay <runId>` |
-| check scenes, ids and asset references | `vibe check` |
+| check TypeScript errors (file:line:column), scenes, ids and asset references | `vibe check` (`--no-types` skips the typecheck) |
 | list assets (id = path under `assets/` without extension) | `vibe assets` |
 | see a level with coordinates / validate all levels | `vibe map show <id>`, `vibe map check` |
 | open in the browser (localhost; editing `src/` restarts the session) | `vibe dev [--port 5173]` |
