@@ -7,7 +7,7 @@ export default defineConfig({
   input: './src/controls.input.ts',
   render: { width: 960, height: 540, background: '#cfe9f6', scale: 'integer' },
   physics: { gravity: [0, 900] },
-  audio: { volumes: { music: 0.35, sfx: 0.8 } },
+  audio: { volumes: { sfx: 0.8 } }, // sem música de fundo: uma faixa entra com `music:` na cena (assets/audio/*.wav|ogg|mp3)
   // Tema da UI: skins 9-slice em pixel art (assets/ui/*.png + .meta.json com "slice") e estilos nomeados.
   // Botões e textos usam `button` e `text` sozinhos; o resto entra com UiStyle({ use: 'panel' }).
   ui: {

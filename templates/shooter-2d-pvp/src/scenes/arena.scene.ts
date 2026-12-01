@@ -11,6 +11,5 @@ import { Effects } from '../listeners/effects.listener.ts';
 export default defineScene({
   systems: [FighterController, GunControl, BulletLifetime, TracerFade, Combat, Respawn, MatchRules, LocalView],
   listeners: [Players, Effects, ConnectionStatus],
-  music: 'audio/music-theme',
   setup: (ctx) => buildArena(ctx, map),
 });
