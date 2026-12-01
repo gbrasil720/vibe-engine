@@ -16,6 +16,7 @@ import { screenshot } from './screenshot.ts';
 const describe = (c: CommandSpec) => ({
   name: c.name,
   summary: c.summary,
+  capability: c.capability,
   positionals: c.positionals ?? [],
   flags: { ...c.flags, json: { type: 'boolean', default: false, doc: 'print versioned JSON (vibe.cli/1)' } },
   output: c.output,
@@ -24,6 +25,7 @@ const describe = (c: CommandSpec) => ({
 
 const help = defineCommand<{ commands: ReturnType<typeof describe>[] }>({
   name: 'help',
+  capability: 'read',
   summary: 'List commands with their flags, output fields and error codes',
   positionals: [{ name: 'command', doc: 'show a single command' }, { name: 'subcommand', doc: "for two-word commands ('session step')" }],
   flags: { tree: { type: 'boolean', default: false, doc: 'every command with its full schema (with --json)' } },
@@ -41,7 +43,7 @@ const help = defineCommand<{ commands: ReturnType<typeof describe>[] }>({
     const c = commands[0]!;
     const flags = Object.entries(c.flags).map(([n, f]) => `  --${n} <${f.type}>${f.default !== undefined ? ` (default ${f.default})` : ''}\n      ${f.doc}`);
     const errors = Object.entries(c.errors).map(([code, when]) => `  ${code.padEnd(18)} ${when}`);
-    return [`vibe ${c.name} — ${c.summary}`, '', 'flags:', ...flags, '', 'errors:', ...errors].join('\n');
+    return [`vibe ${c.name} — ${c.summary}`, `capability: ${c.capability}`, '', 'flags:', ...flags, '', 'errors:', ...errors].join('\n');
   },
 });
 

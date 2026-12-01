@@ -10,6 +10,7 @@ import { withSource } from './source.ts';
 
 export const assets = defineCommand<{ assets: AssetEntry[] }>({
   name: 'assets',
+  capability: 'read',
   summary: 'List the assets under assets/: id (path without extension), kind, file, size, hash, image size',
   flags: { kind: { type: 'string', doc: 'only this kind: image, model, audio, font, data, tilemap' } },
   output: { assets: 'id, kind, file, bytes, hash, width/height for images, frames/animations for sprite sheets (.meta.json)' },
@@ -28,6 +29,7 @@ interface Problem { code: string; message: string; scene?: string; source?: stri
 
 export const check = defineCommand<{ ok: true; scenes: number; assets: number; typecheck: string }>({
   name: 'check',
+  capability: 'read',
   summary: 'Load the project and every scene (setup + first tick) and report every problem: TypeScript errors, discovery, assets, ids, setup errors, client/server boundary',
   flags: { types: { type: 'boolean', default: true, doc: 'run the TypeScript typecheck (--no-types skips it)' } },
   output: { ok: 'true when there are no problems', scenes: 'scenes checked', assets: 'assets in the catalog', typecheck: "'ok', or why it did not run (no typescript in the project, --no-types)" },

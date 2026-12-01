@@ -20,6 +20,7 @@ export function templateNames(): string[] {
 
 export const create = defineCommand<{ dir: string; template: string; files: number; next: string[] }>({
   name: 'create',
+  capability: 'create',
   summary: 'Create a new game from a template (2D platformer or 3D arena), ready for pnpm install && pnpm dev',
   positionals: [{ name: 'name', doc: 'folder and project name, kebab-case' }],
   flags: { template: { type: 'string', default: 'platformer-2d', doc: 'template: platformer-2d | arena-3d | shooter-2d-pvp' } },

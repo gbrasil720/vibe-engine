@@ -28,6 +28,7 @@ interface Divergence {
 
 export const replay = defineCommand<ReplayOutput>({
   name: 'replay',
+  capability: 'run',
   summary: 'Run a recorded run again (same scene, seed and inputs) with the current code and show the first tick that differs, field by field',
   positionals: [{ name: 'runId', doc: 'run id from vibe run, vibe session save or vibe runs', required: true }],
   flags: {},
@@ -104,6 +105,7 @@ type RunRow = Pick<RunMeta, 'runId' | 'kind' | 'createdAt' | 'status'> & { [K in
 
 export const runs = defineCommand<{ runs: RunRow[] }>({
   name: 'runs',
+  capability: 'read',
   summary: 'List the recorded runs in .vibe/runs (newest first; the last 50 are kept)',
   flags: { limit: { type: 'number', default: 20, doc: 'how many' } },
   output: { runs: 'runId, kind (run | session | test), createdAt, status, scene, seed, frames, hash' },

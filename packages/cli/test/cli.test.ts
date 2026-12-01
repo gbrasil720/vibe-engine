@@ -126,6 +126,10 @@ test('help --tree --json describes every command from the registry, with its clo
   assert.equal(run.flags.json.type, 'boolean');
   assert.ok('world-error' in run.errors && 'usage' in run.errors);
   assert.ok('hash' in run.output);
+  // Cada comando declara o grupo de permissão (#43); o MCP (#41) sai do mesmo registro.
+  const caps = Object.fromEntries(tree.json.commands.map((c: { name: string; capability: string }) => [c.name, c.capability]));
+  assert.deepEqual([caps.run, caps.test, caps.build, caps.create, caps.info, caps['session step'], caps['session inspect']], ['run', 'test', 'build:web', 'create', 'read', 'run', 'read']);
+  assert.equal(tree.json.commands.find((c: { name: string }) => c.name === 'dev').flags.host.capability, 'network');
   assert.deepEqual((await vibe('help', 'run', '--json')).json.commands, [run]);
   assert.deepEqual((await vibe('run', '--help', '--json')).json.commands, [run]);
   assert.match((await vibe()).text, /run +Run a scene/);

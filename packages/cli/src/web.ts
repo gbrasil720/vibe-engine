@@ -9,10 +9,11 @@ import { DEFAULT_NET_PORT, SERVER_ENTRY, hasOwnHtml, vibePlugin } from './vite-p
 
 export const dev = defineCommand<{ url: string; dimension: string; scene: string; entry: string; server: string | null }>({
   name: 'dev',
+  capability: 'run',
   summary: 'Open the game in the browser (localhost) with the discovered scenes; a code change restarts the session and says so in the log',
   flags: {
     port: { type: 'number', default: 5173, doc: 'port (fails if taken)' },
-    host: { type: 'boolean', default: false, doc: 'listen on the network too (to open on a phone)' },
+    host: { type: 'boolean', default: false, capability: 'network', doc: 'listen on the network too (to open on a phone)' },
   },
   output: { url: 'where the game is', dimension: '2d or 3d', scene: 'first scene', entry: "'generated' (no index.html) or 'index.html'", server: 'multiplayer: ws:// of the game server (restarted on every code change), or null' },
   errors: { ...PROJECT_ERRORS, 'port-in-use': 'the port is taken (another vibe dev?)' },
@@ -40,10 +41,11 @@ interface BuiltFile { file: string; bytes: number }
 
 export const build = defineCommand<{ outDir: string; files: BuiltFile[]; bytes: number; server: string | null }>({
   name: 'build',
+  capability: 'build:web',
   summary: 'Build the game as a static site (index.html + JS + assets); multiplayer projects also get a one-file server (dist/server/server.mjs) and a Dockerfile',
   flags: {
     target: { type: 'string', default: 'web', doc: "only 'web' for now" },
-    out: { type: 'string', default: 'dist', doc: 'output folder (emptied first)' },
+    out: { type: 'string', default: 'dist', writes: true, doc: 'output folder (emptied first)' },
   },
   output: { outDir: 'output folder', files: 'each file with bytes', bytes: 'total', server: 'multiplayer: path of the server bundle (node server.mjs; serves the client and the WebSocket on one port), or null' },
   errors: { ...PROJECT_ERRORS, 'build-failed': 'the bundler failed (message and source in the error)' },

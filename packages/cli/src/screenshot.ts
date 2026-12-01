@@ -35,14 +35,15 @@ const INSTALL = 'pnpm add -D playwright && pnpm exec playwright install chromium
 
 export const screenshot = defineCommand<ScreenshotOutput>({
   name: 'screenshot',
+  capability: 'run',
   summary: 'Render the game in a headless Chromium (Playwright), advance exactly N ticks and save the PNG of that tick; --compare checks it against a reference image',
   flags: {
     scene: { type: 'string', doc: 'scene id (default: startScene)' },
     seed: { type: 'number', default: 1, doc: 'session seed' },
     frames: { type: 'number', default: 0, doc: 'ticks to advance before the capture' },
     inputs: { type: 'string', doc: 'JSON file with [{ frame, action, value, player? }] (world.input.recorded() format)' },
-    out: { type: 'string', doc: 'PNG path (default: .vibe/runs/<runId>/frame-<N>.png)' },
-    compare: { type: 'string', doc: 'reference PNG; fails with screenshot-mismatch when more than --tolerance of the pixels differ' },
+    out: { type: 'string', writes: true, doc: 'PNG path (default: .vibe/runs/<runId>/frame-<N>.png)' },
+    compare: { type: 'string', writes: true, doc: 'reference PNG; fails with screenshot-mismatch when more than --tolerance of the pixels differ' },
     tolerance: { type: 'number', default: 0.001, doc: 'fraction of pixels allowed to differ (0.001 = 0.1%)' },
     threshold: { type: 'number', default: 24, doc: 'per-channel difference (0-255) below which a pixel counts as equal' },
     update: { type: 'boolean', default: false, doc: 'write the capture as the --compare reference (creates or replaces it)' },

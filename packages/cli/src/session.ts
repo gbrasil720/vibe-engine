@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } fr
 import { extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { CliError, defineCommand, type CommandSpec, type FlagSpec, type FlagValues, type PositionalSpec } from './registry.ts';
+import { CliError, defineCommand, type Capability, type CommandSpec, type FlagSpec, type FlagValues, type PositionalSpec } from './registry.ts';
 import { CONFIG_FILE, PROJECT_ERRORS } from './project.ts';
 import { PROTOCOL_VERSION, sessionsDir, type SessionFile } from './session-host.ts';
 
@@ -77,6 +77,8 @@ const toPayload = (flags: FlagValues, names: string[]) => Object.fromEntries(nam
 interface SessionCommandSpec {
   verb: string;
   summary: string;
+  /** Padrão `run`: mexe na sessão. Leitura pura declara `read`. */
+  capability?: Capability;
   positionals?: PositionalSpec[];
   flags?: Record<string, FlagSpec>;
   mutating?: boolean;
@@ -93,6 +95,7 @@ function sessionCommand(c: SessionCommandSpec): CommandSpec<Record<string, unkno
   return defineCommand({
     name: `session ${c.verb}`,
     summary: c.summary,
+    capability: c.capability ?? 'run',
     ...(c.positionals && { positionals: c.positionals }),
     flags: { ...sessionFlag, ...(c.mutating ? revisionFlag : {}), ...c.flags },
     output: c.output,
@@ -108,11 +111,12 @@ function sessionCommand(c: SessionCommandSpec): CommandSpec<Record<string, unkno
 
 const start = defineCommand<Record<string, unknown>>({
   name: 'session start',
+  capability: 'run',
   summary: 'Open a live session: the scene loads paused at tick 0 in a background process; other session commands drive it',
   flags: {
     scene: { type: 'string', doc: 'scene id; default: startScene in vibe.config.ts, or the only scene' },
     seed: { type: 'number', default: 1, doc: 'session seed' },
-    'save-dir': { type: 'string', doc: 'read and write saves as files in this folder (default: in memory)' },
+    'save-dir': { type: 'string', writes: true, doc: 'read and write saves as files in this folder (default: in memory)' },
     idle: { type: 'number', default: 30, doc: 'minutes without commands before the session closes itself' },
   },
   output: { ...STATUS, log: 'file with the session process output (console.log of the game)' },
@@ -152,6 +156,7 @@ const start = defineCommand<Record<string, unknown>>({
 
 const listCmd = defineCommand<{ sessions: Array<Omit<SessionFile, 'token' | 'port'>> }>({
   name: 'session list',
+  capability: 'read',
   summary: 'List the open sessions of this project (and forget dead ones)',
   flags: {},
   output: { sessions: 'open sessions: id, pid, scene, seed, startedAt' },
@@ -181,7 +186,7 @@ const readChanges = (file: string, cwd: string) => {
 export const SESSION_COMMANDS: CommandSpec<any>[] = [
   start,
   listCmd,
-  sessionCommand({ verb: 'status', summary: 'Show tick, revision, scene, seed, running/paused, state hash and the last world error', output: STATUS }),
+  sessionCommand({ verb: 'status', capability: 'read', summary: 'Show tick, revision, scene, seed, running/paused, state hash and the last world error', output: STATUS }),
   sessionCommand({
     verb: 'step',
     summary: 'Advance a paused session by exactly N fixed ticks and count the events emitted',
@@ -226,6 +231,7 @@ export const SESSION_COMMANDS: CommandSpec<any>[] = [
   }),
   sessionCommand({
     verb: 'query',
+    capability: 'read',
     summary: 'List entity ids (spawn order) that have every given component, a page at a time',
     flags: { with: { type: 'string', doc: 'comma-separated component ids (default: every entity)' }, limit: { type: 'number', default: 50, doc: 'page size' }, cursor: { type: 'string', doc: 'the next value of the previous page' } },
     output: { ...HEAD, total: 'matching entities', entities: 'this page: { id, components }', next: 'cursor for the next page, or null' },
@@ -234,6 +240,7 @@ export const SESSION_COMMANDS: CommandSpec<any>[] = [
   }),
   sessionCommand({
     verb: 'inspect',
+    capability: 'read',
     summary: 'Show the component values of one entity',
     positionals: [{ name: 'entity', doc: 'entity id', required: true }],
     flags: { components: { type: 'string', doc: 'comma-separated component ids (default: all)' } },
@@ -247,6 +254,7 @@ export const SESSION_COMMANDS: CommandSpec<any>[] = [
   }),
   sessionCommand({
     verb: 'events',
+    capability: 'read',
     summary: 'Events emitted since a tick (physics contacts, input, game events), newest last',
     flags: { since: { type: 'number', doc: 'from this tick (default 0)' }, filter: { type: 'string', doc: "comma-separated names; a trailing * matches a prefix ('physics.*')" }, limit: { type: 'number', default: 100, doc: 'at most this many (the newest)' } },
     output: { ...HEAD, total: 'matching events in the session log', oldest: 'oldest tick still in the log (it keeps the last 5000 events)', events: '{ frame, name, payload }' },
@@ -255,6 +263,7 @@ export const SESSION_COMMANDS: CommandSpec<any>[] = [
   }),
   sessionCommand({
     verb: 'state',
+    capability: 'read',
     summary: 'Scene, active states, resources and the last recorded input changes',
     flags: { inputs: { type: 'number', default: 20, doc: 'how many recorded input changes' } },
     output: { ...HEAD, scene: 'active scene', states: 'active states', resources: 'resource id → inspect()', inputs: 'last recorded input changes (replayable with vibe run --inputs)' },

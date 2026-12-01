@@ -9,10 +9,11 @@ import { DEFAULT_NET_PORT } from './vite-plugin.ts';
 
 export const serve = defineCommand<{ url: string; port: number; rooms: string[]; version: string }>({
   name: 'serve',
+  capability: 'run',
   summary: 'Run the multiplayer game server (authoritative, WebSocket) for a project with net in vibe.config.ts',
   flags: {
     port: { type: 'number', doc: `port (default: net.port or ${DEFAULT_NET_PORT})` },
-    host: { type: 'string', default: '127.0.0.1', doc: "interface ('0.0.0.0' to accept other machines)" },
+    host: { type: 'string', default: '127.0.0.1', capability: 'network', doc: "interface ('0.0.0.0' to accept other machines)" },
   },
   output: { url: 'ws:// address', port: 'port', rooms: 'rooms open at start (type-n)', version: 'game version; clients built from other code are refused' },
   errors: { ...PROJECT_ERRORS, 'net-not-configured': 'vibe.config.ts has no net, or @vibe-engine/net is not installed', 'port-in-use': 'the port is taken' },

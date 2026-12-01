@@ -28,6 +28,7 @@ export interface RunOutput {
 
 export const run = defineCommand<RunOutput>({
   name: 'run',
+  capability: 'run',
   summary: 'Run a scene for N ticks without a screen and print state, event counts and the state hash',
   flags: {
     headless: { type: 'boolean', default: true, doc: 'run without a renderer (the only mode today; the preview is `vibe dev`, #27)' },
@@ -37,7 +38,7 @@ export const run = defineCommand<RunOutput>({
     inputs: { type: 'string', doc: 'JSON file with [{ frame, action, value, player? }] (the format of world.input.recorded())' },
     entities: { type: 'string', doc: 'comma-separated entity ids to include in the output (default: all)' },
     components: { type: 'string', doc: 'comma-separated component ids to include in the output (default: all)' },
-    'save-dir': { type: 'string', doc: 'read and write saves as files in this folder (default: in memory, nothing persists)' },
+    'save-dir': { type: 'string', writes: true, doc: 'read and write saves as files in this folder (default: in memory, nothing persists)' },
     artifacts: { type: 'boolean', default: true, doc: 'write .vibe/runs/<runId>/ (run.json, events, logs, inputs, trace for vibe replay); --no-artifacts skips it' },
   },
   output: {

@@ -20,6 +20,7 @@ export interface InfoOutput {
 
 export const info = defineCommand<InfoOutput>({
   name: 'info',
+  capability: 'read',
   summary: 'Show what the project defines: scenes, components (with schemas), events, saves, resources, input',
   flags: {
     component: { type: 'string', doc: 'show only this component' },

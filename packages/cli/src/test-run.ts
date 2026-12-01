@@ -32,6 +32,7 @@ export interface TestOutput {
 
 export const testCmd = defineCommand<TestOutput>({
   name: 'test',
+  capability: 'test',
   summary: 'Run the project tests headless (tests/**/*.test.ts) and report each one',
   positionals: [{ name: 'filter', doc: 'only test files whose path contains this text (e.g. `player`)' }],
   flags: {

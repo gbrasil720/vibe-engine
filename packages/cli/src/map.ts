@@ -8,6 +8,7 @@ type MapOutput =
 
 export const map = defineCommand<MapOutput>({
   name: 'map',
+  capability: 'read',
   summary: 'Text maps (*.map.ts): show one with a coordinate ruler, or check that all of them load and pass their rules',
   positionals: [{ name: 'action', doc: 'show | check', required: true }, { name: 'id', doc: 'map id (for show)' }],
   flags: {},
