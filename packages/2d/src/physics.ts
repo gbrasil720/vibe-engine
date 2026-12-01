@@ -4,7 +4,7 @@
  */
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import type { PhysicsStep, World } from '@vibe-engine/core';
-import { Collider2D, CollisionEnter, CollisionExit, Grounded, RigidBody2D, Tilemap, Transform2D, TriggerEnter, TriggerExit, solidOutline, solidRuns } from './components.ts';
+import { Collider2D, CollisionEnter, CollisionExit, Grounded, RigidBody2D, Tilemap, Transform2D, TriggerEnter, TriggerExit, outlineIn, runsIn, solidMask } from './components.ts';
 
 /**
  * Grupos de colisão (membros << 16 | filtro). Corpos sólidos batem no contorno do tilemap;
@@ -34,6 +34,19 @@ interface Tracked {
   written: { x: number; y: number; rotation: number };
 }
 
+/** Lado do chunk de colisores do tilemap, em tiles: mudar tiles recria só os chunks tocados. */
+const CHUNK = 32;
+
+interface MapBody {
+  body: RAPIER.RigidBody;
+  /** Tamanho, posição e camadas sólidas: se mudar, recria tudo. */
+  key: string;
+  version: number;
+  mask: Uint8Array;
+  cols: number;
+  chunks: RAPIER.Collider[][];
+}
+
 let ready: Promise<void> | null = null;
 
 /** Carrega o WASM (uma vez por processo) e devolve o passo de física para `world.setPhysics`. */
@@ -48,20 +61,86 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
   const events = new RAPIER.EventQueue(true);
   const tracked = new Map<string, Tracked>();
   const owner = new Map<number, string>(); // collider handle → entity id
-  /** Tilemaps: um corpo fixo com um retângulo por trecho sólido; recriado quando `version` ou a posição mudam. */
-  const maps = new Map<string, { body: RAPIER.RigidBody; key: string }>();
-  const removeMap = (id: string) => {
+  /** Tilemaps: um corpo fixo com colliders por chunk (contorno + caixas por trecho); só os chunks com tiles mudados são recriados. */
+  const maps = new Map<string, MapBody>();
+  /**
+   * Contatos com tilemaps por par de entidades. Um tilemap tem vários colliders (chunks, trechos):
+   * o par conta como um contato só, então andar de um chunk para outro ou recriar o chunk embaixo
+   * de alguém não gera enter/exit. `before`: quantos colliders tocavam no começo do tick.
+   */
+  const tilePairs = new Map<string, { a: string; b: string; sensor: boolean; handles: Set<number>; before: number | null; ca?: RAPIER.Collider; cb?: RAPIER.Collider }>();
+  const forgetTile = (handle: number) => {
+    for (const p of tilePairs.values()) if (p.handles.has(handle)) { p.before ??= p.handles.size; p.handles.delete(handle); }
+  };
+  const dropPairs = (id: string) => { for (const [k, p] of tilePairs) if (p.a === id || p.b === id) tilePairs.delete(k); };
+  const removeChunk = (m: MapBody, ci: number) => {
+    for (const c of m.chunks[ci] ?? []) { owner.delete(c.handle); forgetTile(c.handle); rapier.removeCollider(c, true); }
+    m.chunks[ci] = [];
+  };
+  const buildChunk = (id: string, m: MapBody, tm: typeof Tilemap.Type, ci: number) => {
+    const x0 = (ci % m.cols) * CHUNK, y0 = Math.floor(ci / m.cols) * CHUNK;
+    const r = { x0, y0, x1: Math.min(tm.width, x0 + CHUNK), y1: Math.min(tm.height, y0 + CHUNK) };
+    const out: RAPIER.Collider[] = [];
+    // Corpos colidem com o contorno (sem emendas entre tiles: nada de enroscar em parede ou borda).
+    const outline = outlineIn(m.mask, tm.width, tm.height, r);
+    if (outline.segments.length) {
+      const verts = new Float32Array(outline.vertices.flatMap((p) => [(p.x * tm.tileWidth) / ppm, (p.y * tm.tileHeight) / ppm]));
+      const desc = RAPIER.ColliderDesc.polyline(verts, new Uint32Array(outline.segments.flat()), RAPIER.PolylineFlags.ORIENTED)
+        .setFriction(0.5).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(GROUPS.tileEdge);
+      out.push(rapier.createCollider(desc, m.body));
+    }
+    // Triggers (balas, sensores) enxergam o preenchimento em caixas: segmento não tem espessura e bala rápida passaria entre ticks.
+    for (const run of runsIn(m.mask, tm.width, r)) {
+      const w = (run.length * tm.tileWidth) / 2;
+      const h = tm.tileHeight / 2;
+      const desc = RAPIER.ColliderDesc.cuboid(w / ppm, h / ppm)
+        .setTranslation((run.cx * tm.tileWidth + w) / ppm, (run.cy * tm.tileHeight + h) / ppm)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(GROUPS.tileFill);
+      out.push(rapier.createCollider(desc, m.body));
+    }
+    for (const c of out) owner.set(c.handle, id);
+    m.chunks[ci] = out;
+  };
+  const removeMap = (id: string, despawned: boolean) => {
     const m = maps.get(id);
     if (!m) return;
-    for (let i = 0; i < m.body.numColliders(); i++) owner.delete(m.body.collider(i).handle);
+    for (let ci = 0; ci < m.chunks.length; ci++) removeChunk(m, ci);
+    if (despawned) dropPairs(id);
     rapier.removeRigidBody(m.body);
     maps.delete(id);
+  };
+  /** Cria o tilemap ou, se só os tiles mudaram, recria os chunks em que a máscara sólida mudou (e os vizinhos cuja borda depende dela). */
+  const syncMap = (id: string, tm: typeof Tilemap.Type, tr: typeof Transform2D.Type) => {
+    const key = JSON.stringify([tm.width, tm.height, tm.tileWidth, tm.tileHeight, tr.x, tr.y, tm.layers.map((l) => l.collides)]);
+    let m = maps.get(id);
+    if (m?.key === key && m.version === tm.version) return;
+    const mask = solidMask(tm);
+    const cols = Math.ceil(tm.width / CHUNK);
+    if (!m || m.key !== key) {
+      removeMap(id, false);
+      m = { body: rapier.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(tr.x / ppm, tr.y / ppm)), key, version: tm.version, mask, cols, chunks: [] };
+      maps.set(id, m);
+      for (let ci = 0; ci < cols * Math.ceil(tm.height / CHUNK); ci++) buildChunk(id, m, tm, ci);
+      return;
+    }
+    const dirty = new Set<number>();
+    const mark = (cx: number, cy: number) => dirty.add(Math.floor(Math.min(cy, tm.height - 1) / CHUNK) * cols + Math.floor(Math.min(cx, tm.width - 1) / CHUNK));
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i] === m.mask[i]) continue;
+      const cx = i % tm.width, cy = (i - cx) / tm.width;
+      mark(cx, cy); mark(cx + 1, cy); mark(cx, cy + 1); // a célula e as bordas direita/de baixo dela, que podem ser do chunk vizinho
+    }
+    m.mask = mask;
+    m.version = tm.version;
+    for (const ci of [...dirty].sort((a, b) => a - b)) { removeChunk(m, ci); buildChunk(id, m, tm, ci); }
   };
 
   const remove = (id: string) => {
     const t = tracked.get(id);
     if (!t) return;
     owner.delete(t.collider.handle);
+    dropPairs(id);
     rapier.removeRigidBody(t.body); // remove também o collider
     tracked.delete(id);
   };
@@ -129,33 +208,9 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
       for (const e of world.query(Transform2D, Tilemap)) {
         mapsAlive.add(e.id);
         alive.add(e.id);
-        const tm = e.read(Tilemap);
-        const tr = e.read(Transform2D);
-        const key = JSON.stringify([tm.version, tm.width, tm.height, tm.tileWidth, tm.tileHeight, tr.x, tr.y, tm.layers.map((l) => l.collides)]);
-        if (maps.get(e.id)?.key === key) continue;
-        removeMap(e.id);
-        const body = rapier.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(tr.x / ppm, tr.y / ppm));
-        // Corpos colidem com o contorno (sem emendas entre tiles: nada de enroscar em parede ou borda).
-        const outline = solidOutline(tm);
-        if (outline.segments.length) {
-          const verts = new Float32Array(outline.vertices.flatMap((p) => [(p.x * tm.tileWidth) / ppm, (p.y * tm.tileHeight) / ppm]));
-          const desc = RAPIER.ColliderDesc.polyline(verts, new Uint32Array(outline.segments.flat()), RAPIER.PolylineFlags.ORIENTED)
-            .setFriction(0.5).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
-            .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(GROUPS.tileEdge);
-          owner.set(rapier.createCollider(desc, body).handle, e.id);
-        }
-        // Triggers (balas, sensores) enxergam o preenchimento em caixas: segmento não tem espessura e bala rápida passaria entre ticks.
-        for (const run of solidRuns(tm)) {
-          const w = (run.length * tm.tileWidth) / 2;
-          const h = tm.tileHeight / 2;
-          const desc = RAPIER.ColliderDesc.cuboid(w / ppm, h / ppm)
-            .setTranslation((run.cx * tm.tileWidth + w) / ppm, (run.cy * tm.tileHeight + h) / ppm)
-            .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(GROUPS.tileFill);
-          owner.set(rapier.createCollider(desc, body).handle, e.id);
-        }
-        maps.set(e.id, { body, key });
+        syncMap(e.id, e.read(Tilemap), e.read(Transform2D));
       }
-      for (const id of [...maps.keys()]) if (!mapsAlive.has(id)) removeMap(id);
+      for (const id of [...maps.keys()]) if (!mapsAlive.has(id)) removeMap(id, true);
 
       // 2. Passo.
       rapier.step(events);
@@ -170,8 +225,22 @@ export async function createPhysics2D(opts: Physics2DOptions = {}): Promise<Phys
         let ca = rapier.getCollider(h1);
         let cb = rapier.getCollider(h2);
         if ((order.get(a) ?? 0) > (order.get(b) ?? 0)) [a, b, ca, cb] = [b, a, cb, ca];
-        contacts.push({ started, a, b, sensor: ca.isSensor() || cb.isSensor(), ca, cb });
+        const sensor = ca.isSensor() || cb.isSensor();
+        if (!maps.has(a) && !maps.has(b)) { contacts.push({ started, a, b, sensor, ca, cb }); return; }
+        const k = `${a}\u0000${b}`;
+        let p = tilePairs.get(k);
+        if (!p) tilePairs.set(k, (p = { a, b, sensor, handles: new Set(), before: null }));
+        p.before ??= p.handles.size;
+        const tile = maps.has(a) ? ca : cb;
+        if (started) { p.handles.add(tile.handle); p.ca = ca; p.cb = cb; } else p.handles.delete(tile.handle);
       });
+      for (const [k, p] of tilePairs) {
+        if (p.before === null) continue;
+        if (p.before === 0 && p.handles.size > 0) contacts.push({ started: true, a: p.a, b: p.b, sensor: p.sensor, ca: p.ca!, cb: p.cb! });
+        if (p.before > 0 && p.handles.size === 0) contacts.push({ started: false, a: p.a, b: p.b, sensor: p.sensor, ca: p.ca!, cb: p.cb! });
+        p.before = null;
+        if (p.handles.size === 0) tilePairs.delete(k);
+      }
       contacts.sort((x, y) => (order.get(x.a)! - order.get(y.a)!) || (order.get(x.b)! - order.get(y.b)!) || Number(y.started) - Number(x.started));
       for (const c of contacts) {
         if (c.sensor) emit(c.started ? TriggerEnter : TriggerExit, { a: c.a, b: c.b });
