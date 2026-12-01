@@ -39,3 +39,20 @@ test('with internet-like jitter the client rarely changes how far ahead it runs 
   assert.ok(client.stats.adjustments <= 6, `adjustments in 20 s: ${client.stats.adjustments}`);
   assert.ok(client.stats.lateInputs <= 30, `late inputs: ${client.stats.lateInputs}`);
 });
+
+test('after the tab sleeps (client stops ticking for 3 s) the client catches up once, without overshooting, and stays in range', async () => {
+  const clock = createClock();
+  const server = createNetServer(await newWorld());
+  const net = createLoopback(clock, { latencyMs: 40, jitterMs: 20, seed: 7 });
+  server.connect(net.server);
+  const client = createNetClient(await newWorld(), net.client, { now: () => clock.now });
+  const run = (ticks: number, clientTicks = true) => { for (let i = 0; i < ticks; i++) { clock.advance(1000 / 60); server.tick(); if (clientTicks) client.tick(); } };
+  run(120);
+  run(180, false); // aba em segundo plano: o servidor segue, o cliente para
+  run(60);
+  const after = client.stats.adjustments;
+  let worst = 0;
+  for (let i = 0; i < 300; i++) { run(1); if (i > 60) worst = Math.max(worst, client.stats.buffer); }
+  assert.ok(worst <= 6, `server input queue stays small after catching up (worst ${worst} ticks; the bug left it at ~110)`);
+  assert.ok(client.stats.adjustments - after <= 3, `few adjustments after recovering: ${client.stats.adjustments - after}`);
+});

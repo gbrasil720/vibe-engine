@@ -62,6 +62,8 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
   const gaps: Array<[number, number]> = []; // [quando, intervalo] no último segundo
   const buffers: number[] = []; // fila de input no servidor nos últimos snapshots
   let sinceAdjust = 0;
+  let waitFor = 0; // primeiro tick de input mandado depois do último ajuste
+  let debt = 0; // ticks a segurar (estava à frente demais)
   let token = opts.token ?? '';
   link.send({ t: 'hello', protocol: PROTOCOL, version: opts.version ?? '', ...(opts.token ? { token: opts.token } : {}) });
 
@@ -176,21 +178,33 @@ export function createNetClient(world: World, link: Link, opts: NetClientOptions
       }
       let steps = 1;
       sinceAdjust++;
+      if (debt > 0) { debt--; steps = 0; } // à frente demais: segura a simulação até a fila do servidor voltar ao alvo
       if (latest) {
         stats.buffer = latest.buffer;
+        const before = world.frame;
         reconcile(latest);
+        // Cliente parado (aba dormindo) fica atrás do snapshot: a reconciliação já o põe no tick do servidor.
+        const skipped = Math.max(0, world.frame - before);
         // Adiantamento pela fila de input no servidor, olhando ~1 s de snapshots: o jitter da internet faz a fila
         // oscilar, e ajustar a cada snapshot (0 ou 2 ticks num frame) aparecia como tranco ~3×/s. Só muda quando
         // a rede mudou: muito atrás (entrada, pico) corrige de uma vez; atrasando de verdade → +1; sobrando → −1.
-        buffers.push(latest.buffer);
-        if (buffers.length > 20) buffers.shift();
-        const min = Math.min(...buffers);
-        const mean = buffers.reduce((a, b) => a + b, 0) / buffers.length;
-        let adjust = 0;
-        if (latest.buffer < -1 && sinceAdjust >= 10) adjust = target - latest.buffer;
-        else if ((min < 0 && sinceAdjust >= 30) || (mean < target - 1 && sinceAdjust >= 60)) adjust = 1;
-        else if (buffers.length >= 20 && min > target + 1 && sinceAdjust >= 60) adjust = -1;
-        if (adjust) { steps += adjust; sinceAdjust = 0; buffers.length = 0; stats.adjustments++; }
+        // Só vale a leitura de um snapshot em que o servidor já viu input mandado depois do último ajuste
+        // (último input recebido = tick + buffer). Os que estavam no caminho ainda dizem "atrasado": contar
+        // com eles fazia o salto se repetir e passar muito do ponto (fila de 110 ticks = 2 s à frente).
+        if (latest.tick + latest.buffer >= waitFor && debt === 0) {
+          buffers.push(latest.buffer);
+          if (buffers.length > 20) buffers.shift();
+          const min = Math.min(...buffers);
+          const mean = buffers.reduce((a, b) => a + b, 0) / buffers.length;
+          let adjust = 0;
+          if (latest.buffer < -1) adjust = target - latest.buffer;
+          else if (latest.buffer > target + 8) adjust = target - latest.buffer;
+          else if ((min < 0 && sinceAdjust >= 30) || (mean < target - 1 && sinceAdjust >= 60)) adjust = 1;
+          else if (buffers.length >= 20 && min > target + 1 && sinceAdjust >= 60) adjust = -1;
+          if (adjust > 0) steps += Math.max(0, adjust - skipped); // o que a reconciliação já avançou não conta de novo
+          else if (adjust < 0) { debt = -adjust - steps; steps = 0; }
+          if (adjust) { sinceAdjust = 0; buffers.length = 0; stats.adjustments++; waitFor = world.frame; }
+        }
         stats.lead = world.frame - latest.tick;
         latest = null;
       }

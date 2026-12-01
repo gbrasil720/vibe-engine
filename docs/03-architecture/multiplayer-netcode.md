@@ -145,6 +145,11 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
   - input chegando tarde de verdade (mínimo < 0) avança 1, no máximo a cada 0,5 s;
   - sobrando (mínimo acima de `targetBuffer + 1` por 1 s) volta 1.
   - Medido: 2 de 600 frames. `stats.adjustments` conta os ajustes.
+  - **Correção depois do primeiro playtest (aba dormindo):** o painel F3 mostrou um cliente 120 ticks à frente com fila de 113. Havia duas causas.
+    - A reconciliação de um cliente parado já o põe no tick do servidor, e o salto somava o atraso de novo.
+    - Os snapshots que já estavam no caminho ainda diziam "atrasado", e o salto se repetia.
+    - Agora o salto desconta o que a reconciliação já avançou e só lê snapshots em que o servidor já recebeu input mandado depois do último ajuste (último input = `tick + buffer`). Fila acima de `targetBuffer + 8` segura a simulação de uma vez até voltar ao alvo.
+    - Teste: com a aba parada 3 s, o cliente volta em ~20 ticks e a fila fica ≤ 6.
 - **Correção mais suave:** ×0,88 por tick (some em ~0,3 s) em vez de ×0,82. O pior passo por frame do inimigo virando caiu um pouco (p95 5,1 → 4,8 px a 2,2 px/tick de velocidade). O resto vem da extrapolação: quem vira de direção é corrigido ~170 ms depois. Interpolar os outros jogadores no passado é a alternativa (com rewind para projéteis) e fica para quando precisar.
 - **Ping no protocolo:** `ping { id }` → `pong { id, late }`, ~1 por segundo. `late` = inputs desse jogador que chegaram depois do tick deles. Numa conexão confiável (WebSocket), é o que mais se parece com perda.
 - **`client.stats`:** `rtt`, `jitter`, `gapMs` (maior intervalo entre snapshots no último segundo), `stalls` (intervalos > 150 ms), `lateInputs`, `adjustments`. `NetClientOptions.now` troca o relógio (testes).
