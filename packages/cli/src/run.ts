@@ -6,11 +6,13 @@ import { readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { LOCAL_PLAYER, type InputChange, type World } from '@vibe-engine/core';
-import { CliError, defineCommand } from './registry.ts';
+import { CliError, defineCommand, type FlagValues } from './registry.ts';
 import { PROJECT_ERRORS, createWorld, loadProject } from './project.ts';
 import { withSource } from './source.ts';
 import { fileSaveStore } from './save-store.ts';
 import { createRecorder, writeRun } from './artifacts.ts';
+import { LIMIT_ERRORS, limitFlags, resolveLimits, startBudget, type Budget } from './limits.ts';
+import type { Project } from './project.ts';
 
 export interface RunOutput {
   runId: string;
@@ -40,6 +42,7 @@ export const run = defineCommand<RunOutput>({
     components: { type: 'string', doc: 'comma-separated component ids to include in the output (default: all)' },
     'save-dir': { type: 'string', writes: true, doc: 'read and write saves as files in this folder (default: in memory, nothing persists)' },
     artifacts: { type: 'boolean', default: true, doc: 'write .vibe/runs/<runId>/ (run.json, events, logs, inputs, trace for vibe replay); --no-artifacts skips it' },
+    ...limitFlags('run'),
   },
   output: {
     runId: 'id of this run',
@@ -58,6 +61,7 @@ export const run = defineCommand<RunOutput>({
     'scene-not-found': 'the scene id is not registered (or --scene is missing with several scenes)',
     'inputs-invalid': 'the inputs file is missing, is not JSON or has an invalid change',
     'world-error': 'a system, listener or scene setup threw; source points at the game file',
+    ...LIMIT_ERRORS,
   },
 
   async run({ flags, io }) {
@@ -67,55 +71,12 @@ export const run = defineCommand<RunOutput>({
     if (!Number.isInteger(seed)) throw new CliError('usage', `--seed must be an integer, got ${seed}`, { expected: 'integer' });
 
     const project = await loadProject(io.cwd);
-    const world = await createWorld(project, seed, flags['save-dir'] ? { saves: fileSaveStore(resolve(io.cwd, flags['save-dir'] as string)) } : {});
-    const scene = pickScene(world, (flags.scene as string | undefined) ?? project.config.startScene);
-    const changes = flags.inputs ? readInputs(resolve(io.cwd, flags.inputs as string), io.cwd) : [];
-
-    const fail = (err: unknown): never => {
-      const e = err as Error;
-      throw new CliError('world-error', e.message, { detail: { frame: world.frame }, ...withSource(e, io.cwd), hint: 'fix the file in source and run again; the state up to the failing tick is in `frame`' });
-    };
-    await world.start(scene).catch(fail);
+    const budget = startBudget(resolveLimits('run', flags, project.config, io.agent), io.cwd, 'run');
     try {
-      world.input.schedule(changes);
-    } catch (err) {
-      throw new CliError('inputs-invalid', (err as Error).message, { expected: 'actions declared in defineInput', hint: `known actions: ${Object.keys(world.inputMap?.actions ?? {}).join(', ') || 'none (no input map)'}` });
-    }
-
-    const runId = `r_${randomUUID().slice(0, 8)}`;
-    const rec = flags.artifacts ? createRecorder(world) : null;
-    const save = (status: 'passed' | 'error', error?: { message: string; frame: number; source?: string }) =>
-      rec ? writeRun(io.cwd, { runId, kind: 'run', project: project.config.name ?? '', scene, seed, frames: world.frame, hash: world.hash(), status, ...(error && { error }), ...(flags['save-dir'] ? { saveDir: String(flags['save-dir']) } : {}) }, { recorder: rec, world, inputs: changes }) : null;
-    const events: Record<string, number> = {};
-    const tickMs: number[] = [];
-    try {
-      for (let i = 0; i < frames; i++) {
-        const from = world.frame;
-        const t0 = performance.now();
-        try {
-          world.step(1);
-        } catch (err) {
-          rec?.stop();
-          const e = err as Error;
-          save('error', { message: e.message, frame: world.frame, ...withSource(e, io.cwd) });
-          fail(err);
-        }
-        tickMs.push(performance.now() - t0);
-        for (const e of world.observe({ entityIds: [], sinceFrame: from }).events) events[e.name] = (events[e.name] ?? 0) + 1;
-        rec?.afterStep();
-      }
+      return await simulate(project, budget, frames, seed, flags, io);
     } finally {
-      rec?.stop();
+      budget.stop();
     }
-    const artifacts = save('passed');
-
-    const obs = world.observe(flags.entities ? { entityIds: list(flags.entities) } : {});
-    const only = flags.components ? new Set(list(flags.components)) : null;
-    const entities = only
-      ? Object.fromEntries(Object.entries(obs.entities).map(([id, comps]) => [id, Object.fromEntries(Object.entries(comps).filter(([c]) => only.has(c)))]))
-      : obs.entities;
-
-    return { runId, scene, seed, frames, simTimeMs: obs.simTimeMs, hash: world.hash(), events, entities, metrics: { tickMs: percentiles(tickMs) }, artifacts };
   },
 
   human(out) {
@@ -129,6 +90,66 @@ export const run = defineCommand<RunOutput>({
     ].join('\n');
   },
 });
+
+async function simulate(project: Project, budget: Budget, frames: number, seed: number, flags: FlagValues, io: { cwd: string }): Promise<RunOutput> {
+  const world = await createWorld(project, seed, flags['save-dir'] ? { saves: fileSaveStore(resolve(io.cwd, flags['save-dir'] as string)) } : {});
+  const scene = pickScene(world, (flags.scene as string | undefined) ?? project.config.startScene);
+  const changes = flags.inputs ? readInputs(resolve(io.cwd, flags.inputs as string), io.cwd) : [];
+
+  const fail = (err: unknown): never => {
+    const e = err as Error;
+    throw new CliError('world-error', e.message, { detail: { frame: world.frame }, ...withSource(e, io.cwd), hint: 'fix the file in source and run again; the state up to the failing tick is in `frame`' });
+  };
+  await world.start(scene).catch(fail);
+  try {
+    world.input.schedule(changes);
+  } catch (err) {
+    throw new CliError('inputs-invalid', (err as Error).message, { expected: 'actions declared in defineInput', hint: `known actions: ${Object.keys(world.inputMap?.actions ?? {}).join(', ') || 'none (no input map)'}` });
+  }
+
+  const runId = `r_${randomUUID().slice(0, 8)}`;
+  const rec = flags.artifacts ? createRecorder(world) : null;
+  const save = (status: 'passed' | 'error', error?: { message: string; frame: number; source?: string }) =>
+    rec ? writeRun(io.cwd, { runId, kind: 'run', project: project.config.name ?? '', scene, seed, frames: world.frame, hash: world.hash(), status, ...(error && { error }), ...(flags['save-dir'] ? { saveDir: String(flags['save-dir']) } : {}) }, { recorder: rec, world, inputs: changes }) : null;
+  const events: Record<string, number> = {};
+  const tickMs: number[] = [];
+  try {
+    for (let i = 0; i < frames; i++) {
+      const from = world.frame;
+      const t0 = performance.now();
+      try {
+        world.step(1);
+      } catch (err) {
+        rec?.stop();
+        const e = err as Error;
+        save('error', { message: e.message, frame: world.frame, ...withSource(e, io.cwd) });
+        fail(err);
+      }
+      tickMs.push(performance.now() - t0);
+      for (const e of world.observe({ entityIds: [], sinceFrame: from }).events) events[e.name] = (events[e.name] ?? 0) + 1;
+      rec?.afterStep();
+      try {
+        budget.check(world.frame);
+      } catch (err) {
+        rec?.stop();
+        const e = err as CliError;
+        const artifacts = save('error', { message: e.message, frame: world.frame });
+        throw new CliError(e.code, e.message, { ...e.fields, detail: { ...(e.fields.detail as object), runId, artifacts } });
+      }
+    }
+  } finally {
+    rec?.stop();
+  }
+  const artifacts = save('passed');
+
+  const obs = world.observe(flags.entities ? { entityIds: list(flags.entities) } : {});
+  const only = flags.components ? new Set(list(flags.components)) : null;
+  const entities = only
+    ? Object.fromEntries(Object.entries(obs.entities).map(([id, comps]) => [id, Object.fromEntries(Object.entries(comps).filter(([c]) => only.has(c)))]))
+    : obs.entities;
+
+  return { runId, scene, seed, frames, simTimeMs: obs.simTimeMs, hash: world.hash(), events, entities, metrics: { tickMs: percentiles(tickMs) }, artifacts };
+}
 
 export function pickScene(world: World, scene: string | undefined): string {
   const ids = world.sceneIds;
