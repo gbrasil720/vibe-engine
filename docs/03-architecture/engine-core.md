@@ -298,7 +298,7 @@ interface Observation {
 - Float é permitido: a reprodutibilidade é medida, não presumida (ADR-0006, #7).
 - Testes podem alterar estado diretamente pelo harness (`game.entity(id).patch(...)`); a alteração vai para o trace como `test.patch`.
 
-## 16. Implementado até agora (2026-11-30)
+## 16. Implementado até agora (2026-12-01)
 
 `@vibe-engine/core` (`packages/core/src/`), coberto por testes em `packages/core/test/`:
 
@@ -453,6 +453,13 @@ interface Observation {
   - `vibe test [filtro] [--name <regex>] [--json]` roda `tests/**/*.test.ts` (filtro = trecho do caminho), com um `run()` do `node:test` por arquivo (para saber o arquivo de cada teste) e no máximo `os.availableParallelism()` ao mesmo tempo. A saída traz `runId`, `files`, `passed`, `failed`, `skipped`, `durationMs` e cada teste com arquivo, nome, status, ms e erro. Falha sai com `tests-failed` e o relatório no `detail`; nenhum arquivo, com `no-tests`;
   - template: `templates/platformer-2d/tests/jump.test.ts` (altura v²/2g, pouso, pulo curto);
   - diferenças do rascunho (`runtime-control-protocol.md`): o import é `@vibe-engine/cli/test`, não `@vibe-engine/engine/test`; asserts com `node:assert`, sem `expect` próprio; os métodos são síncronos, exceto `start` (`await` continua funcionando); não há `game.track`, `overrides` no `start` nem `expectEntity`. Ainda não: `--render`, `--net`, `--perf`, `netTest`, `perfTest`, `run.json` (#39) e trace/replay (#37). `node:test` não roda `run()` aninhado dentro de um arquivo de teste, então quem testa o `vibe test` o chama em subprocesso.
+- **Contexto de agente nos projetos (#67, parte):**
+  - o bloco da engine (`templates/agents/AGENTS.engine.md`) ficou mais curto: modelo ECS, sufixos, stages, `ctx`, regras duras, fluxo TDD e tabela da CLI; os detalhes de UI, shaders, áudio, consultas de física e multiplayer foram para os docs do pacote;
+  - `vibe create` carimba a versão da CLI instalada no marcador (`<!-- vibe-engine:begin v0.1.4 (...) -->`); nos templates do repositório o bloco fica sem versão. `replaceBlock`/`engineBlock` em `packages/cli/src/create.ts`, usados também por `scripts/sync-agent-files.ts`;
+  - `vibe agents update` reescreve só o trecho entre `vibe-engine:begin` e `vibe-engine:end` com o bloco da versão instalada (`changed: false` se já estava em dia); `vibe agents check` falha com `agents-stale` (hint `vibe agents update`). Sem arquivo: `agents-missing`; sem marcadores: `agents-markers-missing`;
+  - docs da engine em inglês em `packages/cli/docs/` (`index.md` + `ecs`, `scenes`, `input`, `physics`, `graphics`, `shaders`, `audio`, `ui`, `saves`, `assets`, `multiplayer`, `testing`, `project`), publicados no `@vibe-engine/cli` (`files`). O build copia `templates/agents/` para dentro do pacote;
+  - `vibe docs show [topic]` (sem tópico, o índice; `doc-not-found` com a lista) e `vibe docs search "<termos>" [--limit 30]` (linhas que contêm todas as palavras, sem diferenciar maiúsculas), no lugar das tools `docs_search`/`docs_read` (ADR-0009);
+  - diferenças da issue: os docs saem no `@vibe-engine/cli`, não num `@vibe-engine/engine` (que não existe), e são escritos à mão a partir das RFCs e do código, não gerados. `.mcp.json`/`.cursor/mcp.json` não são gerados até existir `vibe mcp` (#41); o espelho MCP de `vibe docs` vem com ele. O teste de aceitação com um agente real (Health + DamageSystem) não foi feito.
 
 **Ainda difere desta RFC (próximas issues):**
 - `ctx` ainda não tem `local`, `metrics` nem `app`.

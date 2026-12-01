@@ -198,7 +198,7 @@ Every generated project comes with an `AGENTS.md` that teaches agents the whole 
 - file suffixes, stages and the tick;
 - the determinism rules and the TDD loop.
 
-The full engine docs ship inside the installed package (`node_modules/@vibe-engine/engine/docs/`), so agents read the API for the exact version they're using, not from memory. `CLAUDE.md` imports `AGENTS.md`; Codex and Cursor read it directly. See [`templates/agents/AGENTS.engine.md`](templates/agents/AGENTS.engine.md).
+The engine docs ship inside the installed CLI package (`node_modules/@vibe-engine/cli/docs/`, also `vibe docs show|search`), so agents read the API for the exact version they're using, not from memory. The engine block in `AGENTS.md` carries that version and `vibe agents update` refreshes it after an upgrade. `CLAUDE.md` imports `AGENTS.md`; Codex and Cursor read it directly. See [`templates/agents/AGENTS.engine.md`](templates/agents/AGENTS.engine.md).
 
 ### Generate assets with AI (planned)
 
