@@ -20,3 +20,5 @@ jobs:
       # Spikes #5/#6/#7: mesma simulação, mesmo hash que o medido em macOS ARM (Node 24 e Chrome).
       - run: EXPECT_HASH=ba411ebd node spikes/2d/src/headless.ts 600 2
       - run: EXPECT_HASH=745ddbc5 node spikes/3d/src/headless.ts 600 2
+      # #7: mesma seed/input N vezes no Node e no Chromium (spikes + cenas de template), hashes iguais.
+      - run: node scripts/determinism.ts --runs 3
