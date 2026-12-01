@@ -58,6 +58,8 @@ export interface Renderer3D {
   beforeTick(world: World): void;
   /** Ponto do mundo sob o mouse, no plano horizontal y = `planeY` (mira em shooters). */
   screenToWorld(clientX: number, clientY: number, planeY?: number): { x: number; y: number; z: number } | null;
+  /** Ouvinte do áudio posicional: posição e direção da câmera do último frame (null sem Camera3D). Coordenadas do mundo. */
+  listener(): { kind: '3d'; position: { x: number; y: number; z: number }; forward: { x: number; y: number; z: number } } | null;
   readonly canvas: HTMLCanvasElement;
   destroy(): void;
 }
@@ -192,12 +194,14 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
   };
   let camPrev: Cam3 | null = null;
   let camCurr: Cam3 | null = null;
+  let listen: ReturnType<Renderer3D['listener']> = null;
   let camFrame = 0;
 
   const shadowCasters = () => [...views.values()].flatMap((v) => v.meshes);
 
   return {
     canvas,
+    listener: () => listen,
     beforeTick(world) { prevPos = snapshot(world); prevOff = new Map([...world.visualOffsets].map(([id, o]) => [id, { ...o }])); },
     screenToWorld(clientX, clientY, planeY = 0) {
       const rect = canvas.getBoundingClientRect();
@@ -365,8 +369,11 @@ export async function createRenderer3D(opts: Renderer3DOptions): Promise<Rendere
         const look = followed ? at(world, followed.id, followed.read(Transform3D), alpha).p : new Vector3(targetNow.x, targetNow.y, targetNow.z);
         camera.position.set(pos.x, pos.y, pos.z);
         camera.fov = (c.fov * Math.PI) / 180;
-        camera.setTarget(new Vector3(look.x + c.lookOffset.x, look.y + c.lookOffset.y, look.z + c.lookOffset.z));
-      }
+        const target = new Vector3(look.x + c.lookOffset.x, look.y + c.lookOffset.y, look.z + c.lookOffset.z);
+        camera.setTarget(target);
+        const f = target.subtract(camera.position).normalize();
+        listen = { kind: '3d', position: pos, forward: { x: f.x, y: f.y, z: f.z } };
+      } else listen = null;
       // Uniforms dos shaders de superfície: tempo de simulação, luz (primeira direcional + ambientes) e câmera.
       simTime = world.frame * world.dt;
       if (meshFx.size) {

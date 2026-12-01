@@ -9,6 +9,9 @@ import { Camera2D, ParticleEmitter2D, RigidBody2D, Sprite, SpriteShader, Tilemap
 import { cameraStart, cameraStep, type CamState } from './camera.ts';
 import { FILTER_VERTEX, filterPrelude } from './shader.ts';
 
+/** Lado do chunk do tilemap no render, em tiles. */
+const TILE_CHUNK = 32;
+
 export interface Renderer2DOptions {
   /** Onde o canvas entra. */
   parent: HTMLElement;
@@ -32,6 +35,8 @@ export interface Renderer2D {
   beforeTick(world: World): void;
   /** Coordenadas da janela → mundo, pela câmera do último frame. */
   screenToWorld(clientX: number, clientY: number): { x: number; y: number };
+  /** Ouvinte do áudio posicional: centro da vista do último frame (sem tremor) e meia largura visível. */
+  listener(): { kind: '2d'; x: number; y: number; halfWidth: number };
   readonly canvas: HTMLCanvasElement;
   destroy(): void;
 }
@@ -113,11 +118,13 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
   scene.sortableChildren = true;
   app.stage.addChild(scene);
   const views = new Map<string, { view: Graphics | PixiSprite; key: string }>();
-  const maps = new Map<string, { view: Container; key: string }>();
+  /** Por tilemap: um container por camada, com um filho por chunk de TILE_CHUNK×TILE_CHUNK tiles; mudar tiles redesenha só os chunks tocados. */
+  const maps = new Map<string, { view: Container; key: string; version: number; tiles: number[][]; chunks: Container[][] }>();
   /** Animação atual de cada entidade e o tick em que começou (visual; o estado só guarda o nome). */
   const anims = new Map<string, { name: string; start: number }>();
   let camPrev: CamState | null = null;
   let camCurr: CamState | null = null;
+  let listen = { kind: '2d' as const, x: opts.width / 2, y: opts.height / 2, halfWidth: opts.width / 2 };
   let camFrame = 0;
   /** Posições no tick anterior e no atual, para interpolar (render a mais de 60 Hz fica liso). */
   let prevPos = new Map<string, { x: number; y: number; r: number }>();
@@ -172,6 +179,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       const sy = ((clientY - rect.top) * opts.height) / rect.height;
       return { x: (sx - scene.position.x) / scene.scale.x, y: (sy - scene.position.y) / scene.scale.y };
     },
+    listener: () => listen,
     beforeTick(world) {
       prevPos = positions(world);
       prevOff = new Map([...world.visualOffsets].map(([id, o]) => [id, { ...o }]));
@@ -277,32 +285,58 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
         spriteFx.delete(id);
       }
 
-      // Tilemaps: um container por mapa, redesenhado quando `version` muda.
+      // Tilemaps: recriados quando tamanho, tileset ou camadas mudam; com só `version` mudando, redesenha os chunks com tiles diferentes.
       const seenMaps = new Set<string>();
       for (const e of world.query(Transform2D, Tilemap)) {
         seenMaps.add(e.id);
         const tm = e.read(Tilemap);
         const tr = e.read(Transform2D);
-        const key = `${tm.version}:${tm.tileset}:${tm.width}x${tm.height}`;
+        const key = JSON.stringify([tm.tileset, tm.width, tm.height, tm.tileWidth, tm.tileHeight, tm.layers.map((l) => [l.name, l.z])]);
+        const cols = Math.ceil(tm.width / TILE_CHUNK);
+        const drawChunk = (box: Container, tiles: number[], ci: number) => {
+          const x0 = (ci % cols) * TILE_CHUNK, y0 = Math.floor(ci / cols) * TILE_CHUNK;
+          for (let y = y0; y < Math.min(tm.height, y0 + TILE_CHUNK); y++) {
+            for (let x = x0; x < Math.min(tm.width, x0 + TILE_CHUNK); x++) {
+              const frame = tiles[y * tm.width + x] ?? -1;
+              if (frame < 0) continue;
+              const tile = new PixiSprite(frameTexture(tm.tileset, frame, `tilemap '${e.id}'`));
+              tile.position.set(x * tm.tileWidth, y * tm.tileHeight);
+              box.addChild(tile);
+            }
+          }
+        };
         let entry = maps.get(e.id);
         if (!entry || entry.key !== key) {
           entry?.view.destroy({ children: true });
           const view = new Container();
           view.sortableChildren = true;
-          for (const layer of tm.layers) {
+          const chunks = tm.layers.map((layer) => {
             const box = new Container();
             box.zIndex = layer.z;
-            layer.tiles.forEach((frame, i) => {
-              if (frame < 0) return;
-              const tile = new PixiSprite(frameTexture(tm.tileset, frame, `tilemap '${e.id}'`));
-              tile.position.set((i % tm.width) * tm.tileWidth, Math.floor(i / tm.width) * tm.tileHeight);
-              box.addChild(tile);
-            });
             view.addChild(box);
-          }
+            return Array.from({ length: cols * Math.ceil(tm.height / TILE_CHUNK) }, (_, ci) => {
+              const chunk = new Container();
+              drawChunk(chunk, layer.tiles, ci);
+              box.addChild(chunk);
+              return chunk;
+            });
+          });
           scene.addChild(view);
-          entry = { view, key };
+          entry = { view, key, version: tm.version, tiles: tm.layers.map((l) => l.tiles.slice()), chunks };
           maps.set(e.id, entry);
+        } else if (entry.version !== tm.version) {
+          entry.version = tm.version;
+          tm.layers.forEach((layer, li) => {
+            const old = entry!.tiles[li]!;
+            const dirty = new Set<number>();
+            for (let i = 0; i < layer.tiles.length; i++) if (layer.tiles[i] !== old[i]) dirty.add(Math.floor(Math.floor(i / tm.width) / TILE_CHUNK) * cols + Math.floor((i % tm.width) / TILE_CHUNK));
+            for (const ci of dirty) {
+              const chunk = entry!.chunks[li]![ci]!;
+              for (const child of chunk.removeChildren()) child.destroy();
+              drawChunk(chunk, layer.tiles, ci);
+            }
+            entry!.tiles[li] = layer.tiles.slice();
+          });
         }
         entry.view.position.set(tr.x, tr.y);
         entry.view.visible = e.visible;
@@ -329,7 +363,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       posts.forEach((p, i) => { postFx[i]!.uniforms = p.pe.uniforms; });
 
       const cam = world.query(Camera2D)[0];
-      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camCurr = camPrev = null; updateFx(world); return; }
+      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camCurr = camPrev = null; listen = { kind: '2d', x: opts.width / 2, y: opts.height / 2, halfWidth: opts.width / 2 }; updateFx(world); return; }
       const c = cam.read(Camera2D);
       const followed = c.follow && world.exists(c.follow) && world.entity(c.follow).has(Transform2D) ? world.entity(c.follow) : null;
       const fixed = cam.has(Transform2D) ? cam.read(Transform2D) : { x: opts.width / 2, y: opts.height / 2 };
@@ -348,6 +382,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       }
       camFrame = world.frame;
       const camera = { x: camPrev!.x + (camCurr.x - camPrev!.x) * alpha, y: camPrev!.y + (camCurr.y - camPrev!.y) * alpha };
+      listen = { kind: '2d', x: camera.x, y: camera.y, halfWidth: opts.width / 2 / c.zoom };
       // Shake: soma dos tremores ativos, decaindo até o fim de cada um.
       let shake = 0;
       for (let i = shakes.length - 1; i >= 0; i--) {

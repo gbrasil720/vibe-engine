@@ -27,5 +27,5 @@ export function tilemapFromTiled(json: unknown, opts: { tileset: string; collide
     return { name: l.name, tiles: l.data.map((gid) => (gid === 0 ? -1 : (gid & GID_MASK) - firstgid)), collides: opts.collides?.includes(l.name) ?? false, z };
   });
   for (const name of opts.collides ?? []) if (!layers.some((l) => l.name === name)) throw new Error(`tilemapFromTiled: no tile layer named '${name}' (layers: ${layers.map((l) => l.name).join(', ')})`);
-  return { tileset: opts.tileset, tileWidth: map.tilewidth, tileHeight: map.tileheight, width: map.width, height: map.height, layers, version: 0 };
+  return { tileset: opts.tileset, tileWidth: map.tilewidth, tileHeight: map.tileheight, width: map.width, height: map.height, layers, version: 0, indestructible: [] };
 }

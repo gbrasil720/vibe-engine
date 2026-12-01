@@ -29,7 +29,8 @@ export function tilemapFromGrid(map: GridMap, opts: {
   tileHeight?: number;
   /** Camada do mapa (3D usa várias; o Tilemap é 2D). */
   z?: number;
-  layers: Record<string, { match: Match; tiles: TileChooser; collides?: boolean; z?: number }>;
+  /** `indestructible`: `destroyTiles` não remove os tiles desta camada (rocha, borda do mapa). */
+  layers: Record<string, { match: Match; tiles: TileChooser; collides?: boolean; z?: number; indestructible?: boolean }>;
 }): typeof Tilemap.Type {
   const z = opts.z ?? 0;
   const layers = Object.entries(opts.layers).map(([name, spec], order) => {
@@ -44,7 +45,7 @@ export function tilemapFromGrid(map: GridMap, opts: {
     }
     return { name, tiles, collides: spec.collides ?? false, z: spec.z ?? order };
   });
-  return { tileset: opts.tileset, tileWidth: opts.tileWidth, tileHeight: opts.tileHeight ?? opts.tileWidth, width: map.width, height: map.height, layers, version: 0 };
+  return { tileset: opts.tileset, tileWidth: opts.tileWidth, tileHeight: opts.tileHeight ?? opts.tileWidth, width: map.width, height: map.height, layers, version: 0, indestructible: Object.entries(opts.layers).filter(([, l]) => l.indestructible).map(([name]) => name) };
 }
 
 /** Centro da célula em px. */

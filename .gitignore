@@ -7,3 +7,4 @@ dist/
 .cache/
 artifacts/
 runs/
+.claude/worktrees/

@@ -17,8 +17,11 @@ export interface VibeConfig {
   render?: { width?: number; height?: number; background?: string; scale?: 'integer' | 'fit' };
   /** Física do adapter da dimensão. `false` desliga. Padrão: ligada, com os padrões do adapter. */
   physics?: false | { gravity?: [number, number] | [number, number, number]; pixelsPerMeter?: number };
-  /** Volume inicial por bus (0..1), no browser. */
-  audio?: { volumes?: Partial<Record<'master' | 'music' | 'sfx' | 'ui', number>> };
+  /**
+   * Volume inicial por bus (0..1), no browser. Som posicional (#119): até `refDistance` o volume é cheio,
+   * cai com `rolloff` e para de cair em `maxDistance` (px em 2D, metros em 3D; padrões 300/2000/1 e 5/60/1).
+   */
+  audio?: { volumes?: Partial<Record<'master' | 'music' | 'sfx' | 'ui', number>>; refDistance?: number; maxDistance?: number; rolloff?: number };
   /**
    * Multiplayer (RFC-004): com isto, `vibe dev` sobe o servidor do jogo junto e o
    * browser vira cliente (predição + reconciliação). `vibe serve` roda o servidor.
@@ -49,6 +52,15 @@ export function defineConfig(config: VibeConfig): VibeConfig {
     || (lag.maxTicks !== undefined && !(Number.isInteger(lag.maxTicks) && lag.maxTicks >= 0))
     || (lag.tolerance !== undefined && (typeof lag.tolerance !== 'object' || [lag.tolerance.px, lag.tolerance.m].some((v) => v !== undefined && !(typeof v === 'number' && v >= 0))))))
     fail(`net.lagCompensation: expected false or { maxTicks?: integer ≥ 0, tolerance?: { px?: number ≥ 0, m?: number ≥ 0 } }, got ${JSON.stringify(lag)}`);
+  const a = config.audio;
+  if (a !== undefined) {
+    const num = (v: unknown, ok: (n: number) => boolean) => v === undefined || (typeof v === 'number' && ok(v));
+    const valid = typeof a === 'object' && a !== null
+      && Object.keys(a).every((k) => ['volumes', 'refDistance', 'maxDistance', 'rolloff'].includes(k))
+      && (a.volumes === undefined || (typeof a.volumes === 'object' && Object.entries(a.volumes).every(([k, v]) => ['master', 'music', 'sfx', 'ui'].includes(k) && num(v, (n) => n >= 0 && n <= 1))))
+      && num(a.refDistance, (n) => n > 0) && num(a.maxDistance, (n) => n >= (a.refDistance ?? 0) && n > 0) && num(a.rolloff, (n) => n >= 0);
+    if (!valid) fail(`audio: expected { volumes?: { master|music|sfx|ui: 0..1 }, refDistance?: number > 0, maxDistance?: number ≥ refDistance, rolloff?: number ≥ 0 }, got ${JSON.stringify(a)}`);
+  }
   const ui = config.ui === undefined ? null : uiThemeProblem(config.ui);
   if (ui) fail(`ui: ${ui}`);
   return config;

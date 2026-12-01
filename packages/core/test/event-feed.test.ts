@@ -24,3 +24,16 @@ test('event feed: each event once; after a rewind, re-emitted events are not rep
   pull();
   assert.deepEqual(got, [0, 5, 10, 777], 'only the event that did not exist before');
 });
+
+test('event feed: a remote event matches the predicted one even if its sound position differs slightly', async () => {
+  const Shot = defineEvent<{ by: string; at: { x: number; y: number } }>('feed-test.shot');
+  const scene = defineScene({ systems: [defineSystem('feed-test.shooter', { update({ emit, time }) { if (time.tick === 2) emit(Shot, { by: 'a', at: { x: 10, y: 5 } }); } })], setup() {} });
+  const w = new World({ scenes: { s: scene } });
+  await w.start('s');
+  const feed = createEventFeed();
+  w.step(4);
+  assert.equal(feed(w).length, 1);
+  w.addRemoteEvents([{ frame: 2, name: 'feed-test.shot', payload: { by: 'a', at: { x: 10.02, y: 5 } } }]);
+  w.step(1);
+  assert.equal(feed(w).length, 0, 'the server copy is not played again');
+});

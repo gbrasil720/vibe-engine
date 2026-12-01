@@ -1,5 +1,5 @@
-export { Transform2D, RigidBody2D, Collider2D, Grounded, Sprite, SpriteShader, Camera2D, Tilemap, tileAt, solidRuns, solidOutline, CameraShake, TriggerEnter, TriggerExit, CollisionEnter, CollisionExit, pairWith } from './components.ts';
-export type { ContactPayload } from './components.ts';
+export { Transform2D, RigidBody2D, Collider2D, Grounded, Sprite, SpriteShader, Camera2D, Tilemap, tileAt, solidRuns, solidOutline, destroyTiles, TilesDestroyed, CameraShake, TriggerEnter, TriggerExit, CollisionEnter, CollisionExit, pairWith } from './components.ts';
+export type { ContactPayload, DestroyedTile } from './components.ts';
 export { createPhysics2D } from './physics.ts';
 export type { Physics2DOptions } from './physics.ts';
 export { tilemapFromTiled } from './tiled.ts';

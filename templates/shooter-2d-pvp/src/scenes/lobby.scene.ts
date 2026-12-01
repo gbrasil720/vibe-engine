@@ -6,6 +6,5 @@ import { lobbyPanel } from '../ui/lobby.ui.ts';
 export default defineScene({
   systems: [LobbyRefresh, LobbyActions],
   listeners: [LobbyRooms],
-  music: 'audio/music-theme',
   setup({ spawn }) { spawn('lobby', lobbyPanel()); },
 });

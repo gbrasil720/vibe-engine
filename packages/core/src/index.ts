@@ -29,8 +29,8 @@ export { assetIdOf, assetKindOf, assetMetas, assetUrls, sheetFrameCount, sheetFr
 export type { SpriteSheetMeta } from './assets.ts';
 export { assetRefs } from './schema.ts';
 export type { AssetKind } from './schema.ts';
-export { AudioPlayed, MusicChanged } from './audio.ts';
-export type { AudioBus, AudioControl } from './audio.ts';
+export { AudioPlayed, MusicChanged, AudioSource, entityPosition } from './audio.ts';
+export type { AudioBus, AudioControl, AudioPoint } from './audio.ts';
 export { UiAnchor, UiStack, UiText, UiStyle, UiButton, UiImage, UiFocus, UiFocused, UiClicked, bindText, uiVisible, uiScope } from './ui.ts';
 export type { UiCommand, UiDirection } from './ui.ts';
 export { UI_STATES, uiThemeProblem, uiThemeAssets } from './ui-theme.ts';
