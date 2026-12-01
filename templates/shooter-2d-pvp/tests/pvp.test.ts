@@ -135,11 +135,12 @@ test('lobby → room: the lobby scene creates a "fast" room; its rules reach the
   const run = async (n: number) => { for (let i = 0; i < n; i++) { clock.advance(1000 / 60); hub.tick(); rc.tick(); await new Promise((r) => setImmediate(r)); } };
   await run(400); // o lobby lista as salas a cada 2 s: várias atualizações seguidas
   assert.ok(cw.exists('lobby/rooms/arena-1'), 'the fixed room shows up as a button');
-  assert.match(cw.entity('lobby/rooms/arena-1').read(UiButton).label, /Arena 1 +· +0\/4 +· +10 abates/);
+  assert.match(cw.entity('lobby/rooms/arena-1').read(UiButton).label, /Arena 1 +· +0\/6 +· +10 abates/);
+  assert.ok(cw.exists('lobby/rooms/arena-2') && cw.exists('lobby/rooms/arena-3'), 'three arenas are always open');
   cw.ui.click('lobby/blitz');
   await run(30);
   assert.equal(rc.phase, 'room');
-  const sw = hub.world('arena-2')!;
+  const sw = hub.world('arena-4')!; // as três fixas são arena-1..3; a criada pelo lobby é a 4
   for (const w of [sw, cw]) {
     const a = w.entity('arena').read(Arena);
     assert.deepEqual([a.room, a.killLimit, a.respawnTicks, a.gravityScale], ['Rápida', 3, 60, 0.5]);

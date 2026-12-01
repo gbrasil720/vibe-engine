@@ -135,7 +135,7 @@ test('build (multiplayer): a one-file server that runs with no node_modules and 
     assert.match(ready, /vibe server listening/);
     const base = `http://127.0.0.1:${port}`;
     assert.match(await (await fetch(base)).text(), /<div id="game">/);
-    assert.deepEqual((await (await fetch(`${base}/health`)).json()).rooms.map((r: { id: string }) => r.id), ['arena-1']);
+    assert.deepEqual((await (await fetch(`${base}/health`)).json()).rooms.map((r: { id: string }) => r.id), ['arena-1', 'arena-2', 'arena-3']); // open: 3 no arena.room.ts do shooter
     assert.equal((await fetch(`${base}/..%2f..%2fetc/passwd`)).status === 200, false, 'no files outside client/');
     const link = await connectWebSocket(`ws://127.0.0.1:${port}/ws`);
     link.send({ t: 'rooms' });

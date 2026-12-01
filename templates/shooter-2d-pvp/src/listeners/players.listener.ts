@@ -13,7 +13,8 @@ export const Players = defineListener('arena.players', (on) => {
     const points = spawnPoints(map);
     const at = points[n % points.length]!;
     const color = COLORS[n % COLORS.length]!;
-    const name = (profile?.name as string | undefined) || color; // o servidor já validou e limpou (arena.room.ts)
+    // O servidor já validou e limpou o nome (arena.room.ts). Sem nome: a cor (com número quando a cor se repete, do 5º jogador em diante).
+    const name = (profile?.name as string | undefined) || (n < COLORS.length ? color : `${color} ${Math.floor(n / COLORS.length) + 1}`);
     world.spawn(`fighter-${player}`, [
       Transform2D(at),
       Sprite({ asset: 'sprites/characters', animation: `${color}-idle`, layer: 3 }),
