@@ -20,7 +20,7 @@ export const CAPABILITIES = {
   'write:src': 'edit src/ (reserved for file tools; the CLI does not edit code)',
   'write:tests': 'edit tests/ (reserved for file tools)',
   'build:server': 'build the game server (reserved; today build:web covers it)',
-  'generate:assets': 'generate assets with paid AI providers (reserved, #ai-asset-generation)',
+  'generate:assets': 'generate assets with paid AI providers (reserved; ai-asset-generation.md)',
 } as const;
 
 export type Capability = keyof typeof CAPABILITIES;
