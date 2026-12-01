@@ -5,6 +5,7 @@
 import { globSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { availableParallelism } from 'node:os';
 import { run as runTests } from 'node:test';
 import { CliError, defineCommand } from './registry.ts';
 import { PROJECT_ERRORS, loadProject } from './project.ts';
@@ -58,7 +59,7 @@ export const testCmd = defineCommand<TestOutput>({
     const t0 = performance.now();
     // Um run por arquivo: o `file` dos eventos é onde `test()` foi chamado (dentro de gameTest, não o arquivo de teste).
     const pattern = flags.name ? { testNamePatterns: [String(flags.name)] } : {};
-    const perFile = await Promise.all(files.map(async (file) => {
+    const runFile = async (file: string) => {
       const results: TestResult[] = [];
       for await (const ev of runTests({ files: [resolve(project.root, file)], cwd: project.root, ...pattern })) {
         if (ev.type !== 'test:pass' && ev.type !== 'test:fail') continue;
@@ -70,7 +71,17 @@ export const testCmd = defineCommand<TestOutput>({
         results.push(r);
       }
       return results;
-    }));
+    };
+    // No máximo availableParallelism() arquivos ao mesmo tempo; a ordem do relatório segue a dos arquivos.
+    const perFile: TestResult[][] = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length) {
+        const i = next++;
+        perFile[i] = await runFile(files[i]!);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(availableParallelism(), files.length) }, worker));
     const tests = perFile.flat();
     const out: TestOutput = {
       runId: `r_${randomUUID().slice(0, 8)}`,
