@@ -38,6 +38,31 @@ test('host: step(60) advances exactly 60 ticks; reset goes back to tick 0; same 
   host.close();
 });
 
+// RFC-003, "Semântica de step(N)": N ticks fixos, sem relógio; só com a sessão pausada.
+test('host: step(N) on a paused session advances exactly N fixed ticks, whatever happened before', async () => {
+  const host = await createSessionHost({ id: 's_test', root: game });
+  type Status = { frame: number; revision: number; running: boolean; simTimeMs: number; tickRate: number; stepped: number };
+  const st = (await host.call('status', {})) as Status;
+  assert.deepEqual([st.frame, st.running], [0, false]);
+
+  await host.call('resume', {});
+  assert.equal(await errorCode(host.call('step', { frames: 1 })), 'session-running');
+  const paused = (await host.call('pause', {})) as Status;
+  const s = (await host.call('step', { frames: 60 })) as Status;
+  assert.equal(s.frame, paused.frame + 60);
+  assert.equal(s.stepped, 60);
+  assert.equal(s.simTimeMs, (s.frame * 1000) / s.tickRate);
+  assert.equal(s.revision, paused.revision + 1); // um step(N) = uma revision
+  const counter = (await host.call('inspect', { entity: 'counter' })) as { components: { Counter: { value: number } } };
+  assert.equal(counter.components.Counter.value, s.frame); // o system rodou uma vez por tick
+
+  const zero = (await host.call('step', { frames: 0 })) as Status;
+  assert.deepEqual([zero.frame, zero.revision], [s.frame, s.revision + 1]);
+  assert.equal(await errorCode(host.call('step', { frames: -1 })), 'usage');
+  assert.equal(await errorCode(host.call('step', { frames: 1.5 })), 'usage');
+  host.close();
+});
+
 test('host: revision guard, typed input errors, query paging, events filter, world errors with source', async () => {
   const host = await createSessionHost({ id: 's_test', root: game });
   const { revision } = (await host.call('status', {})) as { revision: number };
