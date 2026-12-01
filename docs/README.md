@@ -16,6 +16,6 @@
 6b. `03-architecture/ai-asset-generation.md` (RFC-005, PROPOSTO): `vibe gen` para sprites, texturas, modelos 3D e áudio via provedores de IA atrás de adapters.
 7. `03-architecture/build-distribution.md`, `git-project-format.md`, `cloud-social.md`, `game-systems.md`.
 8. `02-design/studio-ux.md`: design minimalista e nova DX.
-9. `04-engineering/development-plan.md` e `acceptance-tests.md`: marcos e Definition of Done.
+9. `04-engineering/development-plan.md` e `acceptance-tests.md`: marcos e Definition of Done; `demo-gate.md`: roteiro do loop do agente da Fase 2 (#44).
 
 **Status:** CONFIRMADO = decisão expressa de produto; PROPOSTO = arquitetura ainda sem spike; ABERTO = requer ADR; POSTERGADO = visão preservada, fora do MVP. Decisões mais recentes prevalecem. Não preencher lacunas presumindo que snippets conceituais são pacotes funcionais.

@@ -47,7 +47,7 @@ Referência de API e estrutura de projeto: `docs/01-product/developer-experience
 - [ ] Headful screenshot runner separado de headless simulation.
 - [ ] Report JSON com links para logs, status, diffs, screenshots, fails e version metadata.
 - [ ] Policies de sandbox, limites de tempo/CPU e autorização para mudanças destrutivas.
-- [ ] Demonstrar loop agente altera código → testa → detecta erro → corrige → reexecuta.
+- [x] Demonstrar loop agente altera código → testa → detecta erro → corrige → reexecuta (roteiro em `demo-gate.md`, #44).
 
 **Gate:** agente externo finaliza uma alteração de gameplay com evidências geradas pelo runner, sem cliques manuais de editor.
 

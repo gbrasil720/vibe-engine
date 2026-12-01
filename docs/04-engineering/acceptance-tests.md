@@ -24,7 +24,7 @@
 - Falha de TS compila com source path e linha; agente vê diagnóstico.
 - Test runner gera JSON com pass/fail, traces e screenshots; `retry` não duplica processos zumbis.
 - Policy bloqueia tool não autorizada (escrita fora repo, cloud publish, install package) e registra motivo.
-- O fluxo completo funciona sem UI desktop.
+- O fluxo completo funciona sem UI desktop (loop altera → testa → falha → corrige → reexecuta: `demo-gate.md`, no `pnpm check`).
 
 ## POC-D: Multiplayer Arena
 
