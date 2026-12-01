@@ -30,8 +30,12 @@ export interface VibeConfig {
   net?: { port?: number; url?: string; snapshotEvery?: number; maxPlayers?: number; lagCompensation?: { maxTicks?: number; tolerance?: { px?: number; m?: number } } | false };
   /** Tema da UI: fonte, cor e estilos nomeados com estados (`ui.styles.button`, `UiStyle({ use })`). */
   ui?: UiTheme;
-  /** Capabilities do agente (ainda não aplicadas pela CLI). */
-  agent?: { capabilities?: string[] };
+  /**
+   * Modo agente da CLI (`VIBE_AGENT=1`, #43): `capabilities` substitui o padrão (read, write:src,
+   * write:tests, run, test, build:web, build:server); `limits` em segundos (0 = sem limite) vale
+   * para `vibe run`, `vibe test` e `vibe session start`, com ou sem modo agente.
+   */
+  agent?: { capabilities?: string[]; limits?: { timeout?: number; cpu?: number } };
 }
 
 const KEYS = ['name', 'dimension', 'tickRate', 'startScene', 'input', 'render', 'physics', 'audio', 'net', 'ui', 'agent'];
@@ -60,6 +64,14 @@ export function defineConfig(config: VibeConfig): VibeConfig {
       && (a.volumes === undefined || (typeof a.volumes === 'object' && Object.entries(a.volumes).every(([k, v]) => ['master', 'music', 'sfx', 'ui'].includes(k) && num(v, (n) => n >= 0 && n <= 1))))
       && num(a.refDistance, (n) => n > 0) && num(a.maxDistance, (n) => n >= (a.refDistance ?? 0) && n > 0) && num(a.rolloff, (n) => n >= 0);
     if (!valid) fail(`audio: expected { volumes?: { master|music|sfx|ui: 0..1 }, refDistance?: number > 0, maxDistance?: number ≥ refDistance, rolloff?: number ≥ 0 }, got ${JSON.stringify(a)}`);
+  }
+  const ag = config.agent;
+  if (ag !== undefined) {
+    const secs = (v: unknown) => v === undefined || (typeof v === 'number' && v >= 0);
+    const valid = typeof ag === 'object' && ag !== null && Object.keys(ag).every((k) => k === 'capabilities' || k === 'limits')
+      && (ag.capabilities === undefined || (Array.isArray(ag.capabilities) && ag.capabilities.every((c) => typeof c === 'string')))
+      && (ag.limits === undefined || (typeof ag.limits === 'object' && ag.limits !== null && Object.keys(ag.limits).every((k) => k === 'timeout' || k === 'cpu') && secs(ag.limits.timeout) && secs(ag.limits.cpu)));
+    if (!valid) fail(`agent: expected { capabilities?: string[], limits?: { timeout?: seconds ≥ 0, cpu?: seconds ≥ 0 } }, got ${JSON.stringify(ag)}`);
   }
   const ui = config.ui === undefined ? null : uiThemeProblem(config.ui);
   if (ui) fail(`ui: ${ui}`);

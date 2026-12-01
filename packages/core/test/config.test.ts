@@ -19,6 +19,9 @@ test('defineConfig validates keys, dimension, tickRate, startScene, input and gr
   assert.throws(() => defineConfig({ dimension: '2d', audio: { volumes: { sfx: 2 } } }), /audio: expected/);
   assert.throws(() => defineConfig({ dimension: '2d', audio: { refDistance: 100, maxDistance: 50 } }), /maxDistance\?: number ≥ refDistance/);
   assert.throws(() => defineConfig({ dimension: '2d', audio: { rollof: 1 } as never }), /audio: expected/);
+  defineConfig({ dimension: '2d', agent: { capabilities: ['read', 'run'], limits: { timeout: 60, cpu: 0 } } });
+  assert.throws(() => defineConfig({ dimension: '2d', agent: { limits: { timeout: -1 } } }), /agent: expected/);
+  assert.throws(() => defineConfig({ dimension: '2d', agent: { capabilities: 'read' as never } }), /agent: expected/);
 });
 
 test('ui theme: known keys and props, states one level deep', () => {
