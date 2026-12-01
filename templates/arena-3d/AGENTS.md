@@ -87,6 +87,7 @@ Build levels as text maps (`*.map.ts` with `defineMap`): one character per cell,
 - **Instant hits** (hitscan gun, knife, punch, explosion, line of sight): `raycast(world, { from, dir, range, by, ignore, filter })` and `overlap(world, { at, radius, dir?, angle?, by })` from `@vibe-engine/2d` (`raycast3D`/`overlap3D` in 3D). They read components, so call them inside a system. Pass `by: playerId` when a player's action does it: in multiplayer the server then accepts what that player saw on screen, within limits (lag compensation; `net.lagCompensation` in `vibe.config.ts`, `false` turns it off). Leave `by` out for things nobody aims (explosions, AI sight).
 - **Destructible scenery** (2D): `destroyTiles(mapEntity, { x, y, radius }, emit)` from `@vibe-engine/2d` removes the tiles in a circle, emits `TilesDestroyed` with the cells, and only the touched chunks are rebuilt. Layers named in `Tilemap.indestructible` (`indestructible: true` in `tilemapFromGrid`) are kept.
 - **Reacting to something that happened** (sound, shake, particles, a "+1" popup): emit an event and handle it in a listener.
+- **Sound from a place:** `audio.play('audio/shot', { at: entityId })` (or `at: { x, y, z? }`) plays it positioned: stereo pan + distance in 2D, 3D sound around the camera in 3D (`audio: { refDistance, maxDistance, rolloff }` in `vibe.config.ts`). Loops stuck to an entity (engine, campfire): add `AudioSource({ sound, playing })`. Test it through the `audio.played` event, which carries `at` as a point.
 
 ### Hard rules (the engine and `vibe check` enforce them)
 
@@ -144,7 +145,7 @@ Walk around a block arena, jump onto crates and collect every coin. Three lives;
 
 - `vibe.config.ts`: `dimension: '3d'`, gravity, render size.
 - `src/maps/arena.map.ts`: the arena as a text map with 3 layers (floor, walls/crates, things on top). It reads as a top-down view with the camera at the bottom: the first row is the far side. `vibe map show arena` prints it with coordinates. `src/level/build.ts` turns it into a `BlockGrid` (`blockGridFromMap`), coins and the player.
-- `src/systems/player-controller.system.ts`: WASD on the XZ plane with acceleration, jump with coyote time and jump buffer, facing; `src/systems/rules.system.ts`: coins, falling off, win/game over, HUD.
+- `src/systems/player-controller.system.ts`: WASD on the XZ plane with acceleration, jump with coyote time and jump buffer, facing; `src/systems/rules.system.ts`: coins (the pickup sound `audio/coin` plays at the coin's position, 3D sound around the camera), falling off, win/game over, HUD.
 - Units are meters, y is up; `Transform3D.rotation` is a quaternion. Meshes are primitives (`Mesh`); GLB models use `Model` + `Animator`.
 - The player is two entities: `player` (capsule physics, no visuals) and `player-model` (`Model({ asset: 'models/character' })` + `Animator`), which the controller moves, turns and switches clips on. The clips are `idle`, `walk` and `sprint` (the GLB also has `die`, `pick-up`, `attack-*`, `holding-*-shoot` and more). A wrong clip name makes the renderer stop with the list of clips the model has. GLB files must be self-contained: embed the textures.
 - `tests/arena.test.ts`: headless state tests. Run `pnpm test` after every change.

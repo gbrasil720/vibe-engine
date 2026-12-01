@@ -12,7 +12,7 @@ import { callSite, type SceneDef } from './scene.ts';
 import { defineState, type StateDef } from './state.ts';
 import type { PrefabOutput } from './prefab.ts';
 import { assetRefs, type AssetKind } from './schema.ts';
-import { AudioPlayed, MusicChanged, type AudioControl } from './audio.ts';
+import { AudioPlayed, MusicChanged, entityPosition, type AudioControl, type AudioPoint } from './audio.ts';
 import { ResourceOp, resourceHandle, type ResourceDef } from './resource.ts';
 import { SaveCorrupted, SaveWritten, encodeSave, memorySaveStore, readSave, saveKey, type SaveStore, type SavesApi } from './save.ts';
 import { UiButton, UiClicked, UiFocused, uiScope, uiStep, type UiCommand, type UiDirection } from './ui.ts';
@@ -903,7 +903,16 @@ export class World {
       const pitch = o.pitch ?? 1;
       if (!(volume >= 0 && volume <= 1)) throw new Error(`audio.play('${sound}'): volume must be in [0, 1], got ${volume}`);
       if (!(pitch > 0)) throw new Error(`audio.play('${sound}'): pitch must be > 0, got ${pitch}`);
-      this.emit(AudioPlayed, { sound, volume, pitch, bus: o.bus ?? 'sfx' });
+      let at: AudioPoint | null = null;
+      if (typeof o.at === 'string') {
+        at = entityPosition(this, o.at);
+        if (!at && this.exists(o.at)) throw new Error(`audio.play('${sound}'): entity '${o.at}' has no Transform2D or Transform3D to play at`);
+      } else if (o.at !== undefined) {
+        const { x, y, z } = o.at;
+        if (![x, y, ...(z === undefined ? [] : [z])].every(Number.isFinite)) throw new Error(`audio.play('${sound}'): at must be an entity id or { x, y, z? } with finite numbers, got ${JSON.stringify(o.at)}`);
+        at = z === undefined ? { x, y } : { x, y, z };
+      }
+      this.emit(AudioPlayed, { sound, volume, pitch, bus: o.bus ?? 'sfx', ...(at ? { at } : {}) });
     },
     music: (track, o = {}) => {
       if (track !== null) this.checkAudio(track, 'audio.music');

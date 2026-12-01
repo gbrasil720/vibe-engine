@@ -66,6 +66,9 @@ test('3D: jumping onto a crate (1 block high) and collecting the coin on top', a
   w.input.set('jump', false);
   assert.ok(pos(w, 'player').y > 2.5, `on top of the crate, got y=${pos(w, 'player').y}`);
   assert.ok(w.entity('player').read(Player).coins >= 1, 'collected the coin on the crate');
+  const sound = w.observe({ entityIds: [] }).events.find((e) => e.name === 'audio.played')?.payload as { sound: string; at: { x: number; y: number; z: number } };
+  assert.equal(sound.sound, 'audio/coin');
+  assert.ok(Math.abs(sound.at.x - 3.5) < 1 && sound.at.y > 2, `pickup sound comes from the coin on the crate, got ${JSON.stringify(sound.at)}`);
 });
 
 test('3D: falling off costs a life and respawns; collecting every coin wins', async () => {

@@ -16,7 +16,9 @@ export function createEventFeed(opts: { windowTicks?: number } = {}): (world: Wo
     const count = new Map<string, number>();
     for (const e of world.observe({ entityIds: [], sinceFrame: from }).events) {
       if (e.frame >= world.frame) continue;
-      const base = `${e.frame}|${e.name}|${JSON.stringify(e.payload)}`;
+      // `at` (posição do som) fica fora da chave: a do servidor difere por frações da prevista e tocaria duas vezes.
+      const p = e.payload;
+      const base = `${e.frame}|${e.name}|${JSON.stringify(p && typeof p === 'object' && 'at' in p ? { ...p, at: undefined } : p)}`;
       // Dois eventos iguais no mesmo tick são dois; mas o do servidor (by 'net') casa com o previsto aqui.
       const source = `${e.by === 'net' ? 'r' : 'l'}|${base}`;
       const n = (count.get(source) ?? 0) + 1;

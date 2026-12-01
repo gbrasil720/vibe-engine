@@ -32,6 +32,8 @@ export interface Renderer2D {
   beforeTick(world: World): void;
   /** Coordenadas da janela → mundo, pela câmera do último frame. */
   screenToWorld(clientX: number, clientY: number): { x: number; y: number };
+  /** Ouvinte do áudio posicional: centro da vista do último frame (sem tremor) e meia largura visível. */
+  listener(): { kind: '2d'; x: number; y: number; halfWidth: number };
   readonly canvas: HTMLCanvasElement;
   destroy(): void;
 }
@@ -76,6 +78,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
   const anims = new Map<string, { name: string; start: number }>();
   let camPrev: CamState | null = null;
   let camCurr: CamState | null = null;
+  let listen = { kind: '2d' as const, x: opts.width / 2, y: opts.height / 2, halfWidth: opts.width / 2 };
   let camFrame = 0;
   /** Posições no tick anterior e no atual, para interpolar (render a mais de 60 Hz fica liso). */
   let prevPos = new Map<string, { x: number; y: number; r: number }>();
@@ -130,6 +133,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       const sy = ((clientY - rect.top) * opts.height) / rect.height;
       return { x: (sx - scene.position.x) / scene.scale.x, y: (sy - scene.position.y) / scene.scale.y };
     },
+    listener: () => listen,
     beforeTick(world) {
       prevPos = positions(world);
       prevOff = new Map([...world.visualOffsets].map(([id, o]) => [id, { ...o }]));
@@ -289,7 +293,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       // Câmera calculada por tick (mesmo relógio do alvo) e interpolada com o mesmo alpha:
       // alvo e câmera saem dos mesmos dois instantes, então a distância entre eles não tem ruído.
       const cam = world.query(Camera2D)[0];
-      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camCurr = camPrev = null; return; }
+      if (!cam) { scene.position.set(0, 0); scene.scale.set(1); camCurr = camPrev = null; listen = { kind: '2d', x: opts.width / 2, y: opts.height / 2, halfWidth: opts.width / 2 }; return; }
       const c = cam.read(Camera2D);
       const followed = c.follow && world.exists(c.follow) && world.entity(c.follow).has(Transform2D) ? world.entity(c.follow) : null;
       const fixed = cam.has(Transform2D) ? cam.read(Transform2D) : { x: opts.width / 2, y: opts.height / 2 };
@@ -308,6 +312,7 @@ export async function createRenderer2D(opts: Renderer2DOptions): Promise<Rendere
       }
       camFrame = world.frame;
       const camera = { x: camPrev!.x + (camCurr.x - camPrev!.x) * alpha, y: camPrev!.y + (camCurr.y - camPrev!.y) * alpha };
+      listen = { kind: '2d', x: camera.x, y: camera.y, halfWidth: opts.width / 2 / c.zoom };
       // Shake: soma dos tremores ativos, decaindo até o fim de cada um.
       let shake = 0;
       for (let i = shakes.length - 1; i >= 0; i--) {
