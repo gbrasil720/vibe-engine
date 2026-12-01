@@ -20,3 +20,9 @@ jobs:
       # Spikes #5/#6/#7: mesma simulação, mesmo hash que o medido em macOS ARM (Node 24 e Chrome).
       - run: EXPECT_HASH=ba411ebd node spikes/2d/src/headless.ts 600 2
       - run: EXPECT_HASH=745ddbc5 node spikes/3d/src/headless.ts 600 2
+      # Demo gate da Fase 2 (#44): o loop do agente com a saída no log e a evidência como artifact do job.
+      - run: node scripts/demo-gate.ts --evidence demo-gate-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-gate-evidence
+          path: demo-gate-evidence

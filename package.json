@@ -12,6 +12,7 @@
     "test": "node --test \"packages/*/test/**/*.test.ts\" \"templates/*/tests/**/*.test.ts\"",
     "check": "pnpm typecheck && pnpm test && node scripts/sync-agent-files.ts",
     "vibe": "node packages/cli/src/bin.ts",
+    "demo:gate": "node scripts/demo-gate.ts",
     "build:packages": "node scripts/build-packages.ts",
     "release": "pnpm check && node scripts/build-packages.ts && pnpm -r --filter \"./packages/*\" publish --access public"
   },
