@@ -8,7 +8,7 @@
 
 - [x] ADR-0005: toolchain (Node 24 type stripping, TS 7, pnpm, node:test).
 - [x] RFC-001 Core: ECS, scenes TS, ID declarativo, sistema scheduler, fixed tick, snapshots (`docs/03-architecture/engine-core.md`, #2).
-- [ ] RFC-002 Agent Runtime: sessões, tools, capabilities, policy, artifacts.
+- [x] RFC-002 Agent Runtime: sessões, tools, capabilities, policy, artifacts (`docs/03-architecture/agent-runtime.md`, #3; parcialmente implementada, o que falta está marcado PROPOSTO).
 - [ ] RFC-003 Protocolo: command envelope, events, state inspect, test harness.
 - [x] Spikes #5/#6/#7 → ADR-0006 (Pixi, Babylon, Rapier deterministic; hash igual em macOS arm64 Node/Chrome e Linux x86_64).
 - [x] ADR-0007: licença MIT OR Apache-2.0.

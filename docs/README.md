@@ -11,7 +11,7 @@
    - `01-product/landscape.md`: comparação com Phaser, Godot e ForgeAX, e o que adotamos.
 4. `03-architecture/overview.md` e `engine-core.md` (**RFC-001, aceita**: API do Core, tick, snapshot, determinismo).
    - `03-architecture/engine-feature-map.md`: inventário de subsistemas e formatos com prioridade. PROPOSTO.
-5. `03-architecture/agent-runtime.md` e `runtime-control-protocol.md`: prioridade técnica central.
+5. `03-architecture/agent-runtime.md` (RFC-002: sessão, tools, capabilities, artifact store; parcialmente implementada) e `runtime-control-protocol.md` (RFC-003): prioridade técnica central.
 6. `03-architecture/multiplayer-netcode.md`: servidores/rooms/replicação e agentes de teste.
 6b. `03-architecture/ai-asset-generation.md` (RFC-005, PROPOSTO): `vibe gen` para sprites, texturas, modelos 3D e áudio via provedores de IA atrás de adapters.
 7. `03-architecture/build-distribution.md`, `git-project-format.md`, `cloud-social.md`, `game-systems.md`.
