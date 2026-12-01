@@ -16,6 +16,7 @@
     "release": "pnpm check && node scripts/build-packages.ts && pnpm -r --filter \"./packages/*\" publish --access public"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.7",
     "@types/node": "^26.6.11",
     "typescript": "7.0.2"
   },
