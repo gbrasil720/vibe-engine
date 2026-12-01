@@ -45,6 +45,8 @@ export const create = defineCommand<{ dir: string; template: string; files: numb
       }
     }
     writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    // O pnpm 10+ segura pacotes recém-publicados (minimumReleaseAge): sem isto, um jogo criado logo depois de uma versão nova da engine não instala.
+    if (PUBLISHED) writeFileSync(join(dir, 'pnpm-workspace.yaml'), '# Versões novas da engine (@vibe-engine/*) entram na hora; o resto segue a política do pnpm.\nminimumReleaseAgeExclude:\n  - "@vibe-engine/*"\n');
     const configPath = join(dir, 'vibe.config.ts');
     writeFileSync(configPath, readFileSync(configPath, 'utf8').replace(/name: '[^']*'/, `name: '${name}'`));
     return { dir: relative(io.cwd, dir) || '.', template, files, next: [`cd ${relative(io.cwd, dir)}`, 'pnpm install', 'pnpm dev'] };
