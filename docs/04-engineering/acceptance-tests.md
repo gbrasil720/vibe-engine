@@ -64,6 +64,15 @@ Casos:
 
 Medido em 2026-12-01, Rapier `-deterministic-compat` 0.21.0, Vite 8.4.0, engine em `17aec2e` (main). Os hashes dos templates mudam sempre que a cena, os sistemas ou os inputs do script mudam; por isso o script compara ambientes entre si e não fixa hash. Os spikes continuam com hash fixo no CI (`EXPECT_HASH`), o que compara plataformas diferentes.
 
+Limitações (o que **não** foi medido ou não está garantido):
+
+- **Só V8.** Node e Chromium usam o mesmo motor JS. Firefox (SpiderMonkey) e Safari (JavaScriptCore) não foram testados. A física roda em WASM (build `deterministic` do Rapier), mas a lógica de jogo é JS: os templates usam `Math.sin`, `Math.cos`, `Math.atan2` (ex.: `player-controller.system.ts` do arena-3d, `gun.system.ts` do platformer) e `packages/2d`/`3d` usam funções transcendentais em `query.ts`. A especificação do JS não exige o mesmo resultado bit a bit nessas funções entre motores, então hash igual em outro motor não está garantido.
+- **Plataformas.** Medido em macOS arm64 (Node e Chromium). Os spikes também batem no CI Linux x86_64 com Node (`EXPECT_HASH`, desde o ADR-0006). Windows, Android/iOS e Chromium em x86_64 só valem quando aparecerem nesta tabela.
+- **Versões.** Hash igual vale para a mesma versão de engine, Rapier e template. Atualizar o Rapier (ou o V8, em tese) pode mudar o estado; os replays devem gravar as versões.
+- **Cenário.** 600 e 3600 ticks, um jogador, poucas dezenas de corpos. Cenas grandes, muitos contatos simultâneos e partidas longas não foram medidas.
+- **Só estado, não pixels.** O hash cobre o World/snapshot. A imagem renderizada (GPU, antialias, fontes) varia entre máquinas; para isso, `vibe screenshot --compare` com tolerância.
+- **Rede fora.** Multiplayer (ordem de chegada de pacotes, predição/reconciliação) não entra neste teste; ali o servidor é a autoridade.
+
 ## Observabilidade mínima
 
 - Sim ticks e fps separados, total entity/system counts, tempo por system, uso de memória por processo e logs estruturados.
