@@ -88,24 +88,22 @@ interface RuntimeController {
 - `events.subscribe` em stream;
 - cancelamento de um `step` longo. Hoje ele roda até o fim ou até o limite de tempo do PR #169.
 
-## Grupos de comandos, com schemas rígidos
+## 3. Tools: grupos e comandos reais
 
-**Decisão (ADR-0009):** o contrato é a CLI `vibe` com `--json` versionado. O MCP é gerado a partir do mesmo registro de comandos (adaptador fino, P1). Os nomes abaixo são os grupos; a forma de cada comando na CLI está no ADR-0009 e será detalhada na RFC-003.
+Sem comando "faça qualquer coisa", nem na CLI nem no MCP. Retornos tipados com erro, `hint` e caminho de artefato. O MCP espelha cada comando com o mesmo nome e schema (ADR-0009).
 
-| Grupo | Tools propostas |
-|---|---|
-| Project | `project_info`, `list_files`, `list_scenes`, `asset_info`, `get_build_targets` |
-| Code | `typecheck`, `diagnostics`, `search_code`, `get_diff`, `run_command_limited` |
-| World | `scene_load`, `entity_query`, `entity_inspect`, `component_schema`, `events_since` |
-| Runtime | `game_run`, `game_pause`, `game_step`, `game_restart`, `game_stop` |
-| Input | `send_input`, `schedule_inputs`, `set_camera` |
-| Visual | `take_screenshot`, `capture_video`, `get_frame_metrics` |
-| Test | `run_test`, `get_test_report`, `capture_trace`, `replay_trace`, `compare_snapshots` |
-| Multiplayer | `start_server`, `spawn_clients`, `simulate_network`, `inspect_room`, `compare_clients` |
-| Build | `build_web`, `build_server`, `inspect_build`, `preview_deploy` |
-| Git | `status`, `diff`, `worktree_create`, `commit` (com policy) |
-
-**Sem comando “faça qualquer coisa”** (nem na CLI, nem no MCP). Evitar tool “faça qualquer coisa” como principal contrato. Retornos tipados com erro, hints e links de artefatos; idempotência e cancelamento onde cabível. IDs estáveis para mapear atos a commits e test reports.
+| Grupo | Comandos que existem | Capability (PR #169) | PROPOSTO |
+|---|---|---|---|
+| Project | `vibe info [--component]`, `vibe assets`, `vibe map show/check`, `vibe help --tree --json` | `read` | `vibe docs search/show`, `list_files`, `get_build_targets` |
+| Code | `vibe check` (typecheck + ids + assets + shaders) | `read` | `search_code`, `get_diff`, `run_command_limited` |
+| World | `vibe session query/inspect/events/state/status` | `read` | `component_schema` próprio (hoje em `vibe info --component`) |
+| Runtime | `vibe run --headless`, `vibe session start/step/pause/resume/reset/save/stop`, `vibe dev` | `run` | sessão no `vibe dev` |
+| Input | `vibe session input` (`--press`, `--frames`, `--at`, `--file`), `vibe run --inputs` | `run` | `set_camera` |
+| Visual | `vibe screenshot` (tick exato, `--compare`, `--update`) | `run` | `vibe session screenshot`, vídeo, métricas de frame |
+| Test | `vibe test`, `vibe replay <runId>`, `vibe runs` | `test`, `run`, `read` | `--render`, `--net`, `--perf` |
+| Multiplayer | `vibe serve`, `vibe dev` com servidor | `run` (`--host` fora de loopback: `network`) | `spawn_clients`, `simulate_network`, `inspect_room`, `compare_clients` |
+| Build | `vibe build` (site estático + servidor quando há `net`), `vibe create` | `build:web`, `create` | `inspect_build`, `preview_deploy` |
+| Git | nenhum (o agente usa o próprio `git`) | — | `worktree_create`, `commit` com policy |
 
 ## Teste automatizado e autonomia
 
