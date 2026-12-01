@@ -1,5 +1,5 @@
 /** Componentes 2D (RFC-001; feature map §3 e §8). Unidades: pixels, segundos, radianos; y cresce para baixo. */
-import { defineComponent, defineEvent, t, type EntityRef, type ComponentDef, type World } from '@vibe-engine/core';
+import { defineComponent, defineEvent, t, type EntityRef, type ComponentDef, type EventDef, type World } from '@vibe-engine/core';
 
 export const Transform2D = defineComponent('Transform2D', {
   x: t.number({ unit: 'px' }),
@@ -97,7 +97,8 @@ export const Tilemap = defineComponent('Tilemap', {
   width: t.int({ min: 0, doc: 'colunas' }),
   height: t.int({ min: 0, doc: 'linhas' }),
   layers: t.array(t.object({ name: t.string(), tiles: t.array(t.int({ min: -1 })), collides: t.boolean(), z: t.int() })),
-  version: t.int({ min: 0, doc: 'incremente ao mudar tiles em runtime: a física recria os colisores e o render redesenha' }),
+  version: t.int({ min: 0, doc: 'incremente ao mudar tiles em runtime: a física recria os colisores e o render redesenha (só os chunks tocados)' }),
+  indestructible: t.array(t.string(), { doc: 'camadas que destroyTiles não remove (rocha, borda do mapa)' }),
 });
 
 /** Índice de frame na célula (cx, cy) de uma camada, ou -1. */
@@ -106,17 +107,35 @@ export function tileAt(map: typeof Tilemap.Type, layer: string, cx: number, cy: 
   return map.layers.find((l) => l.name === layer)?.tiles[cy * map.width + cx] ?? -1;
 }
 
+type TileGrid = Pick<typeof Tilemap.Type, 'width' | 'height' | 'layers'>;
+/** Retângulo de células [x0, x1) × [y0, y1). */
+export interface TileRegion { x0: number; y0: number; x1: number; y1: number }
+
+/** 1 nas células em que alguma camada com `collides` tem tile. */
+export function solidMask(map: TileGrid): Uint8Array {
+  const n = map.width * map.height;
+  const mask = new Uint8Array(n);
+  for (const l of map.layers) {
+    if (!l.collides) continue;
+    if (l.tiles.length !== n) throw new Error(`Tilemap layer '${l.name}' has ${l.tiles.length} tiles, expected width × height = ${n}`);
+    for (let i = 0; i < n; i++) if (l.tiles[i]! >= 0) mask[i] = 1;
+  }
+  return mask;
+}
+
 /** Retângulos sólidos (em tiles) das camadas com `collides`: um por trecho horizontal contínuo. */
-export function solidRuns(map: typeof Tilemap.Type): Array<{ cx: number; cy: number; length: number }> {
-  const solid = map.layers.filter((l) => l.collides);
-  for (const l of solid) if (l.tiles.length !== map.width * map.height) throw new Error(`Tilemap layer '${l.name}' has ${l.tiles.length} tiles, expected width × height = ${map.width * map.height}`);
-  const at = (cx: number, cy: number) => solid.some((l) => (l.tiles[cy * map.width + cx] ?? -1) >= 0);
+export function solidRuns(map: TileGrid): Array<{ cx: number; cy: number; length: number }> {
+  return runsIn(solidMask(map), map.width, { x0: 0, y0: 0, x1: map.width, y1: map.height });
+}
+
+/** Trechos sólidos dentro de `r` (cortados nas bordas da região: a física monta um chunk por vez). */
+export function runsIn(mask: Uint8Array, width: number, r: TileRegion): Array<{ cx: number; cy: number; length: number }> {
   const runs: Array<{ cx: number; cy: number; length: number }> = [];
-  for (let cy = 0; cy < map.height; cy++) {
-    for (let cx = 0; cx < map.width; cx++) {
-      if (!at(cx, cy)) continue;
+  for (let cy = r.y0; cy < r.y1; cy++) {
+    for (let cx = r.x0; cx < r.x1; cx++) {
+      if (!mask[cy * width + cx]) continue;
       const start = cx;
-      while (cx + 1 < map.width && at(cx + 1, cy)) cx++;
+      while (cx + 1 < r.x1 && mask[cy * width + cx + 1]) cx++;
       runs.push({ cx: start, cy, length: cx - start + 1 });
     }
   }
@@ -129,23 +148,31 @@ export function solidRuns(map: typeof Tilemap.Type): Array<{ cx: number; cy: num
  * nos cantos. Em unidades de tile. Cada segmento vai de `a` para `b` com o vazio à direita
  * da direção no referencial do Rapier, como pede a polyline orientada.
  */
-export function solidOutline(map: typeof Tilemap.Type): { vertices: Array<{ x: number; y: number }>; segments: Array<[number, number]> } {
-  const solid = map.layers.filter((l) => l.collides);
-  const at = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < map.width && cy < map.height && solid.some((l) => (l.tiles[cy * map.width + cx] ?? -1) >= 0);
+export function solidOutline(map: TileGrid): { vertices: Array<{ x: number; y: number }>; segments: Array<[number, number]> } {
+  return outlineIn(solidMask(map), map.width, map.height, { x0: 0, y0: 0, x1: map.width, y1: map.height });
+}
+
+/**
+ * Contorno das bordas que pertencem à região `r`: a linha horizontal y é da linha de células y
+ * (a última, y = height, da última linha); a vertical x, da coluna x. Os vizinhos fora da região
+ * contam, então juntar os contornos de todas as regiões dá o contorno do mapa, sem bordas falsas.
+ */
+export function outlineIn(mask: Uint8Array, width: number, height: number, r: TileRegion): { vertices: Array<{ x: number; y: number }>; segments: Array<[number, number]> } {
+  const at = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < width && cy < height && mask[cy * width + cx] === 1;
   const vertices: Array<{ x: number; y: number }> = [];
-  const index = new Map<string, number>();
+  const index = new Map<number, number>();
   const v = (x: number, y: number) => {
-    const k = `${x},${y}`;
+    const k = y * (width + 1) + x;
     if (!index.has(k)) { index.set(k, vertices.length); vertices.push({ x, y }); }
     return index.get(k)!;
   };
   const segments: Array<[number, number]> = [];
   // Horizontais: linha y entre a célula de cima (y-1) e a de baixo (y). Trechos seguidos com o mesmo lado sólido viram um.
-  for (let y = 0; y <= map.height; y++) {
+  for (let y = r.y0; y < r.y1 || (y === height && r.y1 === height); y++) {
     let start = -1;
     let side = 0;
-    for (let x = 0; x <= map.width; x++) {
-      const s = x < map.width ? (at(x, y) && !at(x, y - 1) ? 1 : at(x, y - 1) && !at(x, y) ? -1 : 0) : 0;
+    for (let x = r.x0; x <= r.x1; x++) {
+      const s = x < r.x1 ? (at(x, y) && !at(x, y - 1) ? 1 : at(x, y - 1) && !at(x, y) ? -1 : 0) : 0;
       if (s !== side) {
         if (side === 1) segments.push([v(start, y), v(x, y)]); // sólido embaixo: vai para +x
         if (side === -1) segments.push([v(x, y), v(start, y)]); // sólido em cima: vai para -x
@@ -154,11 +181,11 @@ export function solidOutline(map: typeof Tilemap.Type): { vertices: Array<{ x: n
       }
     }
   }
-  for (let x = 0; x <= map.width; x++) {
+  for (let x = r.x0; x < r.x1 || (x === width && r.x1 === width); x++) {
     let start = -1;
     let side = 0;
-    for (let y = 0; y <= map.height; y++) {
-      const s = y < map.height ? (at(x, y) && !at(x - 1, y) ? 1 : at(x - 1, y) && !at(x, y) ? -1 : 0) : 0;
+    for (let y = r.y0; y <= r.y1; y++) {
+      const s = y < r.y1 ? (at(x, y) && !at(x - 1, y) ? 1 : at(x - 1, y) && !at(x, y) ? -1 : 0) : 0;
       if (s !== side) {
         if (side === 1) segments.push([v(x, y), v(x, start)]); // sólido à direita: vai para -y
         if (side === -1) segments.push([v(x, start), v(x, y)]); // sólido à esquerda: vai para +y
@@ -168,6 +195,46 @@ export function solidOutline(map: typeof Tilemap.Type): { vertices: Array<{ x: n
     }
   }
   return { vertices, segments };
+}
+
+export interface DestroyedTile { x: number; y: number; layer: string; frame: number }
+/** Tiles removidos por `destroyTiles` (células em ordem de linha, coluna, camada): partículas, som, testes. */
+export const TilesDestroyed = defineEvent<{ map: string; x: number; y: number; radius: number; cells: DestroyedTile[] }>('tiles.destroyed');
+
+/**
+ * Explosão no cenário: remove os tiles cujo centro está a até `radius` px de (`x`, `y`)
+ * (coordenadas do mundo; o tilemap não gira nem escala). Pula as camadas em
+ * `Tilemap.indestructible` (e, com `layers`, as que não estão na lista). Incrementa
+ * `version` (a física recria só os chunks tocados) e, com `emit`, emite `TilesDestroyed`.
+ * Chamar dentro de um system: roda igual no servidor e na predição do cliente.
+ */
+export function destroyTiles(map: EntityRef, at: { x: number; y: number; radius: number; layers?: string[] }, emit?: <P>(event: EventDef<P>, payload: P) => void): DestroyedTile[] {
+  const tm = map.read(Tilemap);
+  const tr = map.read(Transform2D);
+  const lx = at.x - tr.x;
+  const ly = at.y - tr.y;
+  const layers = tm.layers.map((l, i) => [l, i] as const).filter(([l]) => !tm.indestructible.includes(l.name) && (!at.layers || at.layers.includes(l.name)));
+  const hit: Array<[number, number]> = []; // [camada, índice]
+  const cells: DestroyedTile[] = [];
+  const y0 = Math.max(0, Math.floor((ly - at.radius) / tm.tileHeight)), y1 = Math.min(tm.height - 1, Math.floor((ly + at.radius) / tm.tileHeight));
+  const x0 = Math.max(0, Math.floor((lx - at.radius) / tm.tileWidth)), x1 = Math.min(tm.width - 1, Math.floor((lx + at.radius) / tm.tileWidth));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (((x + 0.5) * tm.tileWidth - lx) ** 2 + ((y + 0.5) * tm.tileHeight - ly) ** 2 > at.radius ** 2) continue;
+      for (const [l, li] of layers) {
+        const frame = l.tiles[y * tm.width + x] ?? -1;
+        if (frame < 0) continue;
+        hit.push([li, y * tm.width + x]);
+        cells.push({ x, y, layer: l.name, frame });
+      }
+    }
+  }
+  if (!cells.length) return cells;
+  const w = map.write(Tilemap);
+  for (const [li, i] of hit) w.layers[li]!.tiles[i] = -1;
+  w.version++;
+  emit?.(TilesDestroyed, { map: map.id, x: at.x, y: at.y, radius: at.radius, cells });
+  return cells;
 }
 
 /** Câmera 2D. A primeira entidade com Camera2D é a câmera ativa. */

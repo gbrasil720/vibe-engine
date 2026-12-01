@@ -31,3 +31,22 @@ test('delta: random states round-trip (adds, removes, reorders, hidden, removed 
     prev = next;
   }
 });
+
+test('delta: a few tiles changed in a big list travel as the changed leaves, not the whole list; many changes send the list', () => {
+  const tiles = Array.from({ length: 12000 }, (_, i) => i % 5);
+  const tm = (t: number[], version: number) => ent({ Tilemap: { width: 200, layers: [{ name: 'ground', tiles: t, collides: true }, { name: 'decor', tiles: [1, 2], collides: false }], version } });
+  const a = state(1, [['map', tm(tiles, 0)]]);
+  const holed = tiles.slice();
+  for (const i of [5000, 5001, 5200]) holed[i] = -1;
+  const b = state(2, [['map', tm(holed, 1)]]);
+  const d = diffState(1, a, b);
+  assert.deepEqual(d.changed, [['map', { patch: { Tilemap: { version: 1 } }, deep: { Tilemap: [[['layers', 0, 'tiles', 5000], -1], [['layers', 0, 'tiles', 5001], -1], [['layers', 0, 'tiles', 5200], -1]] } }]]);
+  assert.ok(JSON.stringify(d).length < 400, `small: ${JSON.stringify(d).length} bytes`);
+  assert.deepEqual(applyDelta(a, d), b);
+  assert.deepEqual((a.entities[0]![1].components.Tilemap as any).layers[0].tiles, tiles, 'the base snapshot is untouched');
+
+  const c = state(3, [['map', tm(tiles.map(() => -1), 2)]]);
+  const all = diffState(1, a, c);
+  assert.equal(all.changed[0]![1].deep, undefined, 'everything changed: the list goes whole');
+  assert.deepEqual(applyDelta(a, all), c);
+});

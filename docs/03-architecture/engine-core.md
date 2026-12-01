@@ -369,7 +369,7 @@ interface Observation {
 - **Spritesheet, tilemap e câmera (#60):**
   - `.meta.json` ao lado da imagem: `{ frame: { width, height, spacing?, margin? }, animations?: { nome: { frames, fps?, loop? } } }`. A CLI valida (grade cabe na imagem, frames dentro da folha) e o `vibe assets` mostra frames e animações. `sheetFrameCount`, `sheetFrameRect`, `sheetMetaProblem` e `assetMetas` em `@vibe-engine/core`;
   - `Sprite.frame` (frame fixo) e `Sprite.animation` (nome; trocar recomeça). O frame da animação é escolhido no render, pelo tick em que o nome mudou: visual, não altera o estado, e o nome é estado testável. `createRenderer2D({ meta })`;
-  - `Tilemap({ tileset, tileWidth, tileHeight, width, height, layers: [{ name, tiles, collides, z }], version })`, origem no `Transform2D`. A física cria um corpo fixo cujo colisor é o **contorno** das áreas sólidas (`solidOutline`: polyline orientada, trechos retos unidos e cantos compartilhados, como o Composite Collider da Unity), então nada enrosca nas emendas entre tiles. Os triggers (balas) enxergam um preenchimento em caixas por trecho (`solidRuns`), porque segmento não tem espessura. Grupos de colisão separam os dois. Tudo é recriado quando `version` muda; contatos citam a entidade do tilemap. O renderer desenha cada camada uma vez por `version`. `tileAt` e `tilemapFromTiled(json, { tileset, collides })` (Tiled JSON com camadas CSV);
+  - `Tilemap({ tileset, tileWidth, tileHeight, width, height, layers: [{ name, tiles, collides, z }], version })`, origem no `Transform2D`. A física cria um corpo fixo cujo colisor é o **contorno** das áreas sólidas (`solidOutline`: polyline orientada, trechos retos unidos e cantos compartilhados, como o Composite Collider da Unity), então nada enrosca nas emendas entre tiles. Os triggers (balas) enxergam um preenchimento em caixas por trecho (`solidRuns`), porque segmento não tem espessura. Grupos de colisão separam os dois. Com `version` mudando, só os chunks de 32×32 tiles com tiles diferentes são recriados (na física e no render; ver **Cenário destrutível**); contatos citam a entidade do tilemap. `tileAt` e `tilemapFromTiled(json, { tileset, collides })` (Tiled JSON com camadas CSV);
   - `Camera2D.deadzone` (meia-largura/altura em px): o alvo anda livre dentro dela;
   - o template usa as folhas do pack (`sprites/tiles`, `sprites/characters`) e um Tilemap por fase: a fase 1 caiu de ~300 entidades para 22. O `Flipbook` provisório saiu.
 - **Áudio (#59):**
@@ -408,6 +408,22 @@ interface Observation {
 - **Estado de rede (#46):** `world.netState()`, `world.restoreNetState()`, `world.inject()` e `world.input.sampled()`, usados pelo `@vibe-engine/net` (ver `multiplayer-netcode.md` §Implementado). `defineComponent` registra o componente por id para o cliente reconstruir entidades que vêm do servidor.
 - **Multiplayer no browser (#46):** `vibe serve`, `vibe dev` com servidor, `world.localPlayer`, componentes `net: 'local'` (câmera e UI) e o template `shooter-2d-pvp` (ver `multiplayer-netcode.md`).
 - **Consultas instantâneas e lag compensation (#46, parte 8):** `raycast`/`overlap` no 2D e `raycast3D`/`overlap3D` no 3D, lendo o ECS (ver `multiplayer-netcode.md` §Parte 8). O core tem `world.hitAuthority`, `resolveHits` e `seenOffset`. `world.visualOffsets` agora diminui no cliente de rede, por tick, e não no renderer.
+- **Cenário destrutível 2D (#121):**
+  - `destroyTiles(mapa, { x, y, radius, layers? }, emit?)` em `@vibe-engine/2d`, chamado num system com a entidade do tilemap: remove os tiles cujo centro está a até `radius` px de (x, y) (coordenadas do mundo), incrementa `version` e, com `emit`, emite `TilesDestroyed` (`tiles.destroyed`, `{ map, x, y, radius, cells: [{ x, y, layer, frame }] }`) para partículas, som e testes. Devolve as células.
+  - indestrutível é por camada: `Tilemap.indestructible` (nomes de camadas, default `[]`); em `tilemapFromGrid`, `indestructible: true` na camada. No mapa de texto, um caractere da legenda vira uma camada própria (`'%': 'bedrock'`).
+  - física: colliders por chunk de 32×32 tiles (contorno + caixas). Ao mudar `version`, a física compara a máscara sólida nova com a anterior e recria só os chunks tocados (e o vizinho quando a borda dele depende da célula). O contorno de cada chunk enxerga os vizinhos, então juntar os chunks dá o contorno do mapa, sem bordas falsas nas divisas (andar ou deslizar de um chunk para outro não enrosca: teste). Contatos com o tilemap contam por par de entidades: vários colliders do mapa são um contato só (sem `CollisionEnter`/`Exit` repetido ao trocar de chunk ou quando o chunk embaixo é recriado).
+  - render: um container por chunk e camada; mudar tiles redesenha só os chunks com tiles diferentes.
+  - medido (`node packages/2d/test/bench-destroy-tiles.ts [largura] [altura]`, só física, macOS de desenvolvimento, mediana de 60 ticks, uma explosão de raio 3 tiles por tick):
+
+    | mapa | antes (mapa inteiro) | depois (chunks) | tick sem explosão antes → depois |
+    |---|---|---|---|
+    | 400×100 | 2,6 ms (p95 5,6) | 0,41 ms (p95 0,82) | 0,04 → 0,08 ms |
+    | 1000×200 | 10,2 ms (p95 18) | 1,3 ms (p95 2,2) | 0,09 → 0,32 ms |
+
+    O tick parado ficou um pouco mais caro (mais colliders estáticos no Rapier); chunks de 16 custavam 0,51 ms parado no 1000×200, por isso 32.
+  - rede: a explosão roda nos dois lados (predição); as células viajam no delta como folhas (`deep`, ver `multiplayer-netcode.md`).
+  - limites: o autotile dos vizinhos não é refeito (a borda do buraco fica com o frame antigo); destruição por pixel/máscara (estilo Worms) ficou para depois.
+  - template `shooter-2d-pvp`: bazuca (Q cicla pistola → rifle → bazuca) com foguete simulado (`rocket-<player>-<n>`), explosão que abre buraco, fere em área com `overlap` sem `by` e tem partículas e som num listener; a borda e o fundo do mapa são rocha (`%`).
 - **Erros apontam o culpado:** escrita inválida (`system 'combat.damage' wrote invalid Health on 'player': ...`), exceção dentro de system (com stage e tick), `async update` recusado na definição.
 
 **Ainda difere desta RFC (próximas issues):**

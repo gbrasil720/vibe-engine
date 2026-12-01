@@ -132,6 +132,13 @@ Pacote `@vibe-engine/net` (shared: sem DOM, sem Node), perfil `realtime-authorit
   - template: rifle e faca acertam pelo servidor.
 - **Template `shooter-2d-pvp`:** Q troca pistola (bala) ↔ rifle (instantâneo, 2 de dano, traço que esmaece); faca com K ou botão direito (arco curto, 2 de dano). Botão direito ligado a uma ação desliga o menu do browser.
 
+**Parte 9 (cenário destrutível, #121):**
+- **Delta de listas por folha:** quando um campo que é lista muda (os `tiles` das camadas de um `Tilemap`), o delta leva só as folhas diferentes, `deep: { Tilemap: [[['layers', 0, 'tiles', 5000], -1], ...] }`, se isso sair menor que a lista inteira; senão a lista vai inteira como antes. Antes, uma explosão mandava todas as camadas do mapa a cada snapshot até a confirmação.
+  - medido no teste: 3 células num mapa de 12.000 tiles → menos de 400 bytes de delta (a lista inteira tem ~24 KB).
+  - `applyDelta` copia o componente antes de escrever as folhas: a base guardada fica intacta e o estado continua exato.
+- **Predição:** a explosão é um system como outro qualquer: o cliente prevê o buraco e a reconciliação restaura o estado do servidor. A física e o render comparam os tiles, então restaurar uma versão anterior também refaz só os chunks que mudaram.
+- **Teste:** no template, o foguete de p1 abre o buraco no servidor, p2 cai nele, e os dois clientes acabam com o mesmo `Tilemap` do servidor.
+
 ## Código ilustrativo
 
 ```ts
